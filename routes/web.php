@@ -3,6 +3,7 @@
 use App\Http\Controllers\AssetController;
 use App\Http\Controllers\PlatformController;
 use App\Http\Controllers\SerialController;
+use App\Http\Controllers\PromoController;
 use App\Http\Controllers\PublicCatalogController;
 use App\Http\Controllers\CatalogSettingsController;
 use App\Http\Controllers\PlatformTicketController;
@@ -86,6 +87,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::get('/features', FeatureHubController::class)->name('features.index');
     Route::get('/pos', [PosController::class, 'index'])->name('pos.index');
     Route::post('/pos/checkout', [PosController::class, 'checkout'])->middleware('throttle:30,1')->name('pos.checkout');
+    Route::post('/pos/promo-preview', [PosController::class, 'promoPreview'])->middleware('throttle:240,1')->name('pos.promo-preview');
     Route::post('/pos/qris', [QrisChargeController::class, 'store'])->middleware('throttle:20,1')->name('pos.qris.store');
     Route::get('/pos/qris/{id}/status', [QrisChargeController::class, 'status'])->middleware('throttle:120,1')->name('pos.qris.status');
     Route::post('/pos/qris/{id}/complete', [QrisChargeController::class, 'complete'])->middleware('throttle:30,1')->name('pos.qris.complete');
@@ -211,6 +213,13 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/serials/{serialId}/status', [SerialController::class, 'setStatus'])->name('serials.status');
         Route::post('/serials/{serialId}/claims', [SerialController::class, 'storeClaim'])->name('serials.claims.store');
         Route::post('/serials/claims/{claimId}', [SerialController::class, 'updateClaim'])->name('serials.claims.update');
+    });
+    Route::middleware('role:owner,manager')->prefix('promos')->name('promos.')->group(function () {
+        Route::get('/', [PromoController::class, 'index'])->name('index');
+        Route::post('/', [PromoController::class, 'store'])->name('store');
+        Route::get('/{id}', [PromoController::class, 'edit'])->name('edit');
+        Route::put('/{id}', [PromoController::class, 'update'])->name('update');
+        Route::post('/{id}/toggle', [PromoController::class, 'toggle'])->name('toggle');
     });
     Route::middleware('role:owner,manager')->prefix('catalog-settings')->name('catalog.settings.')->group(function () {
         Route::get('/', [CatalogSettingsController::class, 'edit'])->name('edit');

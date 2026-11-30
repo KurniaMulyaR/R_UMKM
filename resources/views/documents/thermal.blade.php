@@ -32,10 +32,12 @@
     @foreach($items as $item)
         <div>{{ $item->name_snapshot }}@if($item->variant_snapshot && $item->variant_snapshot !== 'Default') - {{ $item->variant_snapshot }}@endif</div>
         <div class="row"><span>{{ $item->note ?: $qty($item->quantity).' '.($item->unit_symbol ?? '').' x '.$rp($item->unit_price) }}</span><span>{{ $rp($item->line_subtotal) }}</span></div>
+        @if((float) ($item->promo_discount ?? 0) > 0)<div class="row"><span>Promo {{ $item->promo_name }}</span><span>-{{ $rp($item->promo_discount) }}</span></div>@endif
     @endforeach
     <hr>
     <div class="row"><span>Subtotal</span><span>{{ $rp($sale->subtotal) }}</span></div>
-    @if((float) $sale->discount_total > 0)<div class="row"><span>Diskon</span><span>-{{ $rp($sale->discount_total) }}</span></div>@endif
+    @if((float) $sale->promo_total > 0)<div class="row"><span>Promo</span><span>-{{ $rp($sale->promo_total) }}</span></div>@endif
+    @if((float) $sale->discount_total - (float) $sale->promo_total > 0)<div class="row"><span>Diskon</span><span>-{{ $rp((float) $sale->discount_total - (float) $sale->promo_total) }}</span></div>@endif
     @if((float) $sale->returned_total > 0)<div class="row"><span>Retur</span><span>-{{ $rp($sale->returned_total) }}</span></div>@endif
     @if((float) $sale->tax_total > 0)<div class="row"><span>{{ $sale->tax_mode === 'inclusive' ? 'Termasuk PPN' : 'PPN' }} {{ rtrim(rtrim(number_format((float) $sale->tax_rate, 2, ',', '.'), '0'), ',') }}%</span><span>{{ $rp($sale->tax_total) }}</span></div>@endif
     <div class="row b"><span>TOTAL</span><span>{{ $rp((float) $sale->grand_total - (float) $sale->returned_total) }}</span></div>

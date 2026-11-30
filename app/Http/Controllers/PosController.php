@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\PromoEngine;
 use App\Support\SaleTax;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -174,6 +175,36 @@ class PosController extends Controller
         return redirect()->route('sales.show', $saleId)->with('success', 'Transaksi berhasil disimpan.');
     }
 
+    public function promoPreview(Request $request): JsonResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $data = $request->validate([
+            'items' => ['present', 'array', 'max:100'], 'items.*.variant_id' => ['required', 'uuid'], 'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999'],
+            'items.*.price' => ['required', 'numeric', 'min:0', 'max:99999999999'], 'has_manual_discount' => ['nullable', 'boolean'],
+        ]);
+        $variants = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')->where('products.tenant_id', $tenant->id)
+            ->whereIn('product_variants.id', collect($data['items'])->pluck('variant_id')->all())->get(['product_variants.id', 'products.id as product_id', 'products.category_id'])->keyBy('id');
+        $lines = [];
+        $variantAt = [];
+        foreach ($data['items'] as $item) {
+            $variant = $variants->get($item['variant_id']);
+            if (! $variant) {
+                continue;
+            }
+            $variantAt[count($lines)] = $item['variant_id'];
+            $lines[] = ['product_id' => $variant->product_id, 'category_id' => $variant->category_id, 'quantity' => (float) $item['quantity'], 'price' => (float) $item['price']];
+        }
+        $result = PromoEngine::apply($tenant, $lines, $request->boolean('has_manual_discount'));
+        $byVariant = [];
+        foreach ($result['lines'] as $index => $line) {
+            if ($line['amount'] > 0) {
+                $byVariant[$variantAt[$index]] = ['amount' => $line['amount'], 'name' => $line['name']];
+            }
+        }
+
+        return response()->json(['lines' => (object) $byVariant, 'total' => $result['total'], 'skipped' => $result['skipped']]);
+    }
+
     public function receiptPayload(object $tenant, object $outlet, string $saleId): array
     {
         $sale = DB::table('sales')->where('tenant_id', $tenant->id)->where('id', $saleId)->first();
@@ -183,11 +214,12 @@ class PosController extends Controller
             : null;
         $items = DB::table('sale_items')->leftJoin('units', 'units.id', '=', 'sale_items.unit_id')
             ->where('sale_items.tenant_id', $tenant->id)->where('sale_items.sale_id', $saleId)->orderBy('sale_items.created_at')
-            ->get(['sale_items.name_snapshot', 'sale_items.variant_snapshot', 'sale_items.quantity', 'sale_items.unit_price', 'sale_items.line_subtotal', 'sale_items.line_total', 'units.symbol as unit_symbol'])
+            ->get(['sale_items.name_snapshot', 'sale_items.variant_snapshot', 'sale_items.quantity', 'sale_items.unit_price', 'sale_items.line_subtotal', 'sale_items.line_total', 'sale_items.promo_discount', 'sale_items.promo_name', 'units.symbol as unit_symbol'])
             ->map(fn ($item) => [
                 'name' => $item->name_snapshot, 'variant' => $item->variant_snapshot, 'quantity' => (float) $item->quantity,
                 'unit' => $item->unit_symbol, 'unit_price' => (float) $item->unit_price,
                 'line_subtotal' => (float) $item->line_subtotal, 'line_total' => (float) $item->line_total,
+                'promo_discount' => (float) $item->promo_discount, 'promo_name' => $item->promo_name,
             ])->all();
         $receiptPayments = DB::table('payment_allocations')->join('payments', 'payments.id', '=', 'payment_allocations.payment_id')
             ->where('payment_allocations.tenant_id', $tenant->id)->where('payment_allocations.sale_id', $saleId)
@@ -208,6 +240,7 @@ class PosController extends Controller
             'payments' => $receiptPayments,
             'subtotal' => (float) $sale->subtotal,
             'discount' => (float) $sale->discount_total,
+            'promo_total' => (float) $sale->promo_total,
             'tax' => (float) $sale->tax_total,
             'tax_mode' => $sale->tax_mode,
             'tax_rate' => (float) $sale->tax_rate,
@@ -262,7 +295,7 @@ class PosController extends Controller
                         ->where('product_variants.id', $item['variant_id'])->where('product_variants.tenant_id', $tenant->id)
                         ->where('product_variants.is_active', true)->where('products.is_active', true)->whereNull('products.deleted_at')
                         ->select('product_variants.*', 'products.id as product_id', 'products.name as product_name', 'products.sku as product_sku',
-                            'products.track_stock', 'products.track_serial', 'products.warranty_months', 'products.allow_negative_stock', 'units.id as unit_id', 'units.symbol as unit_symbol')->first();
+                            'products.track_stock', 'products.track_serial', 'products.warranty_months', 'products.category_id', 'products.allow_negative_stock', 'units.id as unit_id', 'units.symbol as unit_symbol')->first();
                     if (! $row) throw ValidationException::withMessages(['items' => 'Ada produk yang sudah tidak aktif. Muat ulang kasir.']);
                     $sellUnitId = $item['unit_id'] ?? $row->unit_id;
                     $factor = 1.0; $unitSymbol = $row->unit_symbol;
@@ -308,7 +341,7 @@ class PosController extends Controller
                         ? SerialController::claimable($tenant->id, $outlet->id, $row->id, (array) ($item['serials'] ?? []), $quantity, $row->product_name)
                         : [];
                     $lineRows[] = ['row' => $row, 'serial_ids' => $serialIds, 'quantity' => $quantity, 'note' => $lineNote, 'price' => $factor != 1.0 ? round($unitPrice / $factor, 2) : $unitPrice,
-                        'unit_cost' => $unitCost, 'line_total' => $lineTotal, 'balance' => $balance];
+                        'unit_cost' => $unitCost, 'line_total' => $lineTotal, 'balance' => $balance, 'sold_quantity' => $soldQuantity, 'sold_price' => $unitPrice];
                 }
                 foreach ($recipeUsage as $ingredientId => $need) {
                     $onHand = (float) DB::table('stock_balances')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('product_variant_id', $ingredientId)->value('quantity_on_hand');
@@ -317,12 +350,22 @@ class PosController extends Controller
                     }
                 }
                 $subtotal = round($subtotal, 2);
-                $discount = round((float) ($data['discount'] ?? 0), 2);
-                if ($discount > $subtotal) throw ValidationException::withMessages(['discount' => 'Diskon tidak boleh melebihi subtotal.']);
+                $manualDiscount = round((float) ($data['discount'] ?? 0), 2);
+                $promoResult = PromoEngine::apply($tenant, array_map(fn ($line) => ['product_id' => $line['row']->product_id, 'category_id' => $line['row']->category_id ?? null,
+                    'quantity' => $line['sold_quantity'], 'price' => $line['sold_price']], $lineRows), $manualDiscount > 0);
+                $promoTotal = $promoResult['total'];
+                if ($manualDiscount > round($subtotal - $promoTotal, 2)) throw ValidationException::withMessages(['discount' => 'Diskon tidak boleh melebihi subtotal setelah promo.']);
+                $discount = round($manualDiscount + $promoTotal, 2);
                 $taxSettings = SaleTax::settings($tenant);
                 $taxResult = SaleTax::compute($taxSettings, round($subtotal - $discount, 2));
                 $taxTotal = $taxResult['tax'];
                 $total = $taxResult['total'];
+                if (! empty($data['payments_follow_total'])) {
+                    if ($total <= 0) throw ValidationException::withMessages(['items' => 'Total transaksi harus lebih dari nol.']);
+                    $followMethod = $data['payments'][0]['method'];
+                    $data['payments'] = [['method' => $followMethod, 'amount' => $total]];
+                    $cashApplied = $followMethod === 'cash' ? $total : 0;
+                }
                 $tenderTotal = round(collect($data['payments'])->sum(fn ($payment) => (float) $payment['amount']), 2);
                 if (abs($tenderTotal - $total) > 0.004) throw ValidationException::withMessages(['payments' => 'Jumlah metode bayar harus sama dengan total transaksi.']);
                 $creditAmount = round(collect($data['payments'])->where('method', 'credit')->sum(fn ($payment) => (float) $payment['amount']), 2);
@@ -346,14 +389,18 @@ class PosController extends Controller
                     'id' => $saleId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'cash_shift_id' => $shift->id,
                     'customer_id' => $data['customer_id'] ?? null, 'cashier_user_id' => auth()->id(), 'sale_number' => $saleNumber,
                     'client_transaction_id' => $data['client_transaction_id'], 'status' => 'completed', 'channel' => 'pos', 'sold_at' => $now,
-                    'currency' => $tenant->currency, 'subtotal' => $subtotal, 'discount_total' => $discount, 'fee_total' => 0,
+                    'currency' => $tenant->currency, 'subtotal' => $subtotal, 'discount_total' => $discount, 'promo_total' => $promoTotal, 'fee_total' => 0,
                     'tax_total' => $taxTotal, 'tax_mode' => $taxTotal > 0 ? $taxSettings['mode'] : null, 'tax_rate' => $taxTotal > 0 ? $taxSettings['rate'] : null, 'grand_total' => $total, 'paid_total' => $paidTotal,
                     'change_total' => max(0, $cashReceived - $cashApplied), 'notes' => $data['notes'] ?? null,
                     'completed_at' => $now, 'created_at' => $now, 'updated_at' => $now,
                 ]);
-                if ($discount > 0) DB::table('sale_adjustments')->insert([
+                if ($manualDiscount > 0) DB::table('sale_adjustments')->insert([
                     'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'sale_id' => $saleId, 'type' => 'discount',
-                    'label' => 'Diskon transaksi', 'calculation_method' => 'fixed', 'amount' => $discount, 'created_at' => $now, 'updated_at' => $now,
+                    'label' => 'Diskon transaksi', 'calculation_method' => 'fixed', 'amount' => $manualDiscount, 'created_at' => $now, 'updated_at' => $now,
+                ]);
+                if ($promoTotal > 0) DB::table('sale_adjustments')->insert([
+                    'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'sale_id' => $saleId, 'type' => 'discount',
+                    'label' => 'Promo', 'calculation_method' => 'fixed', 'amount' => $promoTotal, 'created_at' => $now, 'updated_at' => $now,
                 ]);
 
                 if ($charge) {
@@ -361,22 +408,22 @@ class PosController extends Controller
                 }
 
                 $cogs = 0.0;
-                $allocatedDiscount = 0.0;
                 $netByLine = [];
-                $discountCursor = 0.0;
+                $lineDiscounts = [];
+                $manualCursor = 0.0;
+                $manualBase = max($subtotal - $promoTotal, 0.01);
                 foreach ($lineRows as $netIndex => $netLine) {
-                    $share = $netIndex === count($lineRows) - 1 ? round($discount - $discountCursor, 2) : round($discount * $netLine['line_total'] / max($subtotal, 0.01), 2);
-                    $discountCursor += $share;
-                    $netByLine[$netIndex] = round($netLine['line_total'] - $share, 2);
+                    $linePromo = $promoResult['lines'][$netIndex]['amount'];
+                    $manualShare = $netIndex === count($lineRows) - 1 ? round($manualDiscount - $manualCursor, 2) : round($manualDiscount * ($netLine['line_total'] - $linePromo) / $manualBase, 2);
+                    $manualCursor += $manualShare;
+                    $lineDiscounts[$netIndex] = round($linePromo + $manualShare, 2);
+                    $netByLine[$netIndex] = round($netLine['line_total'] - $lineDiscounts[$netIndex], 2);
                 }
                 $taxByLine = $taxTotal > 0 ? SaleTax::allocate($taxTotal, $netByLine) : array_fill(0, count($lineRows), 0.0);
                 $lastLineIndex = count($lineRows) - 1;
                 foreach ($lineRows as $lineIndex => $line) {
                     $row = $line['row']; $qty = $line['quantity']; $cost = $line['unit_cost'];
-                    $lineDiscount = $lineIndex === $lastLineIndex
-                        ? round($discount - $allocatedDiscount, 2)
-                        : round($discount * $line['line_total'] / max($subtotal, 0.01), 2);
-                    $allocatedDiscount += $lineDiscount;
+                    $lineDiscount = $lineDiscounts[$lineIndex];
                     $netLineTotal = round($line['line_total'] - $lineDiscount, 2);
                     $saleItemId = (string) Str::uuid();
                     DB::table('sale_items')->insert([
@@ -384,6 +431,7 @@ class PosController extends Controller
                         'product_id' => $row->product_id, 'product_variant_id' => $row->id, 'unit_id' => $row->unit_id,
                         'sku_snapshot' => $row->product_sku, 'name_snapshot' => $row->product_name, 'variant_snapshot' => $row->name,
                         'quantity' => $qty, 'base_quantity' => $qty, 'unit_price' => $line['price'], 'discount_amount' => $lineDiscount,
+                        'promo_discount' => $promoResult['lines'][$lineIndex]['amount'], 'promo_id' => $promoResult['lines'][$lineIndex]['promo_id'], 'promo_name' => $promoResult['lines'][$lineIndex]['name'],
                         'tax_amount' => $taxByLine[$lineIndex], 'unit_cost_snapshot' => $cost, 'line_subtotal' => $line['line_total'], 'note' => $line['note'] ?? null,
                         'line_total' => $taxSettings['mode'] === 'inclusive' ? round($netLineTotal - $taxByLine[$lineIndex], 2) : $netLineTotal, 'line_type' => 'product', 'created_at' => $now, 'updated_at' => $now,
                     ]);

@@ -6,6 +6,7 @@ const props = defineProps({
     catalog: { type: Array, default: () => [] },
     customers: { type: Array, default: () => [] },
     checkoutUrl: { type: String, required: true },
+    promoPreviewUrl: { type: String, default: '' },
     csrfToken: { type: String, required: true },
     taxSettings: { type: Object, default: () => ({ enabled: false, rate: 11, mode: 'exclusive' }) },
     shiftOpen: { type: Boolean, default: false },
@@ -71,9 +72,13 @@ const filteredProducts = computed(() => {
     });
 });
 const subtotal = computed(() => cart.value.reduce((sum, item) => sum + item.price * item.quantity, 0));
-const discountValue = computed(() => Math.min(Math.max(0, Number(discount.value) || 0), subtotal.value));
+const promoLines = ref({});
+const promoSkipped = ref([]);
+const promoPending = ref(false);
+const promoTotal = computed(() => roundMoney(Object.values(promoLines.value).reduce((sum, line) => sum + Number(line.amount || 0), 0)));
+const discountValue = computed(() => Math.min(Math.max(0, Number(discount.value) || 0), Math.max(0, subtotal.value - promoTotal.value)));
 const roundMoney = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
-const netAfterDiscount = computed(() => Math.max(0, subtotal.value - discountValue.value));
+const netAfterDiscount = computed(() => Math.max(0, subtotal.value - promoTotal.value - discountValue.value));
 const taxAmount = computed(() => {
     const tax = props.taxSettings;
     if (!tax.enabled || netAfterDiscount.value <= 0) return 0;
@@ -89,7 +94,7 @@ const change = computed(() => Math.max(0, Number(cashReceived.value || 0) - cash
 const hasTransferPayment = computed(() => payments.value.some((payment) => ['bank_transfer', 'qris_external'].includes(payment.method)));
 watch(total, (value) => { if (payments.value.length === 1) payments.value[0].amount = value; });
 const hasCredit = computed(() => payments.value.some((payment) => payment.method === 'credit'));
-const canSubmit = computed(() => props.shiftOpen && cart.value.length > 0 && total.value > 0
+const canSubmit = computed(() => props.shiftOpen && cart.value.length > 0 && total.value > 0 && !promoPending.value
     && Math.round(paymentTotal.value * 100) === Math.round(total.value * 100)
     && cashTotal.value <= Number(cashReceived.value || 0)
     && (!hasCredit.value || Boolean(customerId.value)));
@@ -270,6 +275,47 @@ function closeReceipt() {
     nextTick(() => searchInput.value?.focus());
 }
 
+let promoTimer = null;
+let promoSeq = 0;
+
+function schedulePromo() {
+    if (!props.promoPreviewUrl) return;
+    clearTimeout(promoTimer);
+    if (!cart.value.length) {
+        promoSeq += 1;
+        promoLines.value = {};
+        promoSkipped.value = [];
+        promoPending.value = false;
+        return;
+    }
+    promoPending.value = true;
+    promoTimer = setTimeout(loadPromo, 200);
+}
+
+async function loadPromo() {
+    const seq = ++promoSeq;
+    try {
+        const response = await fetch(props.promoPreviewUrl, {
+            method: 'POST',
+            headers: qrisHeaders(),
+            body: JSON.stringify({
+                items: cart.value.map((item) => ({ variant_id: item.variant_id, quantity: item.quantity, price: item.price })),
+                has_manual_discount: Number(discount.value) > 0,
+            }),
+        });
+        if (seq !== promoSeq) return;
+        const data = response.ok ? await response.json() : { lines: {}, skipped: [] };
+        promoLines.value = data.lines || {};
+        promoSkipped.value = data.skipped || [];
+    } catch (error) {
+        if (seq === promoSeq) promoLines.value = {};
+    } finally {
+        if (seq === promoSeq) promoPending.value = false;
+    }
+}
+
+watch(() => [cart.value.map((item) => `${item.variant_id}:${item.quantity}:${item.price}`).join('|'), Number(discount.value) > 0], schedulePromo);
+
 function qrisHeaders() {
     return { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken };
 }
@@ -417,7 +463,7 @@ onBeforeUnmount(stopQrisTimer);
                     <input type="hidden" :name="`items[${index}][quantity]`" :value="item.quantity">
                     <template v-if="item.track_serial"><input v-for="(serial, serialIndex) in serialList(item)" :key="serialIndex" type="hidden" :name="`items[${index}][serials][]`" :value="serial"></template>
                 </template>
-                <div class="cart-totals"><div class="total-row"><span>Subtotal</span><b>{{ formatRupiah(subtotal) }}</b></div><label>Potongan harga<input v-model.number="discount" name="discount" type="number" min="0" :max="subtotal" step="1" placeholder="0"></label><div v-if="discountValue" class="total-row discount-row"><span>Diskon</span><b>− {{ formatRupiah(discountValue) }}</b></div><div v-if="taxAmount > 0" class="total-row"><span>{{ taxSettings.mode === 'inclusive' ? 'Termasuk PPN' : 'PPN' }} {{ taxSettings.rate }}%</span><b>{{ formatRupiah(taxAmount) }}</b></div><div class="total-row grand"><span>Total belanja</span><b>{{ formatRupiah(total) }}</b></div></div>
+                <div class="cart-totals"><div class="total-row"><span>Subtotal</span><b>{{ formatRupiah(subtotal) }}</b></div><label>Potongan harga<input v-model.number="discount" name="discount" type="number" min="0" :max="subtotal" step="1" placeholder="0"></label><div v-if="promoTotal > 0" class="total-row discount-row"><span>Promo</span><b>− {{ formatRupiah(promoTotal) }}</b></div><div v-for="(line, variantId) in promoLines" :key="variantId" class="promo-note">{{ line.name }}: − {{ formatRupiah(line.amount) }}</div><div v-if="promoSkipped.length" class="promo-note">Tidak digabung dengan potongan manual: {{ promoSkipped.join(', ') }}</div><div v-if="discountValue" class="total-row discount-row"><span>Diskon</span><b>− {{ formatRupiah(discountValue) }}</b></div><div v-if="taxAmount > 0" class="total-row"><span>{{ taxSettings.mode === 'inclusive' ? 'Termasuk PPN' : 'PPN' }} {{ taxSettings.rate }}%</span><b>{{ formatRupiah(taxAmount) }}</b></div><div class="total-row grand"><span>Total belanja</span><b>{{ formatRupiah(total) }}</b></div></div>
                 <div class="checkout-fields">
                     <label>Pelanggan <span class="optional">wajib untuk kasbon</span><select v-model="customerId" name="customer_id"><option value="">Pelanggan umum</option><option v-for="customer in customers" :key="customer.id" :value="customer.id">{{ customer.name }}{{ customer.phone ? ` · ${customer.phone}` : '' }}</option></select></label>
                     <div class="pay-actions"><label>Metode pembayaran</label><button type="button" class="small-link" :disabled="payments.length >= 4" @click="addPayment">＋ Split bayar</button></div>
@@ -449,10 +495,10 @@ onBeforeUnmount(stopQrisTimer);
                 <hr>
                 <div>No: {{ receipt.sale_number }}</div><div>Tgl: {{ receipt.sold_at }}</div><div>Kasir: {{ receipt.cashier }}</div><div v-if="receipt.customer_name">Pelanggan: {{ receipt.customer_name }}</div>
                 <hr>
-                <div v-for="(item, index) in receipt.items" :key="index" class="receipt-item"><b>{{ item.name }}<template v-if="item.variant && item.variant !== 'Default'"> — {{ item.variant }}</template></b><div class="receipt-line"><span>{{ item.quantity }} {{ item.unit || '' }} × {{ formatRupiah(item.unit_price) }}</span><span>{{ formatRupiah(item.line_subtotal) }}</span></div></div>
+                <div v-for="(item, index) in receipt.items" :key="index" class="receipt-item"><b>{{ item.name }}<template v-if="item.variant && item.variant !== 'Default'"> — {{ item.variant }}</template></b><div class="receipt-line"><span>{{ item.quantity }} {{ item.unit || '' }} × {{ formatRupiah(item.unit_price) }}</span><span>{{ formatRupiah(item.line_subtotal) }}</span></div><div v-if="item.promo_discount > 0" class="receipt-line"><span>Promo {{ item.promo_name }}</span><span>− {{ formatRupiah(item.promo_discount) }}</span></div></div>
                 <hr>
                 <div class="receipt-line"><span>Subtotal</span><span>{{ formatRupiah(receipt.subtotal) }}</span></div>
-                <div v-if="receipt.discount > 0" class="receipt-line"><span>Diskon</span><span>− {{ formatRupiah(receipt.discount) }}</span></div>
+                <div v-if="receipt.promo_total > 0" class="receipt-line"><span>Promo</span><span>− {{ formatRupiah(receipt.promo_total) }}</span></div><div v-if="receipt.discount - (receipt.promo_total || 0) > 0" class="receipt-line"><span>Diskon</span><span>− {{ formatRupiah(receipt.discount - (receipt.promo_total || 0)) }}</span></div>
                 <div v-if="receipt.tax > 0" class="receipt-line"><span>{{ receipt.tax_mode === 'inclusive' ? 'Termasuk PPN' : 'PPN' }} {{ receipt.tax_rate }}%</span><span>{{ formatRupiah(receipt.tax) }}</span></div>
                 <div class="receipt-line receipt-total"><span>TOTAL</span><span>{{ formatRupiah(receipt.total) }}</span></div>
                 <div v-for="(payment, index) in receipt.payments" :key="`payment-${index}`" class="receipt-line"><span>{{ { cash: 'Tunai', bank_transfer: 'Transfer bank', qris_external: 'QRIS', qris_xendit: 'QRIS', credit: 'Kasbon' }[payment.method] || payment.method }}</span><span>{{ formatRupiah(payment.amount) }}</span></div>

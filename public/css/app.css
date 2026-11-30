@@ -585,3 +585,4 @@ a.td-main:hover{color:var(--primary)}
 @media(max-width:860px){.platform-two{grid-template-columns:1fr}.platform-bar{flex-wrap:wrap}}
 .cart-line:has(.serial-input){flex-wrap:wrap}
 .serial-input{flex:1 1 100%;width:100%;margin-top:6px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:12.5px;resize:vertical}
+.promo-note{font-size:12px;color:var(--muted);padding:2px 0 2px 4px}

@@ -246,16 +246,11 @@ class SalesController extends Controller
             }
 
             $subtotal = round(collect($checkoutItems)->sum(fn ($item) => (float) $item['quantity'] * (float) $item['unit_price']), 2);
-            $discount = round((float) $sale->discount_total, 2);
+            $discount = round((float) $sale->discount_total - (float) $sale->promo_total, 2);
             if ($discount > $subtotal) throw ValidationException::withMessages(['discount' => 'Diskon tidak boleh melebihi subtotal.']);
-            $total = \App\Support\SaleTax::compute(\App\Support\SaleTax::settings($tenant), round($subtotal - $discount, 2))['total'];
-            abort_if($total <= 0, 422, 'Total transaksi harus lebih dari nol.');
-            $payments = [['method' => $data['method'], 'amount' => $total]];
-            $cashApplied = $data['method'] === 'cash' ? $total : 0;
+            $payments = [['method' => $data['method'], 'amount' => 0]];
+            $cashApplied = 0;
             $cashReceived = (float) ($data['cash_received'] ?? 0);
-            if ($cashApplied > 0 && $cashReceived < $cashApplied) {
-                throw ValidationException::withMessages(['cash_received' => 'Uang tunai diterima tidak boleh kurang dari pembayaran tunai.']);
-            }
 
             $voidRequest = Request::create($request->url(), 'POST', ['reason' => 'Koreksi pesanan dari modal edit.']);
             $voidRequest->attributes->add($request->attributes->all());
@@ -268,6 +263,7 @@ class SalesController extends Controller
                 'notes' => trim('Pengganti '.$sale->sale_number.' · '.(string) $sale->notes),
                 'items' => $checkoutItems,
                 'payments' => $payments,
+                'payments_follow_total' => true,
             ];
             if ($request->hasFile('payment_proof')) {
                 $extension = $request->file('payment_proof')->extension();
