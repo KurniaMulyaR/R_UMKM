@@ -118,6 +118,7 @@ class SalesController extends Controller
             abort_if((float) $sale->returned_total > 0, 422, 'Transaksi ini sudah punya retur, jadi tidak bisa dibatalkan penuh.');
             AccountingPeriod::assertOpen($tenant->id, \Illuminate\Support\Carbon::parse($sale->sold_at, $tenant->timezone));
             $now = now($tenant->timezone);
+            SerialController::releaseForSale($tenant->id, $sale->id);
 
             $movements = DB::table('stock_movements')->where('tenant_id', $tenant->id)->where('source_type', 'sale')->where('source_id', $sale->id)->get();
             foreach ($movements as $movement) {

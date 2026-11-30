@@ -194,7 +194,17 @@ onMounted(() => {
 });
 onBeforeUnmount(() => window.removeEventListener('keydown', captureScannerKeys));
 
+function serialList(item) {
+    return String(item.serial_text || '').split(/\r?\n|,/).map((serial) => serial.trim()).filter(Boolean);
+}
+
 async function validateCheckout(event) {
+    const serialIssue = cart.value.find((item) => item.track_serial && serialList(item).length !== Math.round(Number(item.quantity)));
+    if (serialIssue) {
+        event.preventDefault();
+        message.value = `${serialIssue.name} memerlukan ${Math.round(Number(serialIssue.quantity))} nomor seri (satu per baris).`;
+        return;
+    }
     if (!canSubmit.value) {
         event.preventDefault();
         if (!props.shiftOpen) message.value = 'Buka shift kasir sebelum menyimpan transaksi.';
@@ -273,7 +283,7 @@ async function startQris() {
             method: 'POST', headers: qrisHeaders(), credentials: 'same-origin',
             body: JSON.stringify({
                 customer_id: customerId.value || null, discount: discountValue.value, cash_received: Number(cashReceived.value) || 0, notes: notes.value,
-                items: cart.value.map((item) => ({ variant_id: item.variant_id, unit_id: item.unit_id || null, quantity: item.quantity })),
+                items: cart.value.map((item) => ({ variant_id: item.variant_id, unit_id: item.unit_id || null, quantity: item.quantity, serials: item.track_serial ? serialList(item) : [] })),
                 payments: payments.value.map((payment) => ({ method: payment.method, amount: Number(payment.amount) || 0 })),
             }),
         });
@@ -393,6 +403,7 @@ onBeforeUnmount(stopQrisTimer);
                     <div class="cart-item-info"><b>{{ item.name }}</b><small>{{ formatRupiah(item.price) }} / {{ item.unit_symbol }}</small><strong>{{ formatRupiah(item.price * item.quantity) }}</strong></div>
                     <input class="qty-input" type="number" min="0.0001" step="0.0001" :max="item.track_stock ? item.stock : undefined" :value="item.quantity" :aria-label="`Jumlah ${item.name}`" @change="setQuantity(item, $event.target.value)">
                     <button class="remove-line" type="button" :aria-label="`Hapus ${item.name}`" @click="removeItem(item.variant_id)">×</button>
+                    <textarea v-if="item.track_serial" v-model="item.serial_text" class="serial-input" rows="2" :placeholder="`Nomor seri, satu per baris (${Math.round(Number(item.quantity))} unit)`"></textarea>
                 </div>
                 <div v-if="!cart.length" class="cart-empty"><span class="basket-illustration">♧</span><b>Keranjang masih kosong</b><span>Pilih barang untuk mulai mencatat transaksi.</span></div>
             </div>
@@ -404,6 +415,7 @@ onBeforeUnmount(stopQrisTimer);
                     <input type="hidden" :name="`items[${index}][variant_id]`" :value="item.variant_id">
                     <input v-if="item.unit_id" type="hidden" :name="`items[${index}][unit_id]`" :value="item.unit_id">
                     <input type="hidden" :name="`items[${index}][quantity]`" :value="item.quantity">
+                    <template v-if="item.track_serial"><input v-for="(serial, serialIndex) in serialList(item)" :key="serialIndex" type="hidden" :name="`items[${index}][serials][]`" :value="serial"></template>
                 </template>
                 <div class="cart-totals"><div class="total-row"><span>Subtotal</span><b>{{ formatRupiah(subtotal) }}</b></div><label>Potongan harga<input v-model.number="discount" name="discount" type="number" min="0" :max="subtotal" step="1" placeholder="0"></label><div v-if="discountValue" class="total-row discount-row"><span>Diskon</span><b>− {{ formatRupiah(discountValue) }}</b></div><div v-if="taxAmount > 0" class="total-row"><span>{{ taxSettings.mode === 'inclusive' ? 'Termasuk PPN' : 'PPN' }} {{ taxSettings.rate }}%</span><b>{{ formatRupiah(taxAmount) }}</b></div><div class="total-row grand"><span>Total belanja</span><b>{{ formatRupiah(total) }}</b></div></div>
                 <div class="checkout-fields">

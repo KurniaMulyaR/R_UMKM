@@ -33,7 +33,7 @@ class PosController extends Controller
             ->leftJoin('product_categories', 'product_categories.id', '=', 'products.category_id')
             ->where('products.tenant_id', $tenant->id)->where('products.is_active', true)->where('product_variants.is_active', true)
             ->whereNull('products.deleted_at')->select('product_variants.id as variant_id', 'products.id as product_id', 'products.name', 'products.sku',
-                'products.track_stock', 'products.base_unit_id', 'product_variants.name as variant_name', 'units.symbol as unit_symbol', 'product_categories.name as category_name', 'product_variants.cost_price')->orderBy('products.name')->orderBy('product_variants.created_at')->get();
+                'products.track_stock', 'products.track_serial', 'products.base_unit_id', 'product_variants.name as variant_name', 'units.symbol as unit_symbol', 'product_categories.name as category_name', 'product_variants.cost_price')->orderBy('products.name')->orderBy('product_variants.created_at')->get();
         $variantIds = $variants->pluck('variant_id')->all();
         $now = now($tenant->timezone);
         $prices = DB::table('product_prices')->where('tenant_id', $tenant->id)->whereIn('product_variant_id', $variantIds)
@@ -55,7 +55,7 @@ class PosController extends Controller
             $stock = (float) ($stocks[$row->variant_id] ?? 0);
             $catalog->push((object) [
                 'cart_key' => $row->variant_id.':', 'variant_id' => $row->variant_id, 'unit_id' => null, 'factor' => 1, 'product_id' => $row->product_id, 'name' => $displayName,
-                'sku' => $row->sku, 'track_stock' => (bool) $row->track_stock, 'unit_symbol' => $row->unit_symbol, 'category_name' => $row->category_name,
+                'sku' => $row->sku, 'track_stock' => (bool) $row->track_stock, 'track_serial' => (bool) ($row->track_serial ?? false), 'unit_symbol' => $row->unit_symbol, 'category_name' => $row->category_name,
                 'price' => $basePrice, 'stock' => $stock, 'barcode' => $barcodes[$row->variant_id] ?? null,
             ]);
             foreach ($conversions[$row->product_id] ?? [] as $conversion) {
@@ -63,7 +63,7 @@ class PosController extends Controller
                 $factor = (float) $conversion->base_quantity;
                 $catalog->push((object) [
                     'cart_key' => $row->variant_id.':'.$conversion->unit_id, 'variant_id' => $row->variant_id, 'unit_id' => $conversion->unit_id, 'factor' => $factor, 'product_id' => $row->product_id,
-                    'name' => $displayName.' ('.$conversion->unit_name.')', 'sku' => $row->sku, 'track_stock' => (bool) $row->track_stock, 'unit_symbol' => $conversion->symbol, 'category_name' => $row->category_name,
+                    'name' => $displayName.' ('.$conversion->unit_name.')', 'sku' => $row->sku, 'track_stock' => (bool) $row->track_stock, 'track_serial' => (bool) ($row->track_serial ?? false), 'unit_symbol' => $conversion->symbol, 'category_name' => $row->category_name,
                     'price' => $unitPrice, 'stock' => floor($stock / $factor * 10000) / 10000, 'barcode' => null,
                 ]);
             }
@@ -97,7 +97,8 @@ class PosController extends Controller
             if (isset($grouped[$variantId]) && $grouped[$variantId]['unit_id'] !== $unitId) {
                 throw ValidationException::withMessages(['items' => 'Satu produk hanya boleh satu satuan per transaksi. Hapus salah satu baris.']);
             }
-            $grouped[$variantId] = ['variant_id' => $variantId, 'unit_id' => $unitId, 'quantity' => ($grouped[$variantId]['quantity'] ?? 0) + (float) $item['quantity']];
+            $grouped[$variantId] = ['variant_id' => $variantId, 'unit_id' => $unitId, 'quantity' => ($grouped[$variantId]['quantity'] ?? 0) + (float) $item['quantity'],
+                'serials' => array_merge($grouped[$variantId]['serials'] ?? [], (array) ($item['serials'] ?? []))];
         }
 
         return array_values($grouped);
@@ -113,6 +114,7 @@ class PosController extends Controller
             'payment_proof' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
             'items' => ['required', 'array', 'min:1', 'max:100'], 'items.*.variant_id' => ['required', 'uuid'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999'], 'items.*.unit_id' => ['nullable', 'uuid'],
+            'items.*.serials' => ['nullable', 'array', 'max:999'], 'items.*.serials.*' => ['nullable', 'string', 'max:120'],
             'payments' => ['required', 'array', 'min:1', 'max:4'],
             'payments.*.method' => ['required', 'in:cash,bank_transfer,qris_external,credit'],
             'payments.*.amount' => ['required', 'numeric', 'gt:0'],
@@ -260,7 +262,7 @@ class PosController extends Controller
                         ->where('product_variants.id', $item['variant_id'])->where('product_variants.tenant_id', $tenant->id)
                         ->where('product_variants.is_active', true)->where('products.is_active', true)->whereNull('products.deleted_at')
                         ->select('product_variants.*', 'products.id as product_id', 'products.name as product_name', 'products.sku as product_sku',
-                            'products.track_stock', 'products.allow_negative_stock', 'units.id as unit_id', 'units.symbol as unit_symbol')->first();
+                            'products.track_stock', 'products.track_serial', 'products.warranty_months', 'products.allow_negative_stock', 'units.id as unit_id', 'units.symbol as unit_symbol')->first();
                     if (! $row) throw ValidationException::withMessages(['items' => 'Ada produk yang sudah tidak aktif. Muat ulang kasir.']);
                     $sellUnitId = $item['unit_id'] ?? $row->unit_id;
                     $factor = 1.0; $unitSymbol = $row->unit_symbol;
@@ -302,7 +304,10 @@ class PosController extends Controller
                     $lineTotal = round($soldQuantity * $unitPrice, 2);
                     $subtotal += $lineTotal;
                     $lineNote = $factor != 1.0 ? rtrim(rtrim(number_format($soldQuantity, 4, ',', '.'), '0'), ',').' '.$unitSymbol.' @ Rp '.number_format($unitPrice, 0, ',', '.').' (1 '.$unitSymbol.' = '.rtrim(rtrim(number_format($factor, 4, ',', '.'), '0'), ',').' '.$row->unit_symbol.')' : null;
-                    $lineRows[] = ['row' => $row, 'quantity' => $quantity, 'note' => $lineNote, 'price' => $factor != 1.0 ? round($unitPrice / $factor, 2) : $unitPrice,
+                    $serialIds = $row->track_serial
+                        ? SerialController::claimable($tenant->id, $outlet->id, $row->id, (array) ($item['serials'] ?? []), $quantity, $row->product_name)
+                        : [];
+                    $lineRows[] = ['row' => $row, 'serial_ids' => $serialIds, 'quantity' => $quantity, 'note' => $lineNote, 'price' => $factor != 1.0 ? round($unitPrice / $factor, 2) : $unitPrice,
                         'unit_cost' => $unitCost, 'line_total' => $lineTotal, 'balance' => $balance];
                 }
                 foreach ($recipeUsage as $ingredientId => $need) {
@@ -382,6 +387,9 @@ class PosController extends Controller
                         'tax_amount' => $taxByLine[$lineIndex], 'unit_cost_snapshot' => $cost, 'line_subtotal' => $line['line_total'], 'note' => $line['note'] ?? null,
                         'line_total' => $taxSettings['mode'] === 'inclusive' ? round($netLineTotal - $taxByLine[$lineIndex], 2) : $netLineTotal, 'line_type' => 'product', 'created_at' => $now, 'updated_at' => $now,
                     ]);
+                    if ($line['serial_ids']) {
+                        SerialController::markSold($tenant->id, $line['serial_ids'], $saleId, $saleItemId, $data['customer_id'] ?? null, $now, (int) $row->warranty_months);
+                    }
                     if ($row->track_stock) {
                         $balance = $line['balance'];
                         $newQuantity = (float) ($balance->quantity_on_hand ?? 0) - $qty;

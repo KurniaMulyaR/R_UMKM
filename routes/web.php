@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AssetController;
 use App\Http\Controllers\PlatformController;
+use App\Http\Controllers\SerialController;
 use App\Http\Controllers\PlatformTicketController;
 use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\EmployeeController;
@@ -195,6 +196,15 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::get('/reports/ppn', [VatReportController::class, 'index'])->middleware('role:owner,manager')->name('reports.ppn');
     Route::post('/reports/ppn/pay', [VatReportController::class, 'pay'])->middleware('role:owner')->name('reports.ppn.pay');
     Route::get('/reports/cash-flow', [CashFlowController::class, 'index'])->middleware('role:owner,manager')->name('reports.cash-flow');
+    Route::get('/serials', [SerialController::class, 'index'])->name('serials.index');
+    Route::get('/serials/{serialId}', [SerialController::class, 'show'])->name('serials.show');
+    Route::middleware('role:owner,manager')->group(function () {
+        Route::post('/serials', [SerialController::class, 'store'])->name('serials.store');
+        Route::post('/serials/products/{productId}', [SerialController::class, 'updateProduct'])->name('serials.product');
+        Route::post('/serials/{serialId}/status', [SerialController::class, 'setStatus'])->name('serials.status');
+        Route::post('/serials/{serialId}/claims', [SerialController::class, 'storeClaim'])->name('serials.claims.store');
+        Route::post('/serials/claims/{claimId}', [SerialController::class, 'updateClaim'])->name('serials.claims.update');
+    });
     Route::middleware('role:owner,manager')->prefix('support')->name('support.')->group(function () {
         Route::get('/', [SupportTicketController::class, 'index'])->name('index');
         Route::post('/', [SupportTicketController::class, 'store'])->name('store');
