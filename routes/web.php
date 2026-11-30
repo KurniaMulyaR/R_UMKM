@@ -3,6 +3,8 @@
 use App\Http\Controllers\AssetController;
 use App\Http\Controllers\PlatformController;
 use App\Http\Controllers\SerialController;
+use App\Http\Controllers\PublicCatalogController;
+use App\Http\Controllers\CatalogSettingsController;
 use App\Http\Controllers\PlatformTicketController;
 use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\EmployeeController;
@@ -48,6 +50,11 @@ Route::get('/', function () {
     if (auth()->check()) return redirect()->route('dashboard');
     return DB::table('users')->count() === 0 ? redirect()->route('setup') : redirect()->route('login');
 })->name('home');
+
+Route::middleware('throttle:60,1')->prefix('toko')->name('catalog.')->group(function () {
+    Route::get('/{slug}', [PublicCatalogController::class, 'show'])->name('public');
+    Route::get('/{slug}/produk/{productId}', [PublicCatalogController::class, 'product'])->name('product');
+});
 
 Route::get('/setup', [SetupController::class, 'create'])->name('setup');
 Route::post('/setup', [SetupController::class, 'store'])->middleware(['guest', 'throttle:5,1'])->name('setup.store');
@@ -204,6 +211,11 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/serials/{serialId}/status', [SerialController::class, 'setStatus'])->name('serials.status');
         Route::post('/serials/{serialId}/claims', [SerialController::class, 'storeClaim'])->name('serials.claims.store');
         Route::post('/serials/claims/{claimId}', [SerialController::class, 'updateClaim'])->name('serials.claims.update');
+    });
+    Route::middleware('role:owner,manager')->prefix('catalog-settings')->name('catalog.settings.')->group(function () {
+        Route::get('/', [CatalogSettingsController::class, 'edit'])->name('edit');
+        Route::put('/', [CatalogSettingsController::class, 'update'])->name('update');
+        Route::post('/products', [CatalogSettingsController::class, 'products'])->name('products');
     });
     Route::middleware('role:owner,manager')->prefix('support')->name('support.')->group(function () {
         Route::get('/', [SupportTicketController::class, 'index'])->name('index');

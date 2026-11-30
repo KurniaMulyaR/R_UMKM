@@ -49,11 +49,11 @@ class FeatureHubController extends Controller
             [
                 'group' => 'Digital, komunitas & platform',
                 'features' => [
-                    ['name' => 'Toko online, domain & SEO', 'status' => 'Belum dibangun', 'summary' => 'Halaman toko, domain khusus, katalog publik, dan analitik halaman.'],
+                    ['name' => 'Toko online, domain & SEO', 'status' => 'Sebagian', 'summary' => 'Katalog publik dengan meta SEO dasar dan alamat halaman yang bisa diatur. Belum ada: domain khusus, sitemap, analitik halaman.'],
                     ['name' => 'Marketplace & sosial media', 'status' => 'Belum dibangun', 'summary' => 'Pemetaan produk, sinkronisasi order/settlement, kampanye, dan publikasi konten.'],
                     ['name' => 'Iklan Meta Ads', 'status' => 'Belum dibangun', 'summary' => 'Buat dan pantau kampanye iklan Meta dari data produk dan penjualan, dengan batas anggaran dan persetujuan pemilik.'],
                     ['name' => 'Inbox terpadu & notifikasi WhatsApp', 'status' => 'Belum dibangun', 'summary' => 'Chat dan komentar dari sosmed serta WhatsApp dalam satu kotak masuk, plus notifikasi komentar baru ke penjual.'],
-                    ['name' => 'Landing page toko & template', 'status' => 'Belum dibangun', 'summary' => 'Halaman toko per usaha dengan tampilan yang bisa diubah pemilik, katalog publik, dan tombol pesan via WhatsApp.'],
+                    ['name' => 'Landing page toko & template', 'status' => 'Sebagian', 'summary' => 'Halaman toko publik di /toko/alamat-usaha: slogan, jam buka, katalog produk pilihan, pencarian, kategori, keranjang pesan via WhatsApp. Belum ada: foto produk, template/tema, domain khusus.'],
                     ['name' => 'Layanan SEO & domain', 'status' => 'Belum dibangun', 'summary' => 'Pengaturan SEO halaman toko, pembelian atau penyambungan domain, dan SSL otomatis.'],
                     ['name' => 'Komunitas pengguna', 'status' => 'Belum dibangun', 'summary' => 'Forum berbagi ilmu memakai sistem, sumber belajar, moderasi, dan pelaporan konten.'],
                     ['name' => 'Campaign UMKM terbaik', 'status' => 'Belum dibangun', 'summary' => 'Seleksi usaha berpenghasilan baik dengan persetujuan pemilik, lalu kampanye profil dan cerita sukses.'],
