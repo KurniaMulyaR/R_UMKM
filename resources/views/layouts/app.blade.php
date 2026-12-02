@@ -17,6 +17,8 @@
         $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Aset usaha', 'href' => route('assets.index'), 'icon' => 'wallet', 'active' => request()->routeIs('assets.*')];
         $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Promo & harga', 'href' => route('promos.index'), 'icon' => 'check', 'active' => request()->routeIs('promos.*')];
         $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Loyalitas & voucher', 'href' => route('loyalty.index'), 'icon' => 'check', 'active' => request()->routeIs('loyalty.*')];
+        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'PIN diskon', 'href' => route('approval-pin.edit'), 'icon' => 'check', 'active' => request()->routeIs('approval-pin.*')];
+        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Kelompok harga', 'href' => route('price-groups.index'), 'icon' => 'wallet', 'active' => request()->routeIs('price-groups.*')];
         $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Toko online', 'href' => route('catalog.settings.edit'), 'icon' => 'home', 'active' => request()->routeIs('catalog.settings.*')];
         $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Menu & resep', 'href' => route('recipes.index'), 'icon' => 'receipt', 'active' => request()->routeIs('recipes.*')];
         $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Karyawan', 'href' => route('employees.index'), 'icon' => 'team', 'active' => request()->routeIs('employees.*')];

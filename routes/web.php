@@ -88,6 +88,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::get('/pos', [PosController::class, 'index'])->name('pos.index');
     Route::post('/pos/checkout', [PosController::class, 'checkout'])->middleware('throttle:30,1')->name('pos.checkout');
     Route::post('/pos/loyalty-preview', [\App\Http\Controllers\LoyaltyController::class, 'preview'])->middleware('throttle:240,1')->name('pos.loyalty-preview');
+    Route::get('/pos/customer-prices', [PosController::class, 'customerPrices'])->middleware('throttle:240,1')->name('pos.customer-prices');
     Route::post('/pos/promo-preview', [PosController::class, 'promoPreview'])->middleware('throttle:240,1')->name('pos.promo-preview');
     Route::post('/pos/qris', [QrisChargeController::class, 'store'])->middleware('throttle:20,1')->name('pos.qris.store');
     Route::get('/pos/qris/{id}/status', [QrisChargeController::class, 'status'])->middleware('throttle:120,1')->name('pos.qris.status');
@@ -221,6 +222,22 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::get('/{id}', [PromoController::class, 'edit'])->name('edit');
         Route::put('/{id}', [PromoController::class, 'update'])->name('update');
         Route::post('/{id}/toggle', [PromoController::class, 'toggle'])->name('toggle');
+    });
+    Route::middleware('role:owner,manager')->prefix('price-groups')->name('price-groups.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\PriceGroupController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\PriceGroupController::class, 'store'])->name('store');
+        Route::get('/{id}', [\App\Http\Controllers\PriceGroupController::class, 'show'])->name('show');
+        Route::put('/{id}', [\App\Http\Controllers\PriceGroupController::class, 'update'])->name('update');
+        Route::delete('/{id}', [\App\Http\Controllers\PriceGroupController::class, 'destroy'])->name('destroy');
+        Route::post('/{id}/overrides', [\App\Http\Controllers\PriceGroupController::class, 'storeOverride'])->name('overrides.store');
+        Route::delete('/{id}/overrides/{priceId}', [\App\Http\Controllers\PriceGroupController::class, 'destroyOverride'])->name('overrides.destroy');
+        Route::post('/{id}/members', [\App\Http\Controllers\PriceGroupController::class, 'assign'])->name('members.store');
+        Route::delete('/{id}/members/{customerId}', [\App\Http\Controllers\PriceGroupController::class, 'unassign'])->name('members.destroy');
+    });
+    Route::middleware('role:owner,manager')->prefix('approval-pin')->name('approval-pin.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\DiscountApprovalController::class, 'edit'])->name('edit');
+        Route::put('/', [\App\Http\Controllers\DiscountApprovalController::class, 'updatePin'])->middleware('throttle:10,1')->name('update');
+        Route::put('/settings', [\App\Http\Controllers\DiscountApprovalController::class, 'updateSettings'])->middleware('role:owner')->name('settings');
     });
     Route::middleware('role:owner,manager')->prefix('loyalty')->name('loyalty.')->group(function () {
         Route::get('/', [\App\Http\Controllers\LoyaltyController::class, 'index'])->name('index');

@@ -28,11 +28,21 @@ class QrisChargeController extends Controller
             'customer_id' => ['nullable', 'uuid'], 'discount' => ['nullable', 'numeric', 'min:0'], 'cash_received' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:1000'], 'items' => ['required', 'array', 'min:1', 'max:100'], 'items.*.variant_id' => ['required', 'uuid'], 'items.*.unit_id' => ['nullable', 'uuid'],
             'items.*.serials' => ['nullable', 'array', 'max:999'], 'items.*.serials.*' => ['nullable', 'string', 'max:120'],
-            'redeem_points' => ['nullable', 'integer', 'min:0', 'max:100000000'], 'voucher_code' => ['nullable', 'string', 'max:40'],
+            'redeem_points' => ['nullable', 'integer', 'min:0', 'max:100000000'], 'voucher_code' => ['nullable', 'string', 'max:40'], 'approval_pin' => ['nullable', 'string', 'digits_between:4,8'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999'], 'payments' => ['required', 'array', 'min:1', 'max:4'],
             'payments.*.method' => ['required', 'in:cash,bank_transfer,qris_external,qris_xendit,credit'], 'payments.*.amount' => ['required', 'numeric', 'gt:0'],
         ]);
         $data['items'] = PosController::normalizeItems($data['items']);
+        if (! empty($data['approval_pin'])) {
+            // PIN tidak disimpan di payload; yang disimpan hanya penyetujunya.
+            $tenantForPin = $request->attributes->get('tenant');
+            $approver = \App\Support\DiscountApproval::verifyPin($tenantForPin, (string) $data['approval_pin']);
+            if (! $approver) {
+                throw ValidationException::withMessages(['approval_pin' => 'PIN persetujuan salah.']);
+            }
+            $data['discount_approved_by'] = $approver;
+        }
+        unset($data['approval_pin']);
         $xenditTenders = collect($data['payments'])->where('method', 'qris_xendit');
         if ($xenditTenders->count() !== 1) {
             throw ValidationException::withMessages(['payments' => 'Pakai satu metode QRIS Xendit per transaksi.']);

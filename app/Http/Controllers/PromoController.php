@@ -12,7 +12,7 @@ use Illuminate\View\View;
 
 class PromoController extends Controller
 {
-    public const TYPES = ['discount' => 'Diskon', 'tier' => 'Harga bertingkat', 'bogo' => 'Beli X gratis Y'];
+    public const TYPES = ['discount' => 'Diskon', 'tier' => 'Harga bertingkat', 'bogo' => 'Beli X gratis Y', 'bundle' => 'Paket (bundle)'];
 
     public const SCOPES = ['all' => 'Semua produk', 'category' => 'Satu kategori', 'product' => 'Satu produk'];
 
@@ -36,6 +36,8 @@ class PromoController extends Controller
         $promo = DB::table('promotions')->where('tenant_id', $tenant->id)->where('id', $id)->first();
         abort_unless($promo, 404);
         $promo->tiers_text = collect(json_decode((string) $promo->tiers, true) ?: [])->map(fn ($t) => rtrim(rtrim((string) $t['min_quantity'], '0'), '.').'='.rtrim(rtrim((string) $t['price'], '0'), '.'))->implode("\n");
+
+        $promo->bundle_rows = array_pad(json_decode((string) $promo->bundle_items, true) ?: [], 4, ['product_id' => '', 'quantity' => 1]);
 
         return view('promos.edit', ['promo' => $promo] + $this->formOptions($tenant->id));
     }
@@ -86,7 +88,13 @@ class PromoController extends Controller
             'buy_quantity' => ['nullable', 'integer', 'min:1', 'max:1000'], 'free_quantity' => ['nullable', 'integer', 'min:1', 'max:1000'],
             'tiers_text' => ['nullable', 'string', 'max:2000'], 'starts_on' => ['nullable', 'date'], 'ends_on' => ['nullable', 'date', 'after_or_equal:starts_on'],
             'is_stackable' => ['nullable', 'boolean'],
+            'bundle' => ['nullable', 'array', 'max:8'], 'bundle.*.product_id' => ['nullable', 'uuid'], 'bundle.*.quantity' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'bundle_price' => ['nullable', 'numeric', 'gt:0', 'max:99999999999'],
         ]);
+        if ($data['type'] === 'bundle') {
+            $data['scope_type'] = 'all';
+            $data['scope_id'] = null;
+        }
         if ($data['scope_type'] !== 'all') {
             $table = $data['scope_type'] === 'product' ? 'products' : 'product_categories';
             if (empty($data['scope_id']) || ! DB::table($table)->where('tenant_id', $tenantId)->where('id', $data['scope_id'])->exists()) {
@@ -95,7 +103,7 @@ class PromoController extends Controller
         }
         $values = [
             'name' => $data['name'], 'type' => $data['type'], 'scope_type' => $data['scope_type'], 'scope_id' => $data['scope_type'] === 'all' ? null : $data['scope_id'],
-            'discount_kind' => null, 'discount_value' => null, 'buy_quantity' => null, 'free_quantity' => null, 'tiers' => null,
+            'discount_kind' => null, 'discount_value' => null, 'buy_quantity' => null, 'free_quantity' => null, 'tiers' => null, 'bundle_items' => null, 'bundle_price' => null,
             'starts_on' => $data['starts_on'] ?? null, 'ends_on' => $data['ends_on'] ?? null, 'is_stackable' => $request->boolean('is_stackable'),
         ];
         if ($data['type'] === 'discount') {
@@ -107,6 +115,20 @@ class PromoController extends Controller
             }
             $values['discount_kind'] = $data['discount_kind'];
             $values['discount_value'] = $data['discount_value'];
+        } elseif ($data['type'] === 'bundle') {
+            $rows = collect($data['bundle'] ?? [])->filter(fn ($row) => ! empty($row['product_id']))->map(fn ($row) => ['product_id' => $row['product_id'], 'quantity' => (int) ($row['quantity'] ?? 1) ?: 1])
+                ->groupBy('product_id')->map(fn ($group, $productId) => ['product_id' => $productId, 'quantity' => $group->sum('quantity')])->values();
+            if ($rows->count() < 2) {
+                throw ValidationException::withMessages(['bundle' => 'Paket butuh minimal dua produk berbeda.']);
+            }
+            if (empty($data['bundle_price'])) {
+                throw ValidationException::withMessages(['bundle_price' => 'Isi harga paket.']);
+            }
+            if (DB::table('products')->where('tenant_id', $tenantId)->whereIn('id', $rows->pluck('product_id'))->count() !== $rows->count()) {
+                throw ValidationException::withMessages(['bundle' => 'Ada produk paket yang tidak ditemukan.']);
+            }
+            $values['bundle_items'] = json_encode($rows->all());
+            $values['bundle_price'] = (float) $data['bundle_price'];
         } elseif ($data['type'] === 'bogo') {
             if (empty($data['buy_quantity']) || empty($data['free_quantity'])) {
                 throw ValidationException::withMessages(['buy_quantity' => 'Isi jumlah beli dan jumlah gratis.']);
@@ -153,6 +175,9 @@ class PromoController extends Controller
      */
     private function costWarning(string $tenantId, array $values): string
     {
+        if (($values['type'] ?? '') === 'bundle') {
+            return PromoEngine::bundleBelowCost($tenantId, json_decode((string) $values['bundle_items'], true) ?: [], (float) $values['bundle_price']) ? ' Peringatan: harga paket di bawah total HPP komponen.' : '';
+        }
         $count = PromoEngine::belowCostCount($tenantId, ['tiers' => json_decode((string) $values['tiers'], true)] + $values);
 
         return $count > 0 ? " Peringatan: $count produk akan terjual di bawah HPP dengan promo ini." : '';
@@ -165,9 +190,13 @@ class PromoController extends Controller
             'category' => 'kategori: '.(DB::table('product_categories')->where('id', $promo->scope_id)->value('name') ?? '-'),
             default => 'semua produk',
         };
+        if ($promo->type === 'bundle') {
+            $scope = 'paket';
+        }
         $rule = match ($promo->type) {
             'discount' => $promo->discount_kind === 'percent' ? rtrim(rtrim(number_format((float) $promo->discount_value, 2, ',', '.'), '0'), ',').'%' : 'Rp '.number_format((float) $promo->discount_value, 0, ',', '.').' per satuan',
             'bogo' => 'Beli '.$promo->buy_quantity.' gratis '.$promo->free_quantity,
+            'bundle' => collect(json_decode((string) $promo->bundle_items, true) ?: [])->map(fn ($item) => $item['quantity'].'× '.(DB::table('products')->where('id', $item['product_id'])->value('name') ?? '-'))->implode(' + ').' = Rp '.number_format((float) $promo->bundle_price, 0, ',', '.'),
             default => collect(json_decode((string) $promo->tiers, true) ?: [])->map(fn ($t) => 'min '.rtrim(rtrim((string) $t['min_quantity'], '0'), '.').' = Rp '.number_format((float) $t['price'], 0, ',', '.'))->implode('; '),
         };
 

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\DiscountApproval;
+use App\Support\GroupPricing;
 use App\Support\LoyaltyEngine;
 use App\Support\PromoEngine;
 use App\Support\SaleTax;
@@ -79,7 +81,8 @@ class PosController extends Controller
         $paidCharges = DB::table('payment_gateway_charges')->where('tenant_id', $tenant->id)->where('cashier_user_id', auth()->id())
             ->where('status', 'paid')->whereNull('sale_id')->orderBy('paid_at')->get(['id', 'amount', 'paid_at']);
 
-        return view('pos.index', compact('catalog', 'customers', 'shift', 'xenditEnabled', 'paidCharges', 'relatedSale', 'initialCustomerId', 'initialNotes') + ['taxSettings' => SaleTax::settings($tenant)]);
+        return view('pos.index', compact('catalog', 'customers', 'shift', 'xenditEnabled', 'paidCharges', 'relatedSale', 'initialCustomerId', 'initialNotes') + ['taxSettings' => SaleTax::settings($tenant), 'discountApproval' => ['enabled' => DiscountApproval::settings($tenant)['enabled'], 'limitPercent' => DiscountApproval::settings($tenant)['limit_percent'],
+            'canApprove' => in_array(request()->attributes->get('role_key'), DiscountApproval::APPROVER_ROLES, true)]]);
     }
 
     /**
@@ -112,7 +115,7 @@ class PosController extends Controller
         $data = $request->validate([
             'client_transaction_id' => ['nullable', 'uuid'],
             'customer_id' => ['nullable', 'uuid'], 'discount' => ['nullable', 'numeric', 'min:0'],
-            'redeem_points' => ['nullable', 'integer', 'min:0', 'max:100000000'], 'voucher_code' => ['nullable', 'string', 'max:40'],
+            'redeem_points' => ['nullable', 'integer', 'min:0', 'max:100000000'], 'voucher_code' => ['nullable', 'string', 'max:40'], 'approval_pin' => ['nullable', 'string', 'digits_between:4,8'],
             'cash_received' => ['nullable', 'numeric', 'min:0'], 'notes' => ['nullable', 'string', 'max:1000'],
             'payment_proof' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
             'items' => ['required', 'array', 'min:1', 'max:100'], 'items.*.variant_id' => ['required', 'uuid'],
@@ -175,6 +178,15 @@ class PosController extends Controller
         }
 
         return redirect()->route('sales.show', $saleId)->with('success', 'Transaksi berhasil disimpan.');
+    }
+
+    public function customerPrices(Request $request): JsonResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $data = $request->validate(['customer_id' => ['nullable', 'uuid']]);
+        $pricing = GroupPricing::forCustomer($tenant->id, $data['customer_id'] ?? null);
+
+        return response()->json($pricing ? ['group' => $pricing['name'], 'discount_percent' => $pricing['discount_percent'], 'overrides' => (object) $pricing['overrides']] : ['group' => null, 'discount_percent' => 0, 'overrides' => (object) []]);
     }
 
     public function promoPreview(Request $request): JsonResponse
@@ -290,6 +302,7 @@ class PosController extends Controller
                     }
                 }
 
+                $groupPricing = GroupPricing::forCustomer($tenant->id, $data['customer_id'] ?? null);
                 $lineRows = []; $subtotal = 0.0; $recipeUsage = [];
                 foreach ($data['items'] as $item) {
                     $row = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')
@@ -335,7 +348,7 @@ class PosController extends Controller
                     }
                     $unitPrice = $allowPriceOverride && array_key_exists('unit_price', $item)
                         ? round((float) $item['unit_price'], 2)
-                        : (float) $price->price;
+                        : GroupPricing::apply($groupPricing, $row->id, $sellUnitId === $row->unit_id ? null : $sellUnitId, (float) $price->price);
                     $lineTotal = round($soldQuantity * $unitPrice, 2);
                     $subtotal += $lineTotal;
                     $lineNote = $factor != 1.0 ? rtrim(rtrim(number_format($soldQuantity, 4, ',', '.'), '0'), ',').' '.$unitSymbol.' @ Rp '.number_format($unitPrice, 0, ',', '.').' (1 '.$unitSymbol.' = '.rtrim(rtrim(number_format($factor, 4, ',', '.'), '0'), ',').' '.$row->unit_symbol.')' : null;
@@ -357,6 +370,7 @@ class PosController extends Controller
                     'quantity' => $line['sold_quantity'], 'price' => $line['sold_price']], $lineRows), $manualDiscount > 0);
                 $promoTotal = $promoResult['total'];
                 if ($manualDiscount > round($subtotal - $promoTotal, 2)) throw ValidationException::withMessages(['discount' => 'Diskon tidak boleh melebihi subtotal setelah promo.']);
+                $approvedBy = DiscountApproval::assertApproved($tenant, $data, $manualDiscount, round($subtotal - $promoTotal, 2));
                 $loyalty = LoyaltyEngine::quote($tenant, $data['customer_id'] ?? null, round($subtotal - $promoTotal - $manualDiscount, 2), (int) ($data['redeem_points'] ?? 0), $data['voucher_code'] ?? null, true);
                 if ($loyalty['errors']) throw ValidationException::withMessages($loyalty['errors']);
                 $loyaltyDiscount = round($loyalty['voucher_amount'] + $loyalty['points_amount'], 2);
@@ -395,7 +409,7 @@ class PosController extends Controller
                     'customer_id' => $data['customer_id'] ?? null, 'cashier_user_id' => auth()->id(), 'sale_number' => $saleNumber,
                     'client_transaction_id' => $data['client_transaction_id'], 'status' => 'completed', 'channel' => 'pos', 'sold_at' => $now,
                     'currency' => $tenant->currency, 'subtotal' => $subtotal, 'discount_total' => $discount, 'promo_total' => $promoTotal, 'loyalty_points_redeemed' => $loyalty['points'], 'loyalty_redeem_amount' => $loyalty['points_amount'],
-                    'voucher_amount' => $loyalty['voucher_amount'], 'voucher_code' => $loyalty['voucher']->code ?? null, 'fee_total' => 0,
+                    'voucher_amount' => $loyalty['voucher_amount'], 'voucher_code' => $loyalty['voucher']->code ?? null, 'discount_approved_by_user_id' => $approvedBy, 'price_group_name' => $groupPricing['name'] ?? null, 'fee_total' => 0,
                     'tax_total' => $taxTotal, 'tax_mode' => $taxTotal > 0 ? $taxSettings['mode'] : null, 'tax_rate' => $taxTotal > 0 ? $taxSettings['rate'] : null, 'grand_total' => $total, 'paid_total' => $paidTotal,
                     'change_total' => max(0, $cashReceived - $cashApplied), 'notes' => $data['notes'] ?? null,
                     'completed_at' => $now, 'created_at' => $now, 'updated_at' => $now,
@@ -409,6 +423,10 @@ class PosController extends Controller
                     'label' => 'Promo', 'calculation_method' => 'fixed', 'amount' => $promoTotal, 'created_at' => $now, 'updated_at' => $now,
                 ]);
 
+                if ($approvedBy) DB::table('audit_logs')->insert([
+                    'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'actor_user_id' => auth()->id(), 'action' => 'discount.approved', 'subject_type' => 'sale', 'subject_id' => $saleId,
+                    'after' => json_encode(['approved_by' => $approvedBy, 'manual_discount' => $manualDiscount]), 'occurred_at' => $now,
+                ]);
                 if ($loyalty['voucher_amount'] > 0) DB::table('sale_adjustments')->insert([
                     'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'sale_id' => $saleId, 'type' => 'discount',
                     'label' => 'Voucher '.$loyalty['voucher']->code, 'calculation_method' => 'fixed', 'amount' => $loyalty['voucher_amount'], 'created_at' => $now, 'updated_at' => $now,

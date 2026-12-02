@@ -17,6 +17,8 @@
         'qrisUrl' => route('pos.qris.store'),
         'promoPreviewUrl' => route('pos.promo-preview'),
         'loyaltyPreviewUrl' => route('pos.loyalty-preview'),
+        'customerPricesUrl' => route('pos.customer-prices'),
+        'discountApproval' => $discountApproval,
         'initialCustomerId' => $initialCustomerId,
         'initialNotes' => $initialNotes,
         'relatedSaleNumber' => $relatedSale?->sale_number,

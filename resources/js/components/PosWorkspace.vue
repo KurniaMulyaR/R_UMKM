@@ -8,6 +8,8 @@ const props = defineProps({
     checkoutUrl: { type: String, required: true },
     promoPreviewUrl: { type: String, default: '' },
     loyaltyPreviewUrl: { type: String, default: '' },
+    customerPricesUrl: { type: String, default: '' },
+    discountApproval: { type: Object, default: () => ({ enabled: false, limitPercent: 0, canApprove: true }) },
     csrfToken: { type: String, required: true },
     taxSettings: { type: Object, default: () => ({ enabled: false, rate: 11, mode: 'exclusive' }) },
     shiftOpen: { type: Boolean, default: false },
@@ -79,6 +81,9 @@ const promoPending = ref(false);
 const promoTotal = computed(() => roundMoney(Object.values(promoLines.value).reduce((sum, line) => sum + Number(line.amount || 0), 0)));
 const discountValue = computed(() => Math.min(Math.max(0, Number(discount.value) || 0), Math.max(0, subtotal.value - promoTotal.value)));
 const roundMoney = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
+const approvalPin = ref('');
+const needsPin = computed(() => props.discountApproval.enabled && !props.discountApproval.canApprove && discountValue.value > 0
+    && (Number(props.discountApproval.limitPercent) <= 0 || discountValue.value > roundMoney(Math.max(0, subtotal.value - promoTotal.value) * Number(props.discountApproval.limitPercent) / 100) + 0.004));
 const redeemPoints = ref(0);
 const voucherCode = ref('');
 const loyalty = ref({ enabled: false, balance: 0, tier: '', voucher_amount: 0, points: 0, points_amount: 0, earn_points: 0, redeem_value: 0, errors: {} });
@@ -102,7 +107,7 @@ const change = computed(() => Math.max(0, Number(cashReceived.value || 0) - cash
 const hasTransferPayment = computed(() => payments.value.some((payment) => ['bank_transfer', 'qris_external'].includes(payment.method)));
 watch(total, (value) => { if (payments.value.length === 1) payments.value[0].amount = value; });
 const hasCredit = computed(() => payments.value.some((payment) => payment.method === 'credit'));
-const canSubmit = computed(() => props.shiftOpen && cart.value.length > 0 && total.value > 0 && !promoPending.value && !loyaltyPending.value && !loyaltyError.value
+const canSubmit = computed(() => props.shiftOpen && cart.value.length > 0 && total.value > 0 && !promoPending.value && !loyaltyPending.value && !loyaltyError.value && (!needsPin.value || /^\d{4,8}$/.test(approvalPin.value))
     && Math.round(paymentTotal.value * 100) === Math.round(total.value * 100)
     && cashTotal.value <= Number(cashReceived.value || 0)
     && (!hasCredit.value || Boolean(customerId.value)));
@@ -110,6 +115,35 @@ const canSubmit = computed(() => props.shiftOpen && cart.value.length > 0 && tot
 function formatRupiah(value) {
     return `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Math.round(Number(value) || 0))}`;
 }
+
+const groupInfo = ref({ group: null, discount_percent: 0, overrides: {} });
+let groupSeq = 0;
+
+function groupedPrice(variantId, unitId, basePrice) {
+    const override = groupInfo.value.overrides?.[`${variantId}:${unitId || ''}`];
+    if (override !== undefined && override !== null) return Number(override);
+    const percent = Number(groupInfo.value.discount_percent) || 0;
+    return percent > 0 ? roundMoney(basePrice * (100 - percent) / 100) : basePrice;
+}
+
+async function loadGroupPrices() {
+    const seq = ++groupSeq;
+    let info = { group: null, discount_percent: 0, overrides: {} };
+    if (props.customerPricesUrl && customerId.value) {
+        try {
+            const response = await fetch(`${props.customerPricesUrl}?customer_id=${encodeURIComponent(customerId.value)}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+            if (seq !== groupSeq) return;
+            if (response.ok) info = await response.json();
+        } catch (error) {
+            if (seq !== groupSeq) return;
+        }
+    }
+    groupInfo.value = info;
+    cart.value.forEach((item) => { item.price = groupedPrice(item.variant_id, item.unit_id, item.base_price ?? item.price); });
+}
+
+watch(customerId, loadGroupPrices);
+onMounted(loadGroupPrices);
 
 function addProduct(product) {
     message.value = '';
@@ -125,7 +159,7 @@ function addProduct(product) {
     if (current) {
         current.quantity += 1;
     } else {
-        cart.value.push({ ...product, quantity: 1 });
+        cart.value.push({ ...product, base_price: product.price, price: groupedPrice(product.variant_id, product.unit_id, product.price), quantity: 1 });
     }
     syncSinglePayment();
 }
@@ -265,6 +299,7 @@ async function submitCheckout(form) {
         discount.value = 0;
         redeemPoints.value = 0;
         voucherCode.value = '';
+        approvalPin.value = '';
         customerId.value = '';
         cashReceived.value = 0;
         notes.value = '';
@@ -377,7 +412,7 @@ async function startQris() {
         const response = await fetch(props.qrisUrl, {
             method: 'POST', headers: qrisHeaders(), credentials: 'same-origin',
             body: JSON.stringify({
-                customer_id: customerId.value || null, redeem_points: Number(redeemPoints.value) || 0, voucher_code: voucherCode.value.trim() || null, discount: discountValue.value, cash_received: Number(cashReceived.value) || 0, notes: notes.value,
+                customer_id: customerId.value || null, redeem_points: Number(redeemPoints.value) || 0, voucher_code: voucherCode.value.trim() || null, approval_pin: needsPin.value ? approvalPin.value : null, discount: discountValue.value, cash_received: Number(cashReceived.value) || 0, notes: notes.value,
                 items: cart.value.map((item) => ({ variant_id: item.variant_id, unit_id: item.unit_id || null, quantity: item.quantity, serials: item.track_serial ? serialList(item) : [] })),
                 payments: payments.value.map((payment) => ({ method: payment.method, amount: Number(payment.amount) || 0 })),
             }),
@@ -440,6 +475,7 @@ async function submitQrisComplete() {
         discount.value = 0;
         redeemPoints.value = 0;
         voucherCode.value = '';
+        approvalPin.value = '';
         customerId.value = '';
         cashReceived.value = 0;
         notes.value = '';
@@ -510,18 +546,20 @@ onBeforeUnmount(stopQrisTimer);
                 <input type="hidden" name="client_transaction_id" :value="clientTransactionId">
                 <input type="hidden" name="redeem_points" :value="Number(redeemPoints) || 0">
                 <input type="hidden" name="voucher_code" :value="voucherCode.trim()">
+                <input v-if="needsPin" type="hidden" name="approval_pin" :value="approvalPin">
                 <template v-for="(item, index) in cart" :key="item.variant_id">
                     <input type="hidden" :name="`items[${index}][variant_id]`" :value="item.variant_id">
                     <input v-if="item.unit_id" type="hidden" :name="`items[${index}][unit_id]`" :value="item.unit_id">
                     <input type="hidden" :name="`items[${index}][quantity]`" :value="item.quantity">
                     <template v-if="item.track_serial"><input v-for="(serial, serialIndex) in serialList(item)" :key="serialIndex" type="hidden" :name="`items[${index}][serials][]`" :value="serial"></template>
                 </template>
-                <div class="cart-totals"><div class="total-row"><span>Subtotal</span><b>{{ formatRupiah(subtotal) }}</b></div><label>Potongan harga<input v-model.number="discount" name="discount" type="number" min="0" :max="subtotal" step="1" placeholder="0"></label><div v-if="promoTotal > 0" class="total-row discount-row"><span>Promo</span><b>− {{ formatRupiah(promoTotal) }}</b></div><div v-for="(line, variantId) in promoLines" :key="variantId" class="promo-note">{{ line.name }}: − {{ formatRupiah(line.amount) }}</div><div v-if="promoSkipped.length" class="promo-note">Tidak digabung dengan potongan manual: {{ promoSkipped.join(', ') }}</div><div v-if="discountValue" class="total-row discount-row"><span>Diskon</span><b>− {{ formatRupiah(discountValue) }}</b></div><div v-if="loyaltyDiscount > 0" class="total-row discount-row"><span>Voucher & poin</span><b>− {{ formatRupiah(loyaltyDiscount) }}</b></div><div v-if="taxAmount > 0" class="total-row"><span>{{ taxSettings.mode === 'inclusive' ? 'Termasuk PPN' : 'PPN' }} {{ taxSettings.rate }}%</span><b>{{ formatRupiah(taxAmount) }}</b></div><div class="total-row grand"><span>Total belanja</span><b>{{ formatRupiah(total) }}</b></div></div>
+                <div class="cart-totals"><div class="total-row"><span>Subtotal</span><b>{{ formatRupiah(subtotal) }}</b></div><label>Potongan harga<input v-model.number="discount" name="discount" type="number" min="0" :max="subtotal" step="1" placeholder="0"></label><label v-if="needsPin">PIN persetujuan manager<input v-model="approvalPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="4–8 angka"></label><div v-if="promoTotal > 0" class="total-row discount-row"><span>Promo</span><b>− {{ formatRupiah(promoTotal) }}</b></div><div v-for="(line, variantId) in promoLines" :key="variantId" class="promo-note">{{ line.name }}: − {{ formatRupiah(line.amount) }}</div><div v-if="promoSkipped.length" class="promo-note">Tidak digabung dengan potongan manual: {{ promoSkipped.join(', ') }}</div><div v-if="discountValue" class="total-row discount-row"><span>Diskon</span><b>− {{ formatRupiah(discountValue) }}</b></div><div v-if="loyaltyDiscount > 0" class="total-row discount-row"><span>Voucher & poin</span><b>− {{ formatRupiah(loyaltyDiscount) }}</b></div><div v-if="taxAmount > 0" class="total-row"><span>{{ taxSettings.mode === 'inclusive' ? 'Termasuk PPN' : 'PPN' }} {{ taxSettings.rate }}%</span><b>{{ formatRupiah(taxAmount) }}</b></div><div class="total-row grand"><span>Total belanja</span><b>{{ formatRupiah(total) }}</b></div></div>
                 <div v-if="customerId || voucherCode" class="loyalty-box">
                     <div v-if="customerId && loyalty.enabled" class="promo-note">{{ loyalty.tier }} · saldo {{ loyalty.balance }} poin · dapat +{{ loyalty.earn_points }} poin</div>
                     <label v-if="customerId && loyalty.enabled">Tukar poin <span class="optional">1 poin = {{ formatRupiah(loyalty.redeem_value || 0) }}</span><input v-model.number="redeemPoints" type="number" min="0" step="1" placeholder="0"></label>
                     <p v-if="loyaltyError" class="checkout-note">{{ loyaltyError }}</p>
                 </div>
+                <div v-if="groupInfo.group" class="promo-note">Harga kelompok: {{ groupInfo.group }}</div>
                 <div class="checkout-fields">
                     <label>Kode voucher<input v-model="voucherCode" type="text" maxlength="40" placeholder="Opsional" autocomplete="off"></label>
                     <label>Pelanggan <span class="optional">wajib untuk kasbon</span><select v-model="customerId" name="customer_id"><option value="">Pelanggan umum</option><option v-for="customer in customers" :key="customer.id" :value="customer.id">{{ customer.name }}{{ customer.phone ? ` · ${customer.phone}` : '' }}</option></select></label>
