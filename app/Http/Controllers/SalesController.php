@@ -119,6 +119,7 @@ class SalesController extends Controller
             AccountingPeriod::assertOpen($tenant->id, \Illuminate\Support\Carbon::parse($sale->sold_at, $tenant->timezone));
             $now = now($tenant->timezone);
             SerialController::releaseForSale($tenant->id, $sale->id);
+            \App\Support\LoyaltyEngine::reverseSale($tenant, $sale, $now);
 
             $movements = DB::table('stock_movements')->where('tenant_id', $tenant->id)->where('source_type', 'sale')->where('source_id', $sale->id)->get();
             foreach ($movements as $movement) {
@@ -246,7 +247,7 @@ class SalesController extends Controller
             }
 
             $subtotal = round(collect($checkoutItems)->sum(fn ($item) => (float) $item['quantity'] * (float) $item['unit_price']), 2);
-            $discount = round((float) $sale->discount_total - (float) $sale->promo_total, 2);
+            $discount = round((float) $sale->discount_total - (float) $sale->promo_total - (float) $sale->loyalty_redeem_amount - (float) $sale->voucher_amount, 2);
             if ($discount > $subtotal) throw ValidationException::withMessages(['discount' => 'Diskon tidak boleh melebihi subtotal.']);
             $payments = [['method' => $data['method'], 'amount' => 0]];
             $cashApplied = 0;
@@ -264,6 +265,8 @@ class SalesController extends Controller
                 'items' => $checkoutItems,
                 'payments' => $payments,
                 'payments_follow_total' => true,
+                'redeem_points' => (int) $sale->loyalty_points_redeemed,
+                'voucher_code' => $sale->voucher_code,
             ];
             if ($request->hasFile('payment_proof')) {
                 $extension = $request->file('payment_proof')->extension();

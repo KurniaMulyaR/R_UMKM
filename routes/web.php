@@ -87,6 +87,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::get('/features', FeatureHubController::class)->name('features.index');
     Route::get('/pos', [PosController::class, 'index'])->name('pos.index');
     Route::post('/pos/checkout', [PosController::class, 'checkout'])->middleware('throttle:30,1')->name('pos.checkout');
+    Route::post('/pos/loyalty-preview', [\App\Http\Controllers\LoyaltyController::class, 'preview'])->middleware('throttle:240,1')->name('pos.loyalty-preview');
     Route::post('/pos/promo-preview', [PosController::class, 'promoPreview'])->middleware('throttle:240,1')->name('pos.promo-preview');
     Route::post('/pos/qris', [QrisChargeController::class, 'store'])->middleware('throttle:20,1')->name('pos.qris.store');
     Route::get('/pos/qris/{id}/status', [QrisChargeController::class, 'status'])->middleware('throttle:120,1')->name('pos.qris.status');
@@ -220,6 +221,14 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::get('/{id}', [PromoController::class, 'edit'])->name('edit');
         Route::put('/{id}', [PromoController::class, 'update'])->name('update');
         Route::post('/{id}/toggle', [PromoController::class, 'toggle'])->name('toggle');
+    });
+    Route::middleware('role:owner,manager')->prefix('loyalty')->name('loyalty.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\LoyaltyController::class, 'index'])->name('index');
+        Route::put('/settings', [\App\Http\Controllers\LoyaltyController::class, 'updateSettings'])->name('settings');
+        Route::post('/vouchers', [\App\Http\Controllers\LoyaltyController::class, 'storeVoucher'])->name('vouchers.store');
+        Route::post('/vouchers/{id}/toggle', [\App\Http\Controllers\LoyaltyController::class, 'toggleVoucher'])->name('vouchers.toggle');
+        Route::get('/customers/{id}', [\App\Http\Controllers\LoyaltyController::class, 'customer'])->name('customer');
+        Route::post('/customers/{id}/adjust', [\App\Http\Controllers\LoyaltyController::class, 'adjust'])->name('adjust');
     });
     Route::middleware('role:owner,manager')->prefix('catalog-settings')->name('catalog.settings.')->group(function () {
         Route::get('/', [CatalogSettingsController::class, 'edit'])->name('edit');

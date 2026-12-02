@@ -27,6 +27,8 @@ class QrisChargeController extends Controller
         $data = $request->validate([
             'customer_id' => ['nullable', 'uuid'], 'discount' => ['nullable', 'numeric', 'min:0'], 'cash_received' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:1000'], 'items' => ['required', 'array', 'min:1', 'max:100'], 'items.*.variant_id' => ['required', 'uuid'], 'items.*.unit_id' => ['nullable', 'uuid'],
+            'items.*.serials' => ['nullable', 'array', 'max:999'], 'items.*.serials.*' => ['nullable', 'string', 'max:120'],
+            'redeem_points' => ['nullable', 'integer', 'min:0', 'max:100000000'], 'voucher_code' => ['nullable', 'string', 'max:40'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999'], 'payments' => ['required', 'array', 'min:1', 'max:4'],
             'payments.*.method' => ['required', 'in:cash,bank_transfer,qris_external,qris_xendit,credit'], 'payments.*.amount' => ['required', 'numeric', 'gt:0'],
         ]);

@@ -16,6 +16,7 @@
         'xenditEnabled' => (bool) $xenditEnabled,
         'qrisUrl' => route('pos.qris.store'),
         'promoPreviewUrl' => route('pos.promo-preview'),
+        'loyaltyPreviewUrl' => route('pos.loyalty-preview'),
         'initialCustomerId' => $initialCustomerId,
         'initialNotes' => $initialNotes,
         'relatedSaleNumber' => $relatedSale?->sale_number,

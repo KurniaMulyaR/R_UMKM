@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\LoyaltyEngine;
 use App\Support\PromoEngine;
 use App\Support\SaleTax;
 use Illuminate\Database\QueryException;
@@ -111,6 +112,7 @@ class PosController extends Controller
         $data = $request->validate([
             'client_transaction_id' => ['nullable', 'uuid'],
             'customer_id' => ['nullable', 'uuid'], 'discount' => ['nullable', 'numeric', 'min:0'],
+            'redeem_points' => ['nullable', 'integer', 'min:0', 'max:100000000'], 'voucher_code' => ['nullable', 'string', 'max:40'],
             'cash_received' => ['nullable', 'numeric', 'min:0'], 'notes' => ['nullable', 'string', 'max:1000'],
             'payment_proof' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
             'items' => ['required', 'array', 'min:1', 'max:100'], 'items.*.variant_id' => ['required', 'uuid'],
@@ -355,7 +357,10 @@ class PosController extends Controller
                     'quantity' => $line['sold_quantity'], 'price' => $line['sold_price']], $lineRows), $manualDiscount > 0);
                 $promoTotal = $promoResult['total'];
                 if ($manualDiscount > round($subtotal - $promoTotal, 2)) throw ValidationException::withMessages(['discount' => 'Diskon tidak boleh melebihi subtotal setelah promo.']);
-                $discount = round($manualDiscount + $promoTotal, 2);
+                $loyalty = LoyaltyEngine::quote($tenant, $data['customer_id'] ?? null, round($subtotal - $promoTotal - $manualDiscount, 2), (int) ($data['redeem_points'] ?? 0), $data['voucher_code'] ?? null, true);
+                if ($loyalty['errors']) throw ValidationException::withMessages($loyalty['errors']);
+                $loyaltyDiscount = round($loyalty['voucher_amount'] + $loyalty['points_amount'], 2);
+                $discount = round($manualDiscount + $promoTotal + $loyaltyDiscount, 2);
                 $taxSettings = SaleTax::settings($tenant);
                 $taxResult = SaleTax::compute($taxSettings, round($subtotal - $discount, 2));
                 $taxTotal = $taxResult['tax'];
@@ -389,7 +394,8 @@ class PosController extends Controller
                     'id' => $saleId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'cash_shift_id' => $shift->id,
                     'customer_id' => $data['customer_id'] ?? null, 'cashier_user_id' => auth()->id(), 'sale_number' => $saleNumber,
                     'client_transaction_id' => $data['client_transaction_id'], 'status' => 'completed', 'channel' => 'pos', 'sold_at' => $now,
-                    'currency' => $tenant->currency, 'subtotal' => $subtotal, 'discount_total' => $discount, 'promo_total' => $promoTotal, 'fee_total' => 0,
+                    'currency' => $tenant->currency, 'subtotal' => $subtotal, 'discount_total' => $discount, 'promo_total' => $promoTotal, 'loyalty_points_redeemed' => $loyalty['points'], 'loyalty_redeem_amount' => $loyalty['points_amount'],
+                    'voucher_amount' => $loyalty['voucher_amount'], 'voucher_code' => $loyalty['voucher']->code ?? null, 'fee_total' => 0,
                     'tax_total' => $taxTotal, 'tax_mode' => $taxTotal > 0 ? $taxSettings['mode'] : null, 'tax_rate' => $taxTotal > 0 ? $taxSettings['rate'] : null, 'grand_total' => $total, 'paid_total' => $paidTotal,
                     'change_total' => max(0, $cashReceived - $cashApplied), 'notes' => $data['notes'] ?? null,
                     'completed_at' => $now, 'created_at' => $now, 'updated_at' => $now,
@@ -403,6 +409,21 @@ class PosController extends Controller
                     'label' => 'Promo', 'calculation_method' => 'fixed', 'amount' => $promoTotal, 'created_at' => $now, 'updated_at' => $now,
                 ]);
 
+                if ($loyalty['voucher_amount'] > 0) DB::table('sale_adjustments')->insert([
+                    'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'sale_id' => $saleId, 'type' => 'discount',
+                    'label' => 'Voucher '.$loyalty['voucher']->code, 'calculation_method' => 'fixed', 'amount' => $loyalty['voucher_amount'], 'created_at' => $now, 'updated_at' => $now,
+                ]);
+                if ($loyalty['points_amount'] > 0) DB::table('sale_adjustments')->insert([
+                    'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'sale_id' => $saleId, 'type' => 'discount',
+                    'label' => 'Tukar poin ('.$loyalty['points'].')', 'calculation_method' => 'fixed', 'amount' => $loyalty['points_amount'], 'created_at' => $now, 'updated_at' => $now,
+                ]);
+                if ($loyalty['points'] > 0) LoyaltyEngine::redeem($tenant, $data['customer_id'], $saleId, $loyalty['points'], $now);
+                if ($loyalty['voucher']) LoyaltyEngine::recordVoucher($tenant, $loyalty['voucher'], $saleId, $data['customer_id'] ?? null, $loyalty['voucher_amount'], $now);
+                if (! empty($data['customer_id'])) {
+                    $earned = LoyaltyEngine::earn($tenant, $data['customer_id'], $saleId, round($subtotal - $discount, 2), $total > 0 ? $paidTotal / $total : 0, $now);
+                    if ($earned > 0) DB::table('sales')->where('id', $saleId)->update(['loyalty_points_earned' => $earned]);
+                }
+
                 if ($charge) {
                     DB::table('payment_gateway_charges')->where('id', $charge->id)->update(['status' => 'used', 'sale_id' => $saleId, 'updated_at' => $now]);
                 }
@@ -412,9 +433,10 @@ class PosController extends Controller
                 $lineDiscounts = [];
                 $manualCursor = 0.0;
                 $manualBase = max($subtotal - $promoTotal, 0.01);
+                $allocDiscount = round($manualDiscount + $loyaltyDiscount, 2);
                 foreach ($lineRows as $netIndex => $netLine) {
                     $linePromo = $promoResult['lines'][$netIndex]['amount'];
-                    $manualShare = $netIndex === count($lineRows) - 1 ? round($manualDiscount - $manualCursor, 2) : round($manualDiscount * ($netLine['line_total'] - $linePromo) / $manualBase, 2);
+                    $manualShare = $netIndex === count($lineRows) - 1 ? round($allocDiscount - $manualCursor, 2) : round($allocDiscount * ($netLine['line_total'] - $linePromo) / $manualBase, 2);
                     $manualCursor += $manualShare;
                     $lineDiscounts[$netIndex] = round($linePromo + $manualShare, 2);
                     $netByLine[$netIndex] = round($netLine['line_total'] - $lineDiscounts[$netIndex], 2);

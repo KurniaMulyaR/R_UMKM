@@ -143,6 +143,7 @@ class SaleReturnController extends Controller
                 ]);
             }
             DB::table('sale_returns')->where('id', $returnId)->update(['journal_entry_id' => $entryId]);
+            \App\Support\LoyaltyEngine::reverseReturn($tenant, $sale, (float) $refundTotal, $now);
             DB::table('sales')->where('id', $sale->id)->update(['returned_total' => round((float) $sale->returned_total + $refundTotal, 2), 'returned_tax_total' => round((float) $sale->returned_tax_total + $taxRefund, 2), 'updated_at' => $now]);
             DB::table('audit_logs')->insert([
                 'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'actor_user_id' => auth()->id(), 'action' => 'sale_return.created',
