@@ -24,7 +24,9 @@ class CashFlowReportTest extends TestCase
     public function test_sections_split_operating_and_financing_and_reconcile_with_balances(): void
     {
         $this->prepare();
+        $timezone = (string) DB::table('tenants')->value('timezone');
         $today = now()->toDateString();
+        $tenantToday = now($timezone)->toDateString();
         $this->post(route('reports.equity.store'), ['kind' => 'capital', 'method' => 'cash', 'amount' => 1000000, 'entry_date' => $today])->assertSessionHasNoErrors();
         $this->post(route('pos.checkout'), [
             'items' => [['variant_id' => DB::table('product_variants')->value('id'), 'quantity' => 3]], 'cash_received' => 30000,
@@ -33,7 +35,7 @@ class CashFlowReportTest extends TestCase
         $this->post(route('expenses.store'), ['category' => '6020', 'amount' => 5000, 'method' => 'cash', 'spent_at' => $today])->assertSessionHasNoErrors();
 
         $tenantId = DB::table('tenants')->value('id');
-        $report = app(CashFlowController::class)->build($tenantId, $today, $today);
+        $report = app(CashFlowController::class)->build($tenantId, $today, $tenantToday);
 
         $this->assertEquals(1000000.0, $report['totals']['financing']);
         $this->assertEquals(25000.0, $report['totals']['operating']);
@@ -50,10 +52,11 @@ class CashFlowReportTest extends TestCase
     public function test_period_before_activity_is_empty_and_opening_carries_prior_balance(): void
     {
         $this->prepare();
+        $timezone = (string) DB::table('tenants')->value('timezone');
         $today = now()->toDateString();
         $this->post(route('reports.equity.store'), ['kind' => 'capital', 'method' => 'bank_transfer', 'amount' => 500000, 'entry_date' => $today]);
         $tenantId = DB::table('tenants')->value('id');
-        $tomorrow = now()->addDay()->toDateString();
+        $tomorrow = now($timezone)->addDay()->toDateString();
         $report = app(CashFlowController::class)->build($tenantId, $tomorrow, $tomorrow);
         $this->assertEquals(500000.0, $report['opening']);
         $this->assertEquals(0.0, $report['net']);

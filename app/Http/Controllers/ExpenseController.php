@@ -16,7 +16,7 @@ class ExpenseController extends Controller
     /**
      * Akun biaya operasional dibuat saat pertama dipakai agar usaha lama tidak perlu migrasi data.
      *
-     * @var array<string, string>
+     * @var array<int, string>
      */
     private const CATEGORIES = [
         '6010' => 'Gaji & upah', '6020' => 'Sewa tempat', '6030' => 'Listrik, air & internet', '6040' => 'Transportasi & bensin',

@@ -79,8 +79,8 @@ class PromoTest extends TestCase
         $this->promo(['name' => 'Beli 2 gratis 1', 'type' => 'bogo', 'buy_quantity' => 2, 'free_quantity' => 1]);
 
         $this->checkout(2, 20000)->assertCreated();
-        $this->checkout(3, 20000)->assertCreated();
-        $this->assertSame(10000.0, (float) DB::table('sales')->max('promo_total'));
+        $freeSale = $this->checkout(3, 20000)->assertCreated();
+        $this->assertSame(10000.0, (float) DB::table('sales')->where('sale_number', $freeSale->json('receipt.sale_number'))->value('promo_total'));
         $this->assertSame(45.0, (float) DB::table('stock_balances')->where('product_variant_id', $this->variantId)->value('quantity_on_hand'));
     }
 
@@ -95,10 +95,79 @@ class PromoTest extends TestCase
         $this->assertSame(1000.0, (float) $sale->discount_total);
 
         $this->promo(['name' => 'Boleh digabung', 'discount_value' => 20, 'is_stackable' => 1]);
-        $this->checkout(2, 15000, 1000)->assertCreated();
-        $second = DB::table('sales')->where('promo_total', '>', 0)->first();
+        $secondResponse = $this->checkout(2, 15000, 1000)->assertCreated();
+        $second = DB::table('sales')->where('sale_number', $secondResponse->json('receipt.sale_number'))->first();
         $this->assertSame(4000.0, (float) $second->promo_total);
         $this->assertSame(5000.0, (float) $second->discount_total);
+    }
+
+    public function test_editing_a_sale_reapplies_its_active_promo_to_the_updated_quantity(): void
+    {
+        $this->prepare();
+        $this->promo(['name' => 'Diskon 10%']);
+        $this->checkout(2, 18000)->assertCreated();
+        $sale = DB::table('sales')->first();
+        $item = DB::table('sale_items')->where('sale_id', $sale->id)->first();
+
+        $this->put(route('sales.replace', $sale->id), [
+            'items' => [['sale_item_id' => $item->id, 'quantity' => 3]],
+            'method' => 'cash', 'cash_received' => 27000,
+        ])->assertSessionHasNoErrors();
+
+        $replacement = DB::table('sales')->where('status', 'completed')->first();
+        $this->assertSame('voided', DB::table('sales')->where('id', $sale->id)->value('status'));
+        $this->assertSame(3000.0, (float) $replacement->promo_total);
+        $this->assertSame(27000.0, (float) $replacement->grand_total);
+        $this->assertSame(3000.0, (float) DB::table('sale_items')->where('sale_id', $replacement->id)->value('promo_discount'));
+    }
+
+    public function test_return_refund_is_proportional_to_the_price_after_promo(): void
+    {
+        $this->prepare();
+        $this->promo(['name' => 'Diskon 10%']);
+        $this->checkout(2, 18000)->assertCreated();
+        $sale = DB::table('sales')->first();
+        $item = DB::table('sale_items')->where('sale_id', $sale->id)->first();
+
+        $this->post(route('sales.return.store', $sale->id), [
+            'reason' => 'Satu barang dikembalikan', 'refund_method' => 'cash',
+            'items' => [$item->id => ['quantity' => 1, 'condition' => 'good']],
+        ])->assertSessionHasNoErrors();
+
+        $return = DB::table('sale_returns')->where('sale_id', $sale->id)->first();
+        $returnedItem = DB::table('sale_return_items')->where('sale_return_id', $return->id)->first();
+        $this->assertSame(9000.0, (float) $return->refund_total);
+        $this->assertSame(9000.0, (float) $returnedItem->refund_amount);
+    }
+
+    public function test_promo_is_applied_before_exclusive_ppn(): void
+    {
+        $this->prepare();
+        DB::table('tenants')->update(['settings' => json_encode(['ppn_enabled' => true, 'ppn_rate' => 11, 'ppn_mode' => 'exclusive'])]);
+        $this->promo(['name' => 'Diskon 10%']);
+
+        $this->checkout(2, 19980)->assertCreated();
+
+        $sale = DB::table('sales')->first();
+        $this->assertSame(2000.0, (float) $sale->promo_total);
+        $this->assertSame(1980.0, (float) $sale->tax_total);
+        $this->assertSame(19980.0, (float) $sale->grand_total);
+    }
+
+    public function test_promo_is_applied_before_inclusive_ppn(): void
+    {
+        $this->prepare();
+        DB::table('tenants')->update(['settings' => json_encode(['ppn_enabled' => true, 'ppn_rate' => 11, 'ppn_mode' => 'inclusive'])]);
+        $this->promo(['name' => 'Diskon 10%']);
+
+        $this->checkout(2, 18000)->assertCreated();
+
+        $sale = DB::table('sales')->first();
+        $item = DB::table('sale_items')->where('sale_id', $sale->id)->first();
+        $this->assertSame(2000.0, (float) $sale->promo_total);
+        $this->assertSame(1783.78, (float) $sale->tax_total);
+        $this->assertSame(18000.0, (float) $sale->grand_total);
+        $this->assertSame(16216.22, (float) $item->line_total);
     }
 
     public function test_expired_and_inactive_promos_do_not_apply(): void

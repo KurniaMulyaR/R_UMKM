@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AccountingPeriod;
 use App\Support\DiscountApproval;
 use App\Support\GroupPricing;
 use App\Support\LoyaltyEngine;
@@ -283,6 +284,8 @@ class PosController extends Controller
                 $shift = DB::table('cash_shifts')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)
                     ->where('cashier_user_id', auth()->id())->where('status', 'open')->lockForUpdate()->first();
                 if (! $shift) throw ValidationException::withMessages(['shift' => 'Buka shift sebelum memulai transaksi.']);
+
+                AccountingPeriod::assertOpen($tenant->id, now($tenant->timezone));
 
                 // Serialize identical submissions on the cashier's open shift,
                 // then recheck after acquiring the lock to close the race window.

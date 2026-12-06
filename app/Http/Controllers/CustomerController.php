@@ -70,6 +70,7 @@ class CustomerController extends Controller
         $tenant = $request->attributes->get('tenant');
         $today = Carbon::now($tenant->timezone)->startOfDay();
         $sales = self::openReceivables($tenant->id);
+        /** @var array<string, array{name: string, buckets: array<string, float>, total: float, sales: list<object>}> $customers */
         $customers = [];
         $totals = array_fill_keys(array_keys(self::BUCKETS), 0.0);
         foreach ($sales as $sale) {
@@ -91,7 +92,7 @@ class CustomerController extends Controller
     }
 
     /**
-     * @return Collection<int, object>
+     * @return Collection<int, \stdClass>
      */
     public static function openReceivables(string $tenantId, ?string $customerId = null): Collection
     {

@@ -20,7 +20,7 @@ class AccessMatrixController extends Controller
     public function index(Request $request): View
     {
         $modules = [];
-        foreach (Route::getRoutes() as $route) {
+        foreach (Route::getRoutes()->getRoutes() as $route) {
             $name = $route->getName();
             $middleware = $route->gatherMiddleware();
             if (! $name || ! in_array('tenant', $middleware, true)) {

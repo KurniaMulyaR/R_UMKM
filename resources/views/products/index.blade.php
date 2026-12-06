@@ -30,7 +30,7 @@
 </div>
 
 @unless($archived)
-<div id="product-form" class="card form-card product-form">
+<div id="product-form" class="card form-card product-form {{ $errors->any() ? 'open' : '' }}">
     <h2>Produk baru</h2>
     <form method="post" action="{{ route('products.store') }}">
         @csrf
@@ -44,7 +44,7 @@
             <label>Stok awal<input name="initial_stock" type="number" min="0" step="0.0001" value="0"></label>
             <label>Peringatan stok minimum<input name="min_stock" type="number" min="0" step="0.0001" value="0"></label>
             <label class="wide-field">Barcode <span class="optional">opsional</span><input name="barcode" maxlength="128" placeholder="Scan atau ketik barcode"></label>
-            <label class="check-row"><input type="checkbox" name="track_stock" value="1" checked> Pantau stok produk ini</label>
+            <label class="check-row"><input type="hidden" name="track_stock" value="0"><input type="checkbox" name="track_stock" value="1" @checked(old('track_stock', true))> Pantau stok produk ini</label>
         </div>
         <div class="form-actions"><button type="button" class="btn btn-secondary" onclick="document.querySelector('#product-form').classList.remove('open')">Batal</button><button class="btn btn-primary">Simpan produk</button></div>
     </form>

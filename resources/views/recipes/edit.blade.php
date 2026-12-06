@@ -13,10 +13,13 @@
     <a class="btn btn-secondary" href="{{ route('recipes.index') }}">Kembali</a></div>
 @error('lines')<div class="alert alert-error">{{ $message }}</div>@enderror
 <form method="post" action="{{ route('recipes.update', $menu->id) }}" class="card form-card">@csrf @method('put')
+    <label class="check-row"><input type="hidden" name="show_in_product_stock" value="0"><input type="checkbox" name="show_in_product_stock" value="1" @checked(old('show_in_product_stock', (bool) $menu->show_in_product_stock))> Tampilkan juga di Produk & stok</label>
+    <p class="optional">Menu tetap tersedia di kasir dan stok bahan tetap dihitung dari resep.</p>
     <div class="form-grid">
         <label>Resep ini menghasilkan (porsi)<input type="number" name="yield_quantity" required min="0.0001" step="any" value="{{ old('yield_quantity', $recipe ? $qty($recipe->yield_quantity) : 1) }}"></label>
         <label>Catatan <span class="optional">opsional</span><input name="notes" maxlength="2000" value="{{ old('notes', $recipe->notes ?? '') }}"></label>
     </div>
+    <label style="display:block;margin-top:16px">Cara membuat / SOP dapur<textarea name="preparation_steps" rows="6" maxlength="10000" placeholder="Langkah persiapan, memasak, dan penyajian">{{ old('preparation_steps', $recipe->preparation_steps ?? '') }}</textarea></label>
     <h2 style="margin-top:16px">Bahan</h2>
     <div id="recipe-lines">
     @foreach($rows as $i => $row)

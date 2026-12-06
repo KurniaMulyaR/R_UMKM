@@ -39,6 +39,8 @@ class SaleReturnController extends Controller
             $sale = DB::table('sales')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('id', $saleId)->lockForUpdate()->first();
             abort_unless($sale && $sale->status === 'completed', 422, 'Transaksi ini tidak bisa diretur.');
             $now = now($tenant->timezone);
+            AccountingPeriod::assertOpen($tenant->id, \Illuminate\Support\Carbon::parse($sale->sold_at, $tenant->timezone));
+            AccountingPeriod::assertOpen($tenant->id, $now);
             $items = $this->returnableItems($tenant->id, $saleId)->keyBy('id');
 
             $lines = [];

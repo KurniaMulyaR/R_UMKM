@@ -267,6 +267,8 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     });
     Route::middleware('role:owner,manager')->prefix('recipes')->name('recipes.')->group(function () {
         Route::get('/', [RecipeController::class, 'index'])->name('index');
+        Route::get('/create', [RecipeController::class, 'create'])->name('create');
+        Route::post('/', [RecipeController::class, 'store'])->name('store');
         Route::get('/{variantId}', [RecipeController::class, 'edit'])->name('edit');
         Route::put('/{variantId}', [RecipeController::class, 'update'])->name('update');
         Route::delete('/{variantId}', [RecipeController::class, 'destroy'])->name('destroy');

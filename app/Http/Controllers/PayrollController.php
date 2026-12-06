@@ -33,28 +33,18 @@ class PayrollController extends Controller
         $data = $request->validate(['period' => ['required', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/']]);
         if (DB::table('payroll_runs')->where('tenant_id', $tenant->id)->where('period_key', $data['period'])->exists()) {
             throw ValidationException::withMessages(['period' => 'Payroll periode ini sudah dibuat.']);
-        }
-        $employees = DB::table('employees')->where('tenant_id', $tenant->id)->where('status', 'active')->orderBy('name')->get();
+        }        $employees = DB::table('employees')->where('tenant_id', $tenant->id)->where('status', 'active')->orderBy('name')->get();
         if ($employees->isEmpty()) {
             throw ValidationException::withMessages(['period' => 'Belum ada karyawan aktif.']);
-        }
-        $runId = (string) Str::uuid();
+        }        $runId = (string) Str::uuid();
         DB::transaction(function () use ($tenant, $outlet, $data, $employees, $runId) {
             $total = 0.0;
-            DB::table('payroll_runs')->insert([
-                'id' => $runId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'period_key' => $data['period'], 'status' => 'draft', 'total_net' => 0,
-                'created_by_user_id' => auth()->id(), 'created_at' => now(), 'updated_at' => now(),
-            ]);
+            DB::table('payroll_runs')->insert(['id' => $runId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'period_key' => $data['period'], 'status' => 'draft', 'total_net' => 0,                'created_by_user_id' => auth()->id(), 'created_at' => now(), 'updated_at' => now()]);
             foreach ($employees as $employee) {
                 $net = round((float) $employee->base_salary + (float) $employee->fixed_allowance, 2);
                 $total += $net;
-                DB::table('payroll_items')->insert([
-                    'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'payroll_run_id' => $runId, 'employee_id' => $employee->id, 'employee_name' => $employee->name,
-                    'position' => $employee->position, 'base_salary' => $employee->base_salary, 'allowance' => $employee->fixed_allowance, 'bonus' => 0, 'deduction' => 0,
-                    'net_pay' => $net, 'created_at' => now(), 'updated_at' => now(),
-                ]);
-            }
-            DB::table('payroll_runs')->where('id', $runId)->update(['total_net' => round($total, 2)]);
+                DB::table('payroll_items')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'payroll_run_id' => $runId, 'employee_id' => $employee->id, 'employee_name' => $employee->name,                    'position' => $employee->position, 'base_salary' => $employee->base_salary, 'allowance' => $employee->fixed_allowance, 'bonus' => 0, 'deduction' => 0,                    'net_pay' => $net, 'created_at' => now(), 'updated_at' => now()]);
+            }            DB::table('payroll_runs')->where('id', $runId)->update(['total_net' => round($total, 2)]);
         });
 
         return redirect()->route('payroll.show', $runId)->with('success', 'Draft payroll dibuat. Isi bonus/potongan lalu posting.');
@@ -74,10 +64,7 @@ class PayrollController extends Controller
         $tenant = $request->attributes->get('tenant');
         $run = $this->findRun($tenant->id, $id);
         $this->assertStatus($run, 'draft', 'Payroll yang sudah diposting tidak bisa diubah.');
-        $data = $request->validate([
-            'items' => ['required', 'array'], 'items.*.bonus' => ['nullable', 'numeric', 'min:0', 'max:99999999999999'],
-            'items.*.deduction' => ['nullable', 'numeric', 'min:0', 'max:99999999999999'], 'items.*.notes' => ['nullable', 'string', 'max:255'],
-        ]);
+        $data = $request->validate(['items' => ['required', 'array'], 'items.*.bonus' => ['nullable', 'numeric', 'min:0', 'max:99999999999999'],            'items.*.deduction' => ['nullable', 'numeric', 'min:0', 'max:99999999999999'], 'items.*.notes' => ['nullable', 'string', 'max:255']]);
         DB::transaction(function () use ($id, $data) {
             $total = 0.0;
             foreach (DB::table('payroll_items')->where('payroll_run_id', $id)->get() as $item) {
@@ -87,12 +74,10 @@ class PayrollController extends Controller
                 $gross = (float) $item->base_salary + (float) $item->allowance + $bonus;
                 if ($deduction > $gross) {
                     throw ValidationException::withMessages(['items' => 'Potongan '.$item->employee_name.' melebihi penghasilan.']);
-                }
-                $net = round($gross - $deduction, 2);
+                }                $net = round($gross - $deduction, 2);
                 $total += $net;
                 DB::table('payroll_items')->where('id', $item->id)->update(['bonus' => $bonus, 'deduction' => $deduction, 'net_pay' => $net, 'notes' => $row['notes'] ?? null, 'updated_at' => now()]);
-            }
-            DB::table('payroll_runs')->where('id', $id)->update(['total_net' => round($total, 2), 'updated_at' => now()]);
+            }            DB::table('payroll_runs')->where('id', $id)->update(['total_net' => round($total, 2), 'updated_at' => now()]);
         });
 
         return back()->with('success', 'Rincian payroll disimpan.');
@@ -108,22 +93,19 @@ class PayrollController extends Controller
         return redirect()->route('payroll.index')->with('success', 'Draft payroll dihapus.');
     }
 
-    /**
-     * Posting: Dr Gaji & upah (6010) / Cr Hutang Gaji (2020), sebesar gaji bersih.
-     */
+    /**     * Posting: Dr Gaji & upah (6010) / Cr Hutang Gaji (2020), sebesar gaji bersih.     */
     public function post(Request $request, string $id): RedirectResponse
     {
         $tenant = $request->attributes->get('tenant');
         $outlet = $request->attributes->get('outlet');
         DB::transaction(function () use ($tenant, $outlet, $id) {
             $run = DB::table('payroll_runs')->where('tenant_id', $tenant->id)->where('id', $id)->lockForUpdate()->first();
-            abort_unless($run, 404);
+            abort_unless($run !== null, 404);
             $this->assertStatus($run, 'draft', 'Payroll ini sudah diposting.');
             $total = round((float) DB::table('payroll_items')->where('payroll_run_id', $id)->sum('net_pay'), 2);
             if ($total <= 0) {
                 throw ValidationException::withMessages(['payroll' => 'Total gaji bersih nol; tidak ada yang diposting.']);
-            }
-            $now = now($tenant->timezone);
+            }            $now = now($tenant->timezone);
             $entryDate = Carbon::createFromFormat('Y-m-d', $run->period_key.'-01', $tenant->timezone)->endOfMonth()->min($now)->toDateString();
             AccountingPeriod::assertOpen($tenant->id, $entryDate);
             $expense = $this->systemAccount($tenant->id, '6010', 'Gaji & upah', 'expense', 'debit', $now);
@@ -135,9 +117,7 @@ class PayrollController extends Controller
         return back()->with('success', 'Payroll diposting ke jurnal.');
     }
 
-    /**
-     * Pembayaran: Dr Hutang Gaji / Cr Kas atau Bank outlet aktif.
-     */
+    /**     * Pembayaran: Dr Hutang Gaji / Cr Kas atau Bank outlet aktif.     */
     public function pay(Request $request, string $id): RedirectResponse
     {
         $tenant = $request->attributes->get('tenant');
@@ -145,20 +125,16 @@ class PayrollController extends Controller
         $data = $request->validate(['method' => ['required', 'in:cash,bank_transfer']]);
         DB::transaction(function () use ($tenant, $outlet, $id, $data) {
             $run = DB::table('payroll_runs')->where('tenant_id', $tenant->id)->where('id', $id)->lockForUpdate()->first();
-            abort_unless($run, 404);
+            abort_unless($run !== null, 404);
             $this->assertStatus($run, 'posted', 'Payroll harus diposting dan belum dibayar.');
-            $cashAccount = DB::table('cash_accounts')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)
-                ->where('type', $data['method'] === 'cash' ? 'cash' : 'bank')->where('is_active', true)->first();
+            $cashAccount = DB::table('cash_accounts')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('type', $data['method'] === 'cash' ? 'cash' : 'bank')->where('is_active', true)->first();
             if (! $cashAccount || ! $cashAccount->chart_account_id) {
                 throw ValidationException::withMessages(['method' => 'Akun kas atau bank belum disiapkan.']);
-            }
-            $now = now($tenant->timezone);
+            }            $now = now($tenant->timezone);
             $entryDate = $now->toDateString();
             AccountingPeriod::assertOpen($tenant->id, $entryDate);
             $payable = $this->systemAccount($tenant->id, '2020', 'Hutang Gaji', 'liability', 'credit', $now);
-            $openShift = $data['method'] === 'cash'
-                ? DB::table('cash_shifts')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('cashier_user_id', auth()->id())->where('status', 'open')->first()
-                : null;
+            $openShift = $data['method'] === 'cash' ? DB::table('cash_shifts')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('cashier_user_id', auth()->id())->where('status', 'open')->first() : null;
             $total = (float) $run->total_net;
             $entryId = $this->journal($tenant->id, $outlet->id, 'PAYP-'.$run->period_key, $entryDate, 'Pembayaran gaji '.$run->period_key, 'payroll_payment', $id, 'payroll-payment:'.$id, $openShift?->id, [[$payable->id, $total, 0], [$cashAccount->chart_account_id, 0, $total]], $now);
             DB::table('payroll_runs')->where('id', $id)->update(['status' => 'paid', 'paid_at' => $now, 'payment_method' => $data['method'], 'payment_journal_entry_id' => $entryId, 'updated_at' => $now]);
@@ -173,7 +149,7 @@ class PayrollController extends Controller
         $run = $this->findRun($tenant->id, $id);
         abort_if($run->status === 'draft', 404);
         $item = DB::table('payroll_items')->where('payroll_run_id', $id)->where('id', $itemId)->first();
-        abort_unless($item, 404);
+        abort_unless($item !== null, 404);
 
         return view('payroll.slip', compact('run', 'item', 'tenant'));
     }
@@ -181,7 +157,7 @@ class PayrollController extends Controller
     private function findRun(string $tenantId, string $id): object
     {
         $run = DB::table('payroll_runs')->where('tenant_id', $tenantId)->where('id', $id)->first();
-        abort_unless($run, 404);
+        abort_unless($run !== null, 404);
 
         return $run;
     }
@@ -193,22 +169,13 @@ class PayrollController extends Controller
         }
     }
 
-    /**
-     * @param  array<int, array{0: string, 1: float, 2: float}>  $lines
-     */
+    /**     * @param  array<int, array{0: string, 1: float, 2: float}>  $lines     */
     private function journal(string $tenantId, string $outletId, string $number, string $date, string $description, string $sourceType, string $sourceId, string $key, ?string $shiftId, array $lines, $now): string
     {
         $entryId = (string) Str::uuid();
-        DB::table('journal_entries')->insert([
-            'id' => $entryId, 'tenant_id' => $tenantId, 'outlet_id' => $outletId, 'entry_number' => $number, 'entry_date' => $date, 'status' => 'posted', 'description' => $description,
-            'source_type' => $sourceType, 'source_id' => $sourceId, 'idempotency_key' => $key, 'cash_shift_id' => $shiftId,
-            'posted_at' => $now, 'posted_by_user_id' => auth()->id(), 'created_by_user_id' => auth()->id(), 'created_at' => $now, 'updated_at' => $now,
-        ]);
+        DB::table('journal_entries')->insert(['id' => $entryId, 'tenant_id' => $tenantId, 'outlet_id' => $outletId, 'entry_number' => $number, 'entry_date' => $date, 'status' => 'posted', 'description' => $description,            'source_type' => $sourceType, 'source_id' => $sourceId, 'idempotency_key' => $key, 'cash_shift_id' => $shiftId,            'posted_at' => $now, 'posted_by_user_id' => auth()->id(), 'created_by_user_id' => auth()->id(), 'created_at' => $now, 'updated_at' => $now]);
         foreach ($lines as [$accountId, $debit, $credit]) {
-            DB::table('journal_lines')->insert([
-                'id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'journal_entry_id' => $entryId, 'account_id' => $accountId,
-                'description' => $description, 'debit' => $debit, 'credit' => $credit, 'created_at' => $now, 'updated_at' => $now,
-            ]);
+            DB::table('journal_lines')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'journal_entry_id' => $entryId, 'account_id' => $accountId,                'description' => $description, 'debit' => $debit, 'credit' => $credit, 'created_at' => $now, 'updated_at' => $now]);
         }
 
         return $entryId;
@@ -219,11 +186,7 @@ class PayrollController extends Controller
         $account = DB::table('chart_of_accounts')->where('tenant_id', $tenantId)->where('code', $code)->first();
         if ($account) {
             return $account;
-        }
-        DB::table('chart_of_accounts')->insert([
-            'id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'code' => $code, 'name' => $name, 'account_type' => $type,
-            'normal_balance' => $normal, 'is_system' => true, 'allow_manual_posting' => false, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now,
-        ]);
+        }        DB::table('chart_of_accounts')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'code' => $code, 'name' => $name, 'account_type' => $type,            'normal_balance' => $normal, 'is_system' => true, 'allow_manual_posting' => false, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
 
         return DB::table('chart_of_accounts')->where('tenant_id', $tenantId)->where('code', $code)->first();
     }

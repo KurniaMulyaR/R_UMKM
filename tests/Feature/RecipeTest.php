@@ -26,6 +26,9 @@ class RecipeTest extends TestCase
             'name' => $name, 'unit_id' => $unitId, 'price' => $price, 'cost_price' => $cost, 'track_stock' => $track ? 1 : 0, 'initial_stock' => $stock,
         ])->assertSessionHasNoErrors();
         $productId = DB::table('products')->where('name', $name)->value('id');
+        if (! $track) {
+            DB::table('products')->where('id', $productId)->update(['product_type' => 'menu']);
+        }
 
         return (string) DB::table('product_variants')->where('product_id', $productId)->value('id');
     }
@@ -42,6 +45,52 @@ class RecipeTest extends TestCase
     private function onHand(string $variantId): float
     {
         return (float) DB::table('stock_balances')->where('product_variant_id', $variantId)->value('quantity_on_hand');
+    }
+
+    public function test_menu_can_be_created_with_recipe_and_kitchen_sop_without_listing_it_in_products_stock(): void
+    {
+        $this->prepare();
+        $egg = $this->product('Telur bebek', true, 3000, 1200, 20);
+
+        $this->get(route('recipes.index'))->assertOk()->assertSee('Tambah menu')->assertSee(route('recipes.create'));
+
+        $response = $this->get(route('recipes.create'))->assertOk()->assertSee('Judul menu')->assertSee('Cara membuat / SOP dapur');
+        $html = $response->getContent();
+        preg_match('/<input type="checkbox" name="show_in_product_stock" value="1"([^>]*)>/', $html, $checkbox);
+        $this->assertNotEmpty($checkbox, 'Menu creation should offer product-and-stock listing as an option.');
+        $this->assertStringNotContainsString('checked', $checkbox[1]);
+
+        $unitId = DB::table('units')->where('tenant_id', DB::table('tenants')->value('id'))->value('id');
+        $this->post(route('recipes.store'), [
+            'name' => 'Telor dadar kambing guling', 'unit_id' => $unitId, 'price' => 25000,
+            'yield_quantity' => 1, 'preparation_steps' => 'Kocok telur, masukkan kambing, lalu masak sampai matang.',
+            'lines' => [['ingredient_variant_id' => $egg, 'quantity' => 2, 'waste_percent' => 0]],
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $product = DB::table('products')->where('name', 'Telor dadar kambing guling')->first();
+        $variantId = DB::table('product_variants')->where('product_id', $product->id)->value('id');
+        $this->assertSame(0, (int) $product->track_stock);
+        $this->assertSame(0, (int) $product->show_in_product_stock);
+        $this->assertDatabaseHas('recipes', ['product_variant_id' => $variantId, 'preparation_steps' => 'Kocok telur, masukkan kambing, lalu masak sampai matang.']);
+        $this->assertDatabaseHas('recipe_ingredients', ['ingredient_variant_id' => $egg, 'quantity' => 2]);
+        $this->get(route('recipes.index'))->assertSee('Telor dadar kambing guling');
+        $this->get(route('products.index'))->assertDontSee('Telor dadar kambing guling');
+    }
+
+    public function test_menu_can_also_be_shown_in_products_stock_without_tracking_menu_stock(): void
+    {
+        $this->prepare();
+        $egg = $this->product('Telur bebek', true, 3000, 1200, 20);
+        $unitId = DB::table('units')->where('tenant_id', DB::table('tenants')->value('id'))->value('id');
+
+        $this->post(route('recipes.store'), [
+            'name' => 'Telor dadar spesial', 'unit_id' => $unitId, 'price' => 25000,
+            'yield_quantity' => 1, 'show_in_product_stock' => 1,
+            'lines' => [['ingredient_variant_id' => $egg, 'quantity' => 2]],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('products', ['name' => 'Telor dadar spesial', 'track_stock' => 0, 'show_in_product_stock' => 1]);
+        $this->get(route('products.index'))->assertSee('Telor dadar spesial');
     }
 
     public function test_sale_deducts_ingredients_posts_cogs_and_void_restores(): void

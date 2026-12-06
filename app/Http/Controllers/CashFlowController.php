@@ -89,7 +89,8 @@ class CashFlowController extends Controller
             ->whereIn('code', self::CASH_CODES)->pluck('name', 'code');
         $byAccount = [];
         foreach (self::CASH_CODES as $code) {
-            $label = ($closing[$code] ?? $opening[$code] ?? null)?->name ?? $accountNames[$code] ?? $code;
+            $account = $closing[$code] ?? $opening[$code] ?? null;
+            $label = $account->name ?? $accountNames[$code] ?? $code;
             $byAccount[] = ['name' => $code.' · '.$label, 'opening' => round((float) ($opening[$code]->balance ?? 0), 2), 'closing' => round((float) ($closing[$code]->balance ?? 0), 2)];
         }
 

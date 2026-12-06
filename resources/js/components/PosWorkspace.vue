@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import QRCode from 'qrcode';
+import { createClientTransactionIdentity, hasSuccessfulCheckoutReceipt } from '../utils/clientTransactionId';
 
 const props = defineProps({
     catalog: { type: Array, default: () => [] },
@@ -34,26 +35,8 @@ const customerId = ref(props.initialCustomerId);
 const cashReceived = ref(0);
 const notes = ref(props.initialNotes);
 const payments = ref([{ method: 'cash', amount: 0 }]);
-const checkoutIdStorageKey = 'rk_pending_checkout_id';
-function newCheckoutId() {
-    if (window.crypto?.randomUUID) return window.crypto.randomUUID();
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
-        const value = Math.floor(Math.random() * 16);
-        return (char === 'x' ? value : (value & 0x3) | 0x8).toString(16);
-    });
-}
-function loadCheckoutId() {
-    try {
-        const saved = window.localStorage.getItem(checkoutIdStorageKey);
-        if (saved) return saved;
-        const created = newCheckoutId();
-        window.localStorage.setItem(checkoutIdStorageKey, created);
-        return created;
-    } catch (error) {
-        return newCheckoutId();
-    }
-}
-const clientTransactionId = ref(loadCheckoutId());
+const checkoutIdentity = createClientTransactionIdentity(() => window.localStorage);
+const clientTransactionId = ref(checkoutIdentity.current());
 const message = ref('');
 const searchInput = ref(null);
 const checkoutForm = ref(null);
@@ -246,6 +229,11 @@ function serialList(item) {
 }
 
 async function validateCheckout(event) {
+    if (!checkoutIdentity.isPersisted()) {
+        event.preventDefault();
+        message.value = 'Browser tidak bisa menyimpan ID transaksi. Aktifkan penyimpanan lokal lalu muat ulang halaman sebelum checkout.';
+        return;
+    }
     const serialIssue = cart.value.find((item) => item.track_serial && serialList(item).length !== Math.round(Number(item.quantity)));
     if (serialIssue) {
         event.preventDefault();
@@ -283,18 +271,13 @@ async function submitCheckout(form) {
             body: new FormData(form),
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
+        if (!hasSuccessfulCheckoutReceipt(response, data)) {
             message.value = data.message || Object.values(data.errors || {}).flat()[0] || 'Transaksi belum bisa disimpan. Coba lagi.';
             return;
         }
 
         receipt.value = data.receipt;
-        clientTransactionId.value = newCheckoutId();
-        try {
-            window.localStorage.setItem(checkoutIdStorageKey, clientTransactionId.value);
-        } catch (error) {
-            // The in-memory id still protects retries until this page is closed.
-        }
+        clientTransactionId.value = checkoutIdentity.rotateAfterSuccess();
         cart.value = [];
         discount.value = 0;
         redeemPoints.value = 0;
@@ -412,6 +395,7 @@ async function startQris() {
         const response = await fetch(props.qrisUrl, {
             method: 'POST', headers: qrisHeaders(), credentials: 'same-origin',
             body: JSON.stringify({
+                client_transaction_id: clientTransactionId.value,
                 customer_id: customerId.value || null, redeem_points: Number(redeemPoints.value) || 0, voucher_code: voucherCode.value.trim() || null, approval_pin: needsPin.value ? approvalPin.value : null, discount: discountValue.value, cash_received: Number(cashReceived.value) || 0, notes: notes.value,
                 items: cart.value.map((item) => ({ variant_id: item.variant_id, unit_id: item.unit_id || null, quantity: item.quantity, serials: item.track_serial ? serialList(item) : [] })),
                 payments: payments.value.map((payment) => ({ method: payment.method, amount: Number(payment.amount) || 0 })),
@@ -465,12 +449,15 @@ async function submitQrisComplete() {
             method: 'POST', headers: qrisHeaders(), credentials: 'same-origin', body: JSON.stringify({}),
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
+        if (!hasSuccessfulCheckoutReceipt(response, data)) {
+            currentCharge.completing = false;
+            currentCharge.state = 'complete_error';
             message.value = data.message || 'Pembayaran diterima, tetapi transaksi belum selesai tersimpan.';
             return;
         }
         qris.value = null;
         receipt.value = data.receipt;
+        clientTransactionId.value = checkoutIdentity.rotateAfterSuccess();
         cart.value = [];
         discount.value = 0;
         redeemPoints.value = 0;
@@ -483,6 +470,8 @@ async function submitQrisComplete() {
         await nextTick();
         if (printReceipt.value) window.print();
     } catch (error) {
+        currentCharge.completing = false;
+        currentCharge.state = 'complete_error';
         message.value = 'Pembayaran diterima, tetapi koneksi terputus saat menyelesaikan transaksi.';
     }
 }
@@ -614,8 +603,10 @@ onBeforeUnmount(stopQrisTimer);
             <canvas ref="qrisCanvas" width="260" height="260"></canvas>
             <p v-if="qris.state === 'waiting'" class="muted">Menunggu pembayaran… transaksi tersimpan otomatis setelah lunas.</p>
             <p v-else-if="qris.state === 'paid'" class="muted">Pembayaran diterima, menyimpan transaksi…</p>
+            <p v-else-if="qris.state === 'complete_error'" class="muted">Pembayaran diterima. Tekan coba lagi untuk mengambil hasil transaksi tanpa membuat pembayaran baru.</p>
             <p v-else class="muted">{{ qris.state === 'expired' ? 'QR kedaluwarsa.' : qris.state === 'amount_mismatch' ? 'Nominal yang dibayar tidak sama. Hubungi pemilik.' : 'QR dibatalkan.' }} Buat QR baru dari kasir.</p>
-            <button type="button" class="btn btn-secondary" @click="closeQris">{{ qris.state === 'waiting' ? 'Batalkan' : 'Tutup' }}</button>
+            <button v-if="qris.state === 'complete_error'" type="button" class="btn btn-primary" :disabled="qris.completing" @click="submitQrisComplete">{{ qris.completing ? 'Memuat…' : 'Coba lagi' }}</button>
+            <button v-else type="button" class="btn btn-secondary" @click="closeQris">{{ qris.state === 'waiting' ? 'Batalkan' : 'Tutup' }}</button>
         </div>
     </div>
 </template>
