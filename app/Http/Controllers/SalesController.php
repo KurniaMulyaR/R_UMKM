@@ -319,6 +319,7 @@ class SalesController extends Controller
             $sequence = DB::table('payment_allocations')->where('tenant_id', $tenant->id)->where('sale_id', $sale->id)->count() + 1;
             $paymentNumber = 'PAY-'.$sale->sale_number.'-R'.str_pad((string) $sequence, 2, '0', STR_PAD_LEFT);
             $now = now($tenant->timezone);
+            AccountingPeriod::assertOpen($tenant->id, $now);
             $paymentId = (string) Str::uuid();
             DB::table('payments')->insert([
                 'id' => $paymentId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'cash_shift_id' => $shift->id,

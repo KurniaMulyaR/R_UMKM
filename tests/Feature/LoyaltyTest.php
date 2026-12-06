@@ -82,13 +82,13 @@ class LoyaltyTest extends TestCase
         $this->checkout(5, 50000, ['redeem_points' => 30, 'voucher_code' => 'HEMAT'])->assertStatus(422);
         $this->checkout(5, 45000, ['redeem_points' => 30, 'voucher_code' => 'hemat'])->assertCreated();
 
-        $sale = DB::table('sales')->orderByDesc('created_at')->first();
+        $sale = DB::table('sales')->where('loyalty_points_redeemed', '>', 0)->first();
         $this->assertSame(45000.0, (float) $sale->grand_total);
         $this->assertSame(5000.0, (float) $sale->discount_total);
         $this->assertSame(3000.0, (float) $sale->loyalty_redeem_amount);
         $this->assertSame(2000.0, (float) $sale->voucher_amount);
         $this->assertSame(65, $this->balance());
-        $this->assertSame(20, (int) DB::table('loyalty_ledger')->where('type', 'earn')->orderBy('created_at')->value('remaining'));
+        $this->assertSame([20, 45], DB::table('loyalty_ledger')->where('type', 'earn')->orderBy('remaining')->pluck('remaining')->map(fn ($value) => (int) $value)->all());
         $this->assertSame(1, (int) DB::table('loyalty_vouchers')->value('used_count'));
         $this->assertEquals(DB::table('journal_lines')->sum('debit'), DB::table('journal_lines')->sum('credit'));
     }
@@ -120,7 +120,7 @@ class LoyaltyTest extends TestCase
         $this->voucher();
         $this->checkout(5, 50000)->assertCreated();
         $this->checkout(5, 45000, ['redeem_points' => 30, 'voucher_code' => 'HEMAT'])->assertCreated();
-        $saleId = DB::table('sales')->orderByDesc('created_at')->value('id');
+        $saleId = DB::table('sales')->where('loyalty_points_redeemed', '>', 0)->value('id');
 
         $this->post(route('sales.void', $saleId), ['reason' => 'Salah input'])->assertSessionHasNoErrors();
 

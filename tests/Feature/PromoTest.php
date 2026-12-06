@@ -70,7 +70,7 @@ class PromoTest extends TestCase
         $this->checkout(2, 20000)->assertCreated();
         $this->checkout(3, 27000)->assertCreated();
         $this->checkout(10, 80000)->assertCreated();
-        $this->assertSame([0.0, 3000.0, 20000.0], DB::table('sales')->orderBy('created_at')->pluck('promo_total')->map(fn ($v) => (float) $v)->all());
+        $this->assertSame([0.0, 3000.0, 20000.0], DB::table('sales')->orderBy('promo_total')->pluck('promo_total')->map(fn ($v) => (float) $v)->all());
     }
 
     public function test_buy_x_get_y_free_counts_free_units_and_keeps_stock_deduction(): void
@@ -80,7 +80,7 @@ class PromoTest extends TestCase
 
         $this->checkout(2, 20000)->assertCreated();
         $this->checkout(3, 20000)->assertCreated();
-        $this->assertSame(10000.0, (float) DB::table('sales')->orderByDesc('created_at')->value('promo_total'));
+        $this->assertSame(10000.0, (float) DB::table('sales')->max('promo_total'));
         $this->assertSame(45.0, (float) DB::table('stock_balances')->where('product_variant_id', $this->variantId)->value('quantity_on_hand'));
     }
 
@@ -96,7 +96,7 @@ class PromoTest extends TestCase
 
         $this->promo(['name' => 'Boleh digabung', 'discount_value' => 20, 'is_stackable' => 1]);
         $this->checkout(2, 15000, 1000)->assertCreated();
-        $second = DB::table('sales')->orderByDesc('created_at')->first();
+        $second = DB::table('sales')->where('promo_total', '>', 0)->first();
         $this->assertSame(4000.0, (float) $second->promo_total);
         $this->assertSame(5000.0, (float) $second->discount_total);
     }

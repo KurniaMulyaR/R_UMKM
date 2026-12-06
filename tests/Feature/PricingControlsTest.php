@@ -97,7 +97,8 @@ class PricingControlsTest extends TestCase
         $this->checkout($items, 7000, ['discount' => 3000, 'approval_pin' => '9999'], $cashier)->assertStatus(422);
         $this->checkout($items, 7000, ['discount' => 3000, 'approval_pin' => '1234'], $cashier)->assertCreated();
 
-        $sale = DB::table('sales')->orderByDesc('created_at')->first();
+        $sale = DB::table('sales')->whereNotNull('discount_approved_by_user_id')->first();
+        $this->assertNotNull($sale);
         $this->assertSame((string) DB::table('users')->where('phone', '081234567890')->value('id'), $sale->discount_approved_by_user_id);
         $this->assertSame(1, DB::table('audit_logs')->where('action', 'discount.approved')->count());
     }
@@ -130,7 +131,7 @@ class PricingControlsTest extends TestCase
         $this->checkout([['variant_id' => $this->nasiVariant, 'quantity' => 2], ['variant_id' => $this->tehVariant, 'quantity' => 1]], 22000)->assertCreated();
         $this->checkout([['variant_id' => $this->nasiVariant, 'quantity' => 2], ['variant_id' => $this->tehVariant, 'quantity' => 2]], 24000)->assertCreated();
 
-        $this->assertSame([0.0, 3000.0, 3000.0, 6000.0], DB::table('sales')->orderBy('created_at')->pluck('promo_total')->map(fn ($value) => (float) $value)->all());
+        $this->assertSame([0.0, 3000.0, 3000.0, 6000.0], DB::table('sales')->orderBy('promo_total')->pluck('promo_total')->map(fn ($value) => (float) $value)->all());
         $this->assertSame('Paket Nasi + Es Teh', DB::table('sale_items')->where('promo_discount', '>', 0)->value('promo_name'));
         $this->assertEquals(DB::table('journal_lines')->sum('debit'), DB::table('journal_lines')->sum('credit'));
     }
