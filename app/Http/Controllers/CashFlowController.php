@@ -107,16 +107,16 @@ class CashFlowController extends Controller
     {
         return response()->streamDownload(function () use ($report) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['Bagian', 'Akun lawan', 'Masuk', 'Keluar', 'Bersih']);
+            fputcsv($out, ['Bagian', 'Akun lawan', 'Masuk', 'Keluar', 'Bersih'], ',', '"', '');
             foreach (self::SECTIONS as $key => $label) {
                 foreach ($report['sections'][$key] as $row) {
-                    fputcsv($out, [$label, $row['name'], $row['in'], $row['out'], round($row['in'] - $row['out'], 2)]);
+                    fputcsv($out, [$label, $row['name'], $row['in'], $row['out'], round($row['in'] - $row['out'], 2)], ',', '"', '');
                 }
-                fputcsv($out, [$label, 'Total', '', '', $report['totals'][$key]]);
+                fputcsv($out, [$label, 'Total', '', '', $report['totals'][$key]], ',', '"', '');
             }
-            fputcsv($out, ['Kenaikan (penurunan) kas bersih', '', '', '', $report['net']]);
-            fputcsv($out, ['Saldo kas awal', '', '', '', $report['opening']]);
-            fputcsv($out, ['Saldo kas akhir', '', '', '', $report['closing']]);
+            fputcsv($out, ['Kenaikan (penurunan) kas bersih', '', '', '', $report['net']], ',', '"', '');
+            fputcsv($out, ['Saldo kas awal', '', '', '', $report['opening']], ',', '"', '');
+            fputcsv($out, ['Saldo kas akhir', '', '', '', $report['closing']], ',', '"', '');
             fclose($out);
         }, "arus-kas-{$from}-sd-{$to}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
     }

@@ -163,7 +163,7 @@ class JournalController extends Controller
             return [];
         }        $first = preg_replace('/^\xEF\xBB\xBF/', '', $first);
         $delimiter = substr_count($first, ';') > substr_count($first, ',') ? ';' : ',';
-        $header = array_map(fn ($name) => strtolower(trim($name)), str_getcsv(trim($first), $delimiter));
+        $header = array_map(fn ($name) => strtolower(trim($name)), str_getcsv(trim($first), $delimiter, '"', ''));
         $rows = [];
         while (($cells = fgetcsv($handle, 0, $delimiter, '"', '')) !== false) {
             if ($cells === [null] || count(array_filter($cells, fn ($cell) => trim((string) $cell) !== '')) === 0) {
