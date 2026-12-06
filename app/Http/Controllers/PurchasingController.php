@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use App\Support\CsvDownload;
 
 class PurchasingController extends Controller
 {
@@ -86,7 +88,7 @@ class PurchasingController extends Controller
         return view('purchasing.orders', compact('orders', 'payable'));
     }
 
-    public function aging(Request $request): View
+    public function aging(Request $request): View|StreamedResponse
     {
         $tenant = $request->attributes->get('tenant');
         $outlet = $request->attributes->get('outlet');
@@ -114,7 +116,15 @@ class PurchasingController extends Controller
             $row['total'] += (float) $bill->balance_due;
             $suppliers[$bill->supplier_id] = $row;
             $totals[$key] += (float) $bill->balance_due;
-        }        uasort($suppliers, fn ($a, $b) => $b['total'] <=> $a['total']);
+        }
+        uasort($suppliers, fn ($a, $b) => $b['total'] <=> $a['total']);
+
+        if ($request->query('format') === 'csv') {
+            $lines = array_map(fn ($row) => array_merge([$row['name']], array_values(array_map(fn ($value) => round($value, 2), $row['buckets'])), [round($row['total'], 2)]), array_values($suppliers));
+            $lines[] = array_merge(['TOTAL'], array_values(array_map(fn ($value) => round($value, 2), $totals)), [round(array_sum($totals), 2)]);
+
+            return CsvDownload::stream('umur-utang-'.$today->toDateString().'.csv', array_merge(['pemasok'], array_values($buckets), ['total']), $lines);
+        }
 
         return view('purchasing.aging', ['buckets' => $buckets, 'suppliers' => $suppliers, 'totals' => $totals, 'bills' => $bills, 'grandTotal' => array_sum($totals)]);
     }

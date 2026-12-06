@@ -9,6 +9,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use App\Support\CsvDownload;
 
 class CustomerController extends Controller
 {
@@ -65,7 +67,7 @@ class CustomerController extends Controller
         return back()->with('success', 'Data anggota berhasil diperbarui.');
     }
 
-    public function aging(Request $request): View
+    public function aging(Request $request): View|StreamedResponse
     {
         $tenant = $request->attributes->get('tenant');
         $today = Carbon::now($tenant->timezone)->startOfDay();
@@ -87,6 +89,13 @@ class CustomerController extends Controller
             $totals[$key] += (float) $sale->outstanding;
         }
         uasort($customers, fn ($a, $b) => $b['total'] <=> $a['total']);
+
+        if ($request->query('format') === 'csv') {
+            $lines = array_map(fn ($row) => array_merge([$row['name']], array_values(array_map(fn ($value) => round($value, 2), $row['buckets'])), [round($row['total'], 2)]), array_values($customers));
+            $lines[] = array_merge(['TOTAL'], array_values(array_map(fn ($value) => round($value, 2), $totals)), [round(array_sum($totals), 2)]);
+
+            return CsvDownload::stream('umur-piutang-'.$today->toDateString().'.csv', array_merge(['pelanggan'], array_values(self::BUCKETS), ['total']), $lines);
+        }
 
         return view('customers.aging', ['buckets' => self::BUCKETS, 'customers' => $customers, 'totals' => $totals, 'grandTotal' => array_sum($totals)]);
     }

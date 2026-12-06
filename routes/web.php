@@ -247,6 +247,19 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::get('/customers/{id}', [\App\Http\Controllers\LoyaltyController::class, 'customer'])->name('customer');
         Route::post('/customers/{id}/adjust', [\App\Http\Controllers\LoyaltyController::class, 'adjust'])->name('adjust');
     });
+    Route::middleware('role:owner,manager')->prefix('data-transfer')->name('data-transfer.')->group(function () {
+        $controller = \App\Http\Controllers\DataTransferController::class;
+        Route::get('/', [$controller, 'index'])->name('index');
+        Route::get('/template/{type}', [$controller, 'template'])->name('template');
+        Route::post('/upload/{type}', [$controller, 'upload'])->middleware('throttle:20,1')->name('upload');
+        Route::get('/batches/{id}', [$controller, 'preview'])->name('preview');
+        Route::post('/batches/{id}/approve', [$controller, 'approve'])->name('approve');
+        Route::post('/batches/{id}/cancel', [$controller, 'cancel'])->name('cancel');
+        Route::get('/batches/{id}/errors', [$controller, 'errors'])->name('errors');
+        Route::get('/export/products', [$controller, 'exportProducts'])->name('export.products');
+        Route::get('/export/customers', [$controller, 'exportCustomers'])->name('export.customers');
+        Route::get('/export/sales', [$controller, 'exportSales'])->name('export.sales');
+    });
     Route::middleware('role:owner,manager')->prefix('catalog-settings')->name('catalog.settings.')->group(function () {
         Route::get('/', [CatalogSettingsController::class, 'edit'])->name('edit');
         Route::put('/', [CatalogSettingsController::class, 'update'])->name('update');

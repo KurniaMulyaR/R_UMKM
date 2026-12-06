@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use App\Support\CsvDownload;
 
 class ReportController extends Controller
 {
@@ -18,7 +20,7 @@ class ReportController extends Controller
      */
     private const COUNTED_STATUSES = ['posted', 'reversed'];
 
-    public function profitLoss(Request $request): View
+    public function profitLoss(Request $request): View|StreamedResponse
     {
         $tenant = $request->attributes->get('tenant');
         $tz = $tenant->timezone;
@@ -51,6 +53,21 @@ class ReportController extends Controller
         $totalCost = (float) $costOfSales->sum('amount');
         $totalOperating = (float) $operating->sum('amount');
 
+        if ($request->query('format') === 'csv') {
+            $lines = [];
+            foreach ([['Pendapatan', $revenue], ['Harga pokok', $costOfSales], ['Biaya operasional', $operating]] as [$label, $group]) {
+                foreach ($group as $row) {
+                    $lines[] = [$label, $row->code, $row->name, round($row->amount, 2)];
+                }
+            }
+            $lines[] = ['Ringkasan', '', 'Total pendapatan', round($totalRevenue, 2)];
+            $lines[] = ['Ringkasan', '', 'Laba kotor', round($totalRevenue - $totalCost, 2)];
+            $lines[] = ['Ringkasan', '', 'Total biaya operasional', round($totalOperating, 2)];
+            $lines[] = ['Ringkasan', '', 'Laba bersih', round($totalRevenue - $totalCost - $totalOperating, 2)];
+
+            return CsvDownload::stream("laba-rugi-{$from}-sd-{$to}.csv", ['kelompok', 'kode', 'akun', 'jumlah'], $lines);
+        }
+
         return view('reports.profit-loss', [
             'from' => $from, 'to' => $to, 'revenue' => $revenue, 'costOfSales' => $costOfSales, 'operating' => $operating,
             'totalRevenue' => $totalRevenue, 'totalCost' => $totalCost, 'grossProfit' => $totalRevenue - $totalCost,
@@ -58,7 +75,7 @@ class ReportController extends Controller
         ]);
     }
 
-    public function balanceSheet(Request $request): View
+    public function balanceSheet(Request $request): View|StreamedResponse
     {
         $tenant = $request->attributes->get('tenant');
         $today = Carbon::now($tenant->timezone)->toDateString();
@@ -83,6 +100,21 @@ class ReportController extends Controller
         $totalAssets = round((float) $assets->sum('amount'), 2);
         $totalLiabilities = round((float) $liabilities->sum('amount'), 2);
         $totalEquity = round((float) $equity->sum('amount') + $earnings, 2);
+
+        if ($request->query('format') === 'csv') {
+            $lines = [];
+            foreach ([['Aset', $assets], ['Kewajiban', $liabilities], ['Ekuitas', $equity]] as [$label, $group]) {
+                foreach ($group as $row) {
+                    $lines[] = [$label, $row->code, $row->name, round($row->amount, 2)];
+                }
+            }
+            $lines[] = ['Ekuitas', '', 'Laba berjalan', round($earnings, 2)];
+            $lines[] = ['Ringkasan', '', 'Total aset', $totalAssets];
+            $lines[] = ['Ringkasan', '', 'Total kewajiban', $totalLiabilities];
+            $lines[] = ['Ringkasan', '', 'Total ekuitas', $totalEquity];
+
+            return CsvDownload::stream("neraca-{$asOf}.csv", ['kelompok', 'kode', 'akun', 'jumlah'], $lines);
+        }
 
         return view('reports.balance-sheet', [
             'asOf' => $asOf, 'assets' => $assets, 'liabilities' => $liabilities, 'equity' => $equity, 'earnings' => round($earnings, 2),
