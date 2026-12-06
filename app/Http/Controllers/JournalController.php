@@ -165,7 +165,7 @@ class JournalController extends Controller
         $delimiter = substr_count($first, ';') > substr_count($first, ',') ? ';' : ',';
         $header = array_map(fn ($name) => strtolower(trim($name)), str_getcsv(trim($first), $delimiter));
         $rows = [];
-        while (($cells = fgetcsv($handle, 0, $delimiter)) !== false) {
+        while (($cells = fgetcsv($handle, 0, $delimiter, '"', '')) !== false) {
             if ($cells === [null] || count(array_filter($cells, fn ($cell) => trim((string) $cell) !== '')) === 0) {
                 continue;
             }            if (count($rows) >= self::MAX_IMPORT_ROWS) {

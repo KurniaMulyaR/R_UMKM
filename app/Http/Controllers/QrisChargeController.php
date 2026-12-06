@@ -108,7 +108,19 @@ class QrisChargeController extends Controller
         $tenant = $request->attributes->get('tenant');
         $outlet = $request->attributes->get('outlet');
         $charge = $this->ownCharge($request, $id);
-        abort_unless($charge->status === 'paid' && ! $charge->sale_id, 422, 'Pembayaran QRIS ini belum lunas atau sudah dipakai.');
+
+        if ($charge->sale_id) {
+            $saleOutlet = DB::table('outlets')->where('tenant_id', $tenant->id)->where('id', $charge->outlet_id)->first();
+            abort_unless($saleOutlet, 404);
+
+            if ($request->expectsJson()) {
+                return response()->json(['receipt' => app(PosController::class)->receiptPayload($tenant, $saleOutlet, $charge->sale_id)], 200);
+            }
+
+            return redirect()->route('sales.show', $charge->sale_id)->with('success', 'Pembayaran QRIS sudah diterapkan pada transaksi.');
+        }
+
+        abort_unless($charge->status === 'paid', 422, 'Pembayaran QRIS ini belum lunas.');
         $data = json_decode($charge->payload, true);
         $cashApplied = collect($data['payments'])->where('method', 'cash')->sum(fn ($payment) => (float) $payment['amount']);
 

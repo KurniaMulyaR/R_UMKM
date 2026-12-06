@@ -31,7 +31,7 @@ class CsvTable
         $header = null;
         $rows = [];
         $line = 0;
-        while (($cells = fgetcsv($handle, 0, $delimiter)) !== false) {
+        while (($cells = fgetcsv($handle, 0, $delimiter, '"', '')) !== false) {
             $line++;
             if ($header === null) {
                 if (count(array_filter($cells, fn ($cell) => trim((string) $cell) !== '')) === 0) {
