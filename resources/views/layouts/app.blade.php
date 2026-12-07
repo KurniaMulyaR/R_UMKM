@@ -1,5 +1,6 @@
 <!doctype html>
 @php
+    $isWarehouse = (($currentOutlet->location_type ?? 'outlet') === 'warehouse');
     $sidebarLinks = [
         ['group' => 'RINGKASAN', 'label' => 'Ringkasan', 'href' => route('dashboard'), 'icon' => 'home', 'active' => request()->routeIs('dashboard')],
         ['group' => 'OPERASIONAL', 'label' => 'Kasir', 'href' => route('pos.index'), 'icon' => 'pos', 'active' => request()->routeIs('pos.*'), 'shortcut' => 'F2'],
@@ -9,10 +10,15 @@
         ['group' => 'DATA USAHA', 'label' => 'Nomor seri & garansi', 'href' => route('serials.index'), 'icon' => 'check', 'active' => request()->routeIs('serials.*')],
         ['group' => 'DATA USAHA', 'label' => 'Anggota', 'href' => route('customers.index'), 'icon' => 'users', 'active' => request()->routeIs('customers.*')],
     ];
+    if ($isWarehouse) {
+        $sidebarLinks = array_values(array_filter($sidebarLinks, fn ($link) => ! in_array($link['label'], ['Kasir', 'Shift kasir'], true)));
+    }
     if (in_array($currentRole->key ?? '', ['owner', 'manager'], true)) {
         $sidebarLinks[] = ['group' => 'OPERASIONAL', 'label' => 'Pengeluaran', 'href' => route('expenses.index'), 'icon' => 'receipt', 'active' => request()->routeIs('expenses.*')];
         $sidebarLinks[] = ['group' => 'OPERASIONAL', 'label' => 'Rekonsiliasi', 'href' => route('reconciliations.index'), 'icon' => 'check', 'active' => request()->routeIs('reconciliations.*')];
         $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Umur piutang', 'href' => route('customers.aging'), 'icon' => 'clock', 'active' => request()->routeIs('customers.aging')];
+        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Pesan ulang', 'href' => route('reorder.index'), 'icon' => 'box', 'active' => request()->routeIs('reorder.*')];
+        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Paket / kit', 'href' => route('kits.index'), 'icon' => 'box', 'active' => request()->routeIs('kits.*')];
         $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Opname stok', 'href' => route('stock-counts.index'), 'icon' => 'box', 'active' => request()->routeIs('stock-counts.*')];
         $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Aset usaha', 'href' => route('assets.index'), 'icon' => 'wallet', 'active' => request()->routeIs('assets.*')];
         $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Promo & harga', 'href' => route('promos.index'), 'icon' => 'check', 'active' => request()->routeIs('promos.*')];

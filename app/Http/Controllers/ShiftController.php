@@ -27,6 +27,7 @@ class ShiftController extends Controller
     {
         $tenant = $request->attributes->get('tenant'); $outlet = $request->attributes->get('outlet');
         $data = $request->validate(['opening_cash' => ['required', 'numeric', 'min:0', 'max:99999999999999']]);
+        if (($outlet->location_type ?? 'outlet') === 'warehouse') return back()->withErrors(['shift' => 'Gudang tidak memakai shift kasir.']);
         $exists = DB::table('cash_shifts')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)
             ->where('cashier_user_id', auth()->id())->where('status', 'open')->exists();
         if ($exists) return back()->withErrors(['shift' => 'Shift masih terbuka. Tutup dulu sebelum membuka shift baru.']);

@@ -239,7 +239,7 @@ class ProductController extends Controller
             return back()->withErrors(['barcode' => 'Barcode sudah dipakai produk lain.'])->withInput();
         }        DB::transaction(function () use ($data, $tenant, $outlet, $product, $variant, $request) {
             $now = now();
-            $trackStock = $product->product_type === 'menu' ? false : $request->boolean('track_stock');
+            $trackStock = in_array($product->product_type, ['menu', 'kit'], true) ? false : $request->boolean('track_stock');
             DB::table('products')->where('id', $product->id)->update(['name' => $data['name'], 'sku' => $data['sku'], 'category_id' => $data['category_id'] ?? null,                'base_unit_id' => $data['unit_id'], 'track_stock' => $trackStock,                'min_stock' => $data['min_stock'] ?? 0, 'updated_at' => $now]);
             DB::table('product_variants')->where('id', $variant->id)->update(['sku' => $data['sku'], 'cost_price' => $data['cost_price'] ?? 0, 'updated_at' => $now]);
             DB::table('product_prices')->where('tenant_id', $tenant->id)->where('product_variant_id', $variant->id)->where('outlet_id', $outlet->id)->where('price_type', 'retail')->where('is_active', true)->update(['is_active' => false, 'valid_until' => $now, 'updated_at' => $now]);

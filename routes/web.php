@@ -247,6 +247,19 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::get('/customers/{id}', [\App\Http\Controllers\LoyaltyController::class, 'customer'])->name('customer');
         Route::post('/customers/{id}/adjust', [\App\Http\Controllers\LoyaltyController::class, 'adjust'])->name('adjust');
     });
+    Route::middleware('role:owner,manager')->prefix('reorder')->name('reorder.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\ReorderController::class, 'index'])->name('index');
+        Route::put('/settings', [\App\Http\Controllers\ReorderController::class, 'updateSettings'])->name('settings');
+        Route::post('/drafts', [\App\Http\Controllers\ReorderController::class, 'createDrafts'])->name('drafts');
+    });
+    Route::middleware('role:owner,manager')->prefix('kits')->name('kits.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\KitController::class, 'index'])->name('index');
+        Route::get('/create', [\App\Http\Controllers\KitController::class, 'create'])->name('create');
+        Route::post('/', [\App\Http\Controllers\KitController::class, 'store'])->name('store');
+        Route::get('/{variantId}', [\App\Http\Controllers\KitController::class, 'edit'])->name('edit');
+        Route::put('/{variantId}', [\App\Http\Controllers\KitController::class, 'update'])->name('update');
+        Route::delete('/{variantId}', [\App\Http\Controllers\KitController::class, 'destroy'])->name('destroy');
+    });
     Route::middleware('role:owner,manager')->prefix('data-transfer')->name('data-transfer.')->group(function () {
         $controller = \App\Http\Controllers\DataTransferController::class;
         Route::get('/', [$controller, 'index'])->name('index');

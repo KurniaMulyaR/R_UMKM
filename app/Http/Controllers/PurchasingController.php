@@ -166,6 +166,36 @@ class PurchasingController extends Controller
         return redirect()->route('purchasing.show', $orderId)->with('success', 'Pesanan beli disimpan sebagai draf.');
     }
 
+    /**
+     * Membuat pesanan beli berstatus draf. Dipakai saran pesan ulang; tidak pernah mengirim pesanan ke pemasok.
+     *
+     * @param  list<array{variant_id: string, quantity: float, unit_cost: float}>  $items
+     */
+    public function createDraftOrder(object $tenant, object $outlet, string $supplierId, array $items): string
+    {
+        $now = now($tenant->timezone);
+        $orderId = (string) Str::uuid();
+        $lines = [];
+        $subtotal = 0.0;
+        foreach ($items as $row) {
+            $variant = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')->where('products.tenant_id', $tenant->id)->where('product_variants.id', $row['variant_id'])
+                ->first(['product_variants.id', 'product_variants.sku', 'products.name', 'products.base_unit_id']);
+            if (! $variant) {
+                throw ValidationException::withMessages(['items' => 'Ada produk yang tidak ditemukan di usaha ini.']);
+            }
+            $lineTotal = round((float) $row['quantity'] * (float) $row['unit_cost'], 2);
+            $subtotal += $lineTotal;
+            $lines[] = ['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'purchase_order_id' => $orderId, 'product_variant_id' => $variant->id, 'sku_snapshot' => $variant->sku, 'name_snapshot' => $variant->name,
+                'ordered_quantity' => $row['quantity'], 'unit_id' => $variant->base_unit_id, 'unit_cost' => $row['unit_cost'], 'received_quantity' => 0, 'line_total' => $lineTotal, 'created_at' => $now, 'updated_at' => $now];
+        }
+        DB::table('purchase_orders')->insert(['id' => $orderId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'supplier_id' => $supplierId, 'po_number' => $this->nextNumber($tenant->id, $outlet->id, 'purchase_order', 'PO', $now),
+            'status' => 'draft', 'subtotal' => $subtotal, 'discount_total' => 0, 'total' => $subtotal, 'created_by_user_id' => auth()->id(), 'created_at' => $now, 'updated_at' => $now]);
+        DB::table('purchase_order_items')->insert($lines);
+        $this->audit($tenant->id, $outlet->id, 'purchase_order.created', $orderId, ['total' => $subtotal, 'source' => 'reorder_suggestion'], $now);
+
+        return $orderId;
+    }
+
     public function show(Request $request, string $id): View
     {
         $tenant = $request->attributes->get('tenant');

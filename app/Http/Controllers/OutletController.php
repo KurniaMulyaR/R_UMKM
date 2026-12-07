@@ -27,14 +27,14 @@ class OutletController extends Controller
     {
         $tenant = $request->attributes->get('tenant');
         $membership = $request->attributes->get('tenant_membership');
-        $data = $request->validate(['name' => ['required', 'string', 'max:120'], 'code' => ['required', 'regex:/^[A-Za-z0-9-]{2,16}$/'],            'address' => ['nullable', 'string', 'max:500'], 'phone' => ['nullable', 'string', 'max:32']]);
+        $data = $request->validate(['location_type' => ['nullable', 'in:outlet,warehouse'], 'name' => ['required', 'string', 'max:120'], 'code' => ['required', 'regex:/^[A-Za-z0-9-]{2,16}$/'],            'address' => ['nullable', 'string', 'max:500'], 'phone' => ['nullable', 'string', 'max:32']]);
         $code = strtoupper($data['code']);
         if (DB::table('outlets')->where('tenant_id', $tenant->id)->where('code', $code)->exists()) {
             throw ValidationException::withMessages(['code' => 'Kode outlet sudah dipakai.']);
         }        DB::transaction(function () use ($tenant, $membership, $data, $code) {
             $now = now($tenant->timezone);
             $outletId = (string) Str::uuid();
-            DB::table('outlets')->insert(['id' => $outletId, 'tenant_id' => $tenant->id, 'name' => $data['name'], 'code' => $code, 'address' => $data['address'] ?? null, 'phone' => $data['phone'] ?? null,                'timezone' => $tenant->timezone, 'is_default' => false, 'status' => 'active', 'created_at' => $now, 'updated_at' => $now]);
+            DB::table('outlets')->insert(['id' => $outletId, 'tenant_id' => $tenant->id, 'name' => $data['name'], 'code' => $code, 'address' => $data['address'] ?? null, 'phone' => $data['phone'] ?? null, 'location_type' => $data['location_type'] ?? 'outlet',                'timezone' => $tenant->timezone, 'is_default' => false, 'status' => 'active', 'created_at' => $now, 'updated_at' => $now]);
             foreach ([['Kas', 'cash', '1010'], ['Bank', 'bank', '1020'], ['QRIS', 'qris_clearing', '1030']] as [$label, $type, $accountCode]) {
                 $chartId = DB::table('chart_of_accounts')->where('tenant_id', $tenant->id)->where('code', $accountCode)->value('id');
                 DB::table('cash_accounts')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'chart_account_id' => $chartId, 'outlet_id' => $outletId,                    'name' => $label.' '.$data['name'], 'type' => $type, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);

@@ -20,9 +20,12 @@ use Illuminate\View\View;
 
 class PosController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
         $tenant = $request->attributes->get('tenant'); $outlet = $request->attributes->get('outlet');
+        if (($outlet->location_type ?? 'outlet') === 'warehouse') {
+            return redirect()->route('dashboard')->withErrors(['pos' => 'Gudang tidak punya kasir. Pindah ke outlet untuk berjualan.']);
+        }
         $relatedSale = null;
         $initialCustomerId = '';
         $initialNotes = '';
@@ -274,6 +277,9 @@ class PosController extends Controller
     public function processCheckout(object $tenant, object $outlet, array $data, float $cashApplied, ?string $chargeId = null, bool $allowPriceOverride = false): string
     {
         $data['client_transaction_id'] ??= (string) Str::uuid();
+        if (($outlet->location_type ?? 'outlet') === 'warehouse') {
+            throw ValidationException::withMessages(['items' => 'Gudang tidak bisa dipakai berjualan. Pindah ke outlet.']);
+        }
 
         try {
             $saleId = DB::transaction(function () use ($data, $tenant, $outlet, $cashApplied, $chargeId, $allowPriceOverride) {

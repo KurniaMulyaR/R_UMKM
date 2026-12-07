@@ -30,6 +30,7 @@
 @if($isOwner)
 <form method="post" action="{{ route('outlets.store') }}" class="card section-card" style="margin-top:16px">@csrf
     <div class="section-title"><h2>Tambah outlet</h2></div>
+    <label>Jenis lokasi<select name="location_type"><option value="outlet">Outlet (ada kasir)</option><option value="warehouse" @selected(old('location_type') === 'warehouse')>Gudang (tanpa kasir, stok dikirim lewat transfer)</option></select></label>
     <label>Nama outlet<input name="name" required maxlength="120" value="{{ old('name') }}"></label>
     <label>Kode <span class="optional">2–16 huruf/angka, dipakai di nomor dokumen</span><input name="code" required maxlength="16" value="{{ old('code') }}"></label>
     <label>Alamat <span class="optional">opsional</span><input name="address" maxlength="500" value="{{ old('address') }}"></label>
