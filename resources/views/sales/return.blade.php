@@ -29,7 +29,7 @@
 <div class="card section-card"><div class="section-title"><h2>Riwayat retur</h2></div>
     @forelse($returns as $return)
         <div class="detail-row"><span><b>{{ $return->return_number }}</b><span class="td-sub">{{ \Illuminate\Support\Carbon::parse($return->returned_at)->format('d M Y H:i') }} · {{ $return->reason }}</span></span>
-            <span style="text-align:right"><b>{{ $rp($return->refund_total) }}</b><span class="td-sub">kasbon −{{ $rp($return->receivable_reduction) }} · uang kembali {{ $rp($return->cash_refund_amount) }}</span></span></div>
+            <span style="text-align:right"><b>{{ $rp($return->refund_total) }}</b><span class="td-sub">kasbon −{{ $rp($return->receivable_reduction) }} · uang kembali {{ $rp($return->cash_refund_amount) }}</span><a class="small-link" target="_blank" href="{{ route('documents.sale-return', [$sale->id, $return->id]) }}">Cetak nota retur →</a></span></div>
     @empty<span class="muted">Belum ada retur untuk transaksi ini.</span>@endforelse
 </div>
 @endsection

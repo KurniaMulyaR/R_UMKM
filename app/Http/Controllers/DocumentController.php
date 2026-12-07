@@ -57,6 +57,41 @@ class DocumentController extends Controller
         return view('documents.thermal', ['tenant' => $tenant, 'outlet' => $outlet, 'sale' => $sale, 'items' => $this->items($tenant->id, $sale->id), 'payments' => $payments, 'cashier' => $cashier,            'width' => in_array($width, [58, 80], true) ? $width : 80, 'auto' => $request->boolean('auto'), 'footer' => $settings['document_footer'] ?? null,            'embed' => $request->boolean('embed'),            'creditAmount' => max(0.0, round((float) $sale->grand_total - (float) $sale->returned_total - (float) $payments->sum('amount'), 2))]);
     }
 
+    public function saleReturn(Request $request, string $id, string $returnId): View
+    {
+        $tenant = $request->attributes->get('tenant');
+        $outlet = $request->attributes->get('outlet');
+        $return = DB::table('sale_returns')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('sale_id', $id)->where('id', $returnId)->first();
+        abort_unless($return !== null, 404);
+        $sale = DB::table('sales')->leftJoin('customers', 'customers.id', '=', 'sales.customer_id')->where('sales.tenant_id', $tenant->id)->where('sales.outlet_id', $outlet->id)->where('sales.id', $id)
+            ->select('sales.*', 'customers.name as customer_name', 'customers.address as customer_address', 'customers.phone as customer_phone')->first();
+        abort_unless($sale !== null, 404);
+        $items = DB::table('sale_return_items')->join('sale_items', 'sale_items.id', '=', 'sale_return_items.sale_item_id')->leftJoin('units', 'units.id', '=', 'sale_items.unit_id')
+            ->where('sale_return_items.tenant_id', $tenant->id)->where('sale_return_items.sale_return_id', $returnId)->orderBy('sale_items.created_at')
+            ->select('sale_return_items.*', 'sale_items.name_snapshot', 'sale_items.sku_snapshot', 'sale_items.unit_price', 'units.symbol as unit_symbol')->get();
+
+        return view('documents.sale-return', [
+            'tenant' => $tenant, 'outlet' => $outlet, 'sale' => $sale, 'return' => $return, 'items' => $items, 'number' => $return->return_number,
+            'words' => Terbilang::rupiah((float) $return->refund_total), 'backUrl' => route('sales.return.create', $sale->id),
+        ]);
+    }
+
+    public function purchaseReturn(Request $request, string $returnId): View
+    {
+        $tenant = $request->attributes->get('tenant');
+        $outlet = $request->attributes->get('outlet');
+        $return = DB::table('purchase_returns')->join('suppliers', 'suppliers.id', '=', 'purchase_returns.supplier_id')->join('supplier_bills', 'supplier_bills.id', '=', 'purchase_returns.supplier_bill_id')
+            ->where('purchase_returns.tenant_id', $tenant->id)->where('purchase_returns.outlet_id', $outlet->id)->where('purchase_returns.id', $returnId)
+            ->select('purchase_returns.*', 'suppliers.name as supplier_name', 'suppliers.address as supplier_address', 'suppliers.phone as supplier_phone', 'supplier_bills.bill_number', 'supplier_bills.supplier_invoice_number')->first();
+        abort_unless($return !== null, 404);
+        $items = DB::table('purchase_return_items')->where('tenant_id', $tenant->id)->where('purchase_return_id', $returnId)->orderBy('created_at')->orderBy('name_snapshot')->get();
+
+        return view('documents.purchase-return', [
+            'tenant' => $tenant, 'outlet' => $outlet, 'return' => $return, 'items' => $items, 'number' => $return->return_number,
+            'words' => Terbilang::rupiah((float) $return->total), 'backUrl' => route('purchasing.return.create', $return->supplier_bill_id),
+        ]);
+    }
+
     private function loadSale(string $tenantId, string $outletId, string $id): object
     {
         $sale = DB::table('sales')->leftJoin('customers', 'customers.id', '=', 'sales.customer_id')->where('sales.tenant_id', $tenantId)->where('sales.outlet_id', $outletId)->where('sales.id', $id)->select('sales.*', 'customers.name as customer_name', 'customers.phone as customer_phone', 'customers.address as customer_address')->first();

@@ -19,6 +19,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\FeatureHubController;
 use App\Http\Controllers\PosController;
+use App\Http\Controllers\QuotationController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PurchaseReturnController;
 use App\Http\Controllers\PurchasingController;
@@ -138,6 +139,20 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::get('/sales/{id}/delivery-note', [DocumentController::class, 'deliveryNote'])->name('documents.delivery-note');
     Route::get('/sales/{id}/struk', [DocumentController::class, 'thermal'])->name('documents.thermal');
     Route::get('/sales/{id}/receipts/{paymentId}', [DocumentController::class, 'receipt'])->name('documents.receipt');
+    Route::get('/sales/{id}/returns/{returnId}/note', [DocumentController::class, 'saleReturn'])->middleware('role:owner,manager')->name('documents.sale-return');
+    Route::get('/purchasing/returns/{returnId}/note', [DocumentController::class, 'purchaseReturn'])->middleware('role:owner,manager')->name('documents.purchase-return');
+    Route::middleware('role:owner,manager')->prefix('quotations')->name('quotations.')->group(function () {
+        Route::get('/', [QuotationController::class, 'index'])->name('index');
+        Route::get('/create', [QuotationController::class, 'create'])->name('create');
+        Route::post('/', [QuotationController::class, 'store'])->name('store');
+        Route::get('/{id}', [QuotationController::class, 'show'])->name('show');
+        Route::get('/{id}/edit', [QuotationController::class, 'edit'])->name('edit');
+        Route::put('/{id}', [QuotationController::class, 'update'])->name('update');
+        Route::get('/{id}/print', [QuotationController::class, 'print'])->name('print');
+        Route::post('/{id}/status', [QuotationController::class, 'transition'])->name('transition');
+        Route::post('/{id}/extend', [QuotationController::class, 'extend'])->name('extend');
+        Route::post('/{id}/convert', [QuotationController::class, 'convert'])->name('convert');
+    });
     Route::post('/sales/{id}/payments', [SalesController::class, 'collectPayment'])->name('sales.payments.store');
     Route::put('/sales/{id}', [SalesController::class, 'replace'])->middleware('role:owner,manager')->name('sales.replace');
     Route::post('/sales/{id}/void', [SalesController::class, 'void'])->middleware('role:owner')->name('sales.void');

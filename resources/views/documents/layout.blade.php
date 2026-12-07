@@ -32,7 +32,7 @@
 </style>
 </head>
 <body>
-<div class="toolbar"><button type="button" onclick="window.print()">Cetak / simpan PDF</button><a href="{{ route('sales.show', $sale->id) }}">← Kembali</a></div>
+<div class="toolbar"><button type="button" onclick="window.print()">Cetak / simpan PDF</button><a href="{{ $backUrl ?? route('sales.show', $sale->id) }}">← Kembali</a></div>
 <main class="sheet">
     <header class="head">
         <div><h1>{{ $tenant->legal_name ?: $tenant->name }}</h1>

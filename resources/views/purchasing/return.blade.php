@@ -18,6 +18,7 @@
     @forelse($returns as $return)
         @php $outstanding = (float) $return->refund_due - (float) $return->refunded_total; @endphp
         <div class="detail-row"><span><b>{{ $return->return_number }}</b><span class="td-sub">{{ \Illuminate\Support\Carbon::parse($return->returned_at)->format('d M Y') }} · {{ $return->reason }}</span></span><span style="text-align:right"><b>{{ $rp($return->total) }}</b>@if($return->refund_due > 0)<span class="td-sub">Refund {{ $rp($return->refunded_total) }} dari {{ $rp($return->refund_due) }}</span>@endif</span></div>
+        <p style="margin:0 0 6px"><a class="small-link" target="_blank" href="{{ route('documents.purchase-return', $return->id) }}">Cetak nota retur ke pemasok →</a></p>
         @if($outstanding > 0)
             <form method="post" action="{{ route('purchasing.return.refund',$return->id) }}" class="form-grid" style="align-items:end;margin:6px 0 16px">@csrf
                 <label>Diterima ke<select name="method"><option value="cash">Kas tunai</option><option value="bank_transfer">Rekening bank</option></select></label>
