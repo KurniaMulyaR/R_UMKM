@@ -127,7 +127,7 @@ class SalesController extends Controller
                     ->where('product_variant_id', $movement->product_variant_id)->lockForUpdate()->first();
                 if (! $balance) continue;
                 DB::table('stock_movements')->insert([
-                    'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $movement->outlet_id,
+                    'id' => $voidMovementId = (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $movement->outlet_id,
                     'product_variant_id' => $movement->product_variant_id, 'occurred_at' => $now, 'movement_type' => 'sale_void',
                     'quantity_delta' => abs((float) $movement->quantity_delta), 'unit_cost' => $movement->unit_cost,
                     'value_delta' => abs((float) $movement->value_delta), 'source_type' => 'sale_void', 'source_id' => $sale->id,
@@ -139,6 +139,7 @@ class SalesController extends Controller
                     'inventory_value' => (float) $balance->inventory_value + abs((float) $movement->value_delta),
                     'version' => $balance->version + 1, 'updated_at' => $now,
                 ]);
+                \App\Support\StockBatches::restore($tenant->id, $movement->outlet_id, $movement->product_variant_id, $movement->id, $voidMovementId, null, $now);
             }
 
             $original = DB::table('journal_entries')->where('tenant_id', $tenant->id)->where('source_type', 'sale')->where('source_id', $sale->id)->first();

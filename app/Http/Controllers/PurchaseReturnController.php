@@ -149,10 +149,11 @@ class PurchaseReturnController extends Controller
         $balance = DB::table('stock_balances')->where('tenant_id', $tenantId)->where('outlet_id', $outletId)->where('product_variant_id', $item->product_variant_id)->lockForUpdate()->first();
         if (! $balance || (float) $balance->quantity_on_hand < $quantity) {
             throw ValidationException::withMessages(['quantities' => $item->description_snapshot.': stok saat ini tidak cukup untuk diretur.']);
-        }        DB::table('stock_movements')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'outlet_id' => $outletId, 'product_variant_id' => $item->product_variant_id,            'occurred_at' => $now, 'movement_type' => 'purchase_return', 'quantity_delta' => -$quantity, 'unit_cost' => $item->unit_cost,            'value_delta' => -$value, 'source_type' => 'purchase_return', 'source_id' => $returnId, 'source_line_id' => $returnItemId,            'idempotency_key' => 'purchase-return:'.$returnItemId, 'created_by_user_id' => auth()->id(), 'reason' => $reason,            'created_at' => $now, 'updated_at' => $now]);
+        }        DB::table('stock_movements')->insert(['id' => $returnMovementId = (string) Str::uuid(), 'tenant_id' => $tenantId, 'outlet_id' => $outletId, 'product_variant_id' => $item->product_variant_id,            'occurred_at' => $now, 'movement_type' => 'purchase_return', 'quantity_delta' => -$quantity, 'unit_cost' => $item->unit_cost,            'value_delta' => -$value, 'source_type' => 'purchase_return', 'source_id' => $returnId, 'source_line_id' => $returnItemId,            'idempotency_key' => 'purchase-return:'.$returnItemId, 'created_by_user_id' => auth()->id(), 'reason' => $reason,            'created_at' => $now, 'updated_at' => $now]);
         $newQuantity = round((float) $balance->quantity_on_hand - $quantity, 4);
         $newValue = max(0.0, round((float) $balance->inventory_value - $value, 2));
         DB::table('stock_balances')->where('id', $balance->id)->update(['quantity_on_hand' => $newQuantity, 'inventory_value' => $newValue,            'average_cost' => $newQuantity > 0 ? round($newValue / $newQuantity, 2) : $balance->average_cost,            'version' => $balance->version + 1, 'updated_at' => $now]);
+        \App\Support\StockBatches::consumeIfTracked($tenantId, $outletId, $item->product_variant_id, $quantity, $returnMovementId, true, $now, (string) $item->description_snapshot);
     }
 
     private function nextNumber(string $tenantId, string $outletId, $now): string

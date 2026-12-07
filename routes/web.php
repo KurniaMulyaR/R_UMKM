@@ -252,6 +252,13 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::put('/settings', [\App\Http\Controllers\ReorderController::class, 'updateSettings'])->name('settings');
         Route::post('/drafts', [\App\Http\Controllers\ReorderController::class, 'createDrafts'])->name('drafts');
     });
+    Route::middleware('role:owner,manager')->prefix('batches')->name('batches.')->group(function () {
+        $controller = \App\Http\Controllers\BatchController::class;
+        Route::get('/', [$controller, 'index'])->name('index');
+        Route::post('/products/{productId}/track', [$controller, 'track'])->name('track');
+        Route::put('/settings', [$controller, 'updateSettings'])->name('settings');
+        Route::post('/{id}/write-off', [$controller, 'writeOff'])->name('write-off');
+    });
     Route::middleware('role:owner,manager')->prefix('kits')->name('kits.')->group(function () {
         Route::get('/', [\App\Http\Controllers\KitController::class, 'index'])->name('index');
         Route::get('/create', [\App\Http\Controllers\KitController::class, 'create'])->name('create');

@@ -99,12 +99,19 @@ class StockCountController extends Controller
                     throw ValidationException::withMessages(['count' => 'Stok sistem sudah berubah sejak opname dibuat, hasil penyesuaian akan minus. Buat opname baru.']);
                 }                $value = round($delta * $cost, 2);
                 $newValue = max(0.0, round($currentValue + $value, 2));
-                DB::table('stock_movements')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'product_variant_id' => $item->product_variant_id,                    'occurred_at' => $now, 'movement_type' => 'count_adjustment', 'quantity_delta' => $delta, 'unit_cost' => $cost, 'value_delta' => $value,                    'source_type' => 'stock_count', 'source_id' => $id, 'source_line_id' => $item->id, 'idempotency_key' => 'stock-count:'.$item->id,                    'created_by_user_id' => auth()->id(), 'reason' => 'Opname '.$count->count_number, 'created_at' => $now, 'updated_at' => $now]);
+                DB::table('stock_movements')->insert(['id' => $countMovementId = (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'product_variant_id' => $item->product_variant_id,                    'occurred_at' => $now, 'movement_type' => 'count_adjustment', 'quantity_delta' => $delta, 'unit_cost' => $cost, 'value_delta' => $value,                    'source_type' => 'stock_count', 'source_id' => $id, 'source_line_id' => $item->id, 'idempotency_key' => 'stock-count:'.$item->id,                    'created_by_user_id' => auth()->id(), 'reason' => 'Opname '.$count->count_number, 'created_at' => $now, 'updated_at' => $now]);
                 $balanceData = ['quantity_on_hand' => $newQty, 'inventory_value' => $newValue,                    'average_cost' => $newQty > 0 ? round($newValue / $newQty, 2) : ($balance->average_cost ?? $cost), 'updated_at' => $now];
                 if ($balance) {
                     DB::table('stock_balances')->where('id', $balance->id)->update($balanceData + ['version' => $balance->version + 1]);
                 } else {
                     DB::table('stock_balances')->insert($balanceData + ['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id,                        'product_variant_id' => $item->product_variant_id, 'version' => 1, 'created_at' => $now]);
+                }
+                if ($delta > 0) {
+                    if (\App\Support\StockBatches::tracked($tenant->id, $item->product_variant_id)) {
+                        \App\Support\StockBatches::receive($tenant->id, $outlet->id, $item->product_variant_id, $delta, $cost, 'OPNAME-'.$count->count_number, null, 'stock_count', $id, $countMovementId, $now);
+                    }
+                } else {
+                    \App\Support\StockBatches::consumeIfTracked($tenant->id, $outlet->id, $item->product_variant_id, abs($delta), $countMovementId, true, $now);
                 }                $lines[] = [$item->product_variant_id, $value];
                 $net += $value;
             }            if ($lines !== []) {

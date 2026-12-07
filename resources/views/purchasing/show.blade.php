@@ -22,7 +22,7 @@
         @foreach($items as $item)
             @php $remaining = (float) $item->ordered_quantity - (float) $item->received_quantity; @endphp
             <tr><td class="td-main">{{ $item->name_snapshot }}<span class="td-sub">{{ $item->sku_snapshot }}</span></td><td>{{ $qty($item->ordered_quantity) }}</td><td>{{ $qty($item->received_quantity) }}</td><td>Rp {{ number_format($item->unit_cost,0,',','.') }}</td><td class="money text-right">Rp {{ number_format($item->line_total,0,',','.') }}</td>
-            @if($canReceive)<td>@if($remaining > 0)<input type="number" name="quantities[{{ $item->id }}]" min="0" max="{{ $remaining }}" step="0.0001" value="{{ $remaining }}" style="max-width:130px">@else<span class="muted">Lengkap</span>@endif</td>@endif</tr>
+            @if($canReceive)<td>@if($remaining > 0)<input type="number" name="quantities[{{ $item->id }}]" min="0" max="{{ $remaining }}" step="0.0001" value="{{ $remaining }}" style="max-width:130px">@if(in_array($item->product_variant_id, $batchTracked, true))<div style="margin-top:6px"><input name="batches[{{ $item->id }}][number]" maxlength="64" placeholder="No. batch (opsional)" style="max-width:160px"> <input type="date" name="batches[{{ $item->id }}][expires_on]" title="Tanggal kedaluwarsa" style="max-width:150px"></div>@endif@else<span class="muted">Lengkap</span>@endif</td>@endif</tr>
         @endforeach
         </tbody>
     </table></div>

@@ -111,7 +111,7 @@ class SaleReturnController extends Controller
                 if ($line['restock'] > 0 && $item->product_variant_id) {
                     $value = round($line['restock'] * (float) $item->unit_cost_snapshot, 2);
                     $restockValue += $value;
-                    $this->restock($tenant->id, $outlet->id, $item->product_variant_id, $line['restock'], (float) $item->unit_cost_snapshot, $value, $returnId, $returnItemId, $number, $now);
+                    $this->restock($tenant->id, $outlet->id, $item->product_variant_id, $line['restock'], (float) $item->unit_cost_snapshot, $value, $returnId, $returnItemId, $number, $now, $sale->id);
                 }
             }
             $restockValue = round($restockValue, 2);
@@ -192,11 +192,11 @@ class SaleReturnController extends Controller
             });
     }
 
-    private function restock(string $tenantId, string $outletId, string $variantId, float $quantity, float $unitCost, float $value, string $returnId, string $returnItemId, string $number, $now): void
+    private function restock(string $tenantId, string $outletId, string $variantId, float $quantity, float $unitCost, float $value, string $returnId, string $returnItemId, string $number, $now, ?string $saleId = null): void
     {
         $balance = DB::table('stock_balances')->where('tenant_id', $tenantId)->where('outlet_id', $outletId)->where('product_variant_id', $variantId)->lockForUpdate()->first();
         DB::table('stock_movements')->insert([
-            'id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'outlet_id' => $outletId, 'product_variant_id' => $variantId, 'occurred_at' => $now, 'movement_type' => 'sale_return',
+            'id' => $returnMovementId = (string) Str::uuid(), 'tenant_id' => $tenantId, 'outlet_id' => $outletId, 'product_variant_id' => $variantId, 'occurred_at' => $now, 'movement_type' => 'sale_return',
             'quantity_delta' => $quantity, 'unit_cost' => $unitCost, 'value_delta' => $value, 'source_type' => 'sale_return', 'source_id' => $returnId,
             'source_line_id' => $returnItemId, 'idempotency_key' => 'sale-return:'.$returnId.':'.$variantId, 'created_by_user_id' => auth()->id(),
             'reason' => 'Retur '.$number, 'created_at' => $now, 'updated_at' => $now,
@@ -209,6 +209,8 @@ class SaleReturnController extends Controller
         } else {
             DB::table('stock_balances')->insert($data + ['id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'outlet_id' => $outletId, 'product_variant_id' => $variantId, 'version' => 1, 'created_at' => $now]);
         }
+        $originMovementId = $saleId ? \App\Support\StockBatches::movementId($tenantId, $outletId, $variantId, 'sale', $saleId) : null;
+        \App\Support\StockBatches::restore($tenantId, $outletId, $variantId, $originMovementId, $returnMovementId, $quantity, $now);
     }
 
     private function accountId(string $tenantId, string $code): string

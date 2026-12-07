@@ -18,6 +18,7 @@
         $sidebarLinks[] = ['group' => 'OPERASIONAL', 'label' => 'Rekonsiliasi', 'href' => route('reconciliations.index'), 'icon' => 'check', 'active' => request()->routeIs('reconciliations.*')];
         $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Umur piutang', 'href' => route('customers.aging'), 'icon' => 'clock', 'active' => request()->routeIs('customers.aging')];
         $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Pesan ulang', 'href' => route('reorder.index'), 'icon' => 'box', 'active' => request()->routeIs('reorder.*')];
+        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Batch & kedaluwarsa', 'href' => route('batches.index'), 'icon' => 'clock', 'active' => request()->routeIs('batches.*')];
         $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Paket / kit', 'href' => route('kits.index'), 'icon' => 'box', 'active' => request()->routeIs('kits.*')];
         $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Opname stok', 'href' => route('stock-counts.index'), 'icon' => 'box', 'active' => request()->routeIs('stock-counts.*')];
         $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Aset usaha', 'href' => route('assets.index'), 'icon' => 'wallet', 'active' => request()->routeIs('assets.*')];

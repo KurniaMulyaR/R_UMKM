@@ -8,6 +8,7 @@ use App\Support\GroupPricing;
 use App\Support\LoyaltyEngine;
 use App\Support\PromoEngine;
 use App\Support\SaleTax;
+use App\Support\StockBatches;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -492,7 +493,7 @@ class PosController extends Controller
                         $newQuantity = (float) ($balance->quantity_on_hand ?? 0) - $qty;
                         $valueDelta = round($cost * $qty, 2);
                         DB::table('stock_movements')->insert([
-                            'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id,
+                            'id' => $saleMovementId = (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id,
                             'product_variant_id' => $row->id, 'occurred_at' => $now, 'movement_type' => 'sale',
                             'quantity_delta' => -$qty, 'unit_cost' => $cost, 'value_delta' => -$valueDelta,
                             'source_type' => 'sale', 'source_id' => $saleId, 'source_line_id' => $saleItemId,
@@ -504,6 +505,7 @@ class PosController extends Controller
                                 'quantity_on_hand' => $newQuantity, 'inventory_value' => round((float) ($balance->inventory_value ?? 0) - $valueDelta, 2),
                                 'version' => (int) ($balance->version ?? 0) + 1, 'updated_at' => $now,
                             ]);
+                        StockBatches::consumeIfTracked($tenant->id, $outlet->id, $row->id, $qty, $saleMovementId, StockBatches::allowExpiredSale($tenant), $now, $row->product_name);
                         $cogs += $valueDelta;
                     }
                 }
@@ -512,7 +514,7 @@ class PosController extends Controller
                     $balance = DB::table('stock_balances')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('product_variant_id', $ingredientId)->lockForUpdate()->first();
                     $valueDelta = round($need['average_cost'] * $need['quantity'], 2);
                     DB::table('stock_movements')->insert([
-                        'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'product_variant_id' => $ingredientId, 'occurred_at' => $now,
+                        'id' => $usageMovementId = (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'product_variant_id' => $ingredientId, 'occurred_at' => $now,
                         'movement_type' => 'recipe_usage', 'quantity_delta' => -$need['quantity'], 'unit_cost' => $need['average_cost'], 'value_delta' => -$valueDelta,
                         'source_type' => 'sale', 'source_id' => $saleId, 'idempotency_key' => 'sale-recipe:'.$saleId.':'.$ingredientId,
                         'created_by_user_id' => auth()->id(), 'created_at' => $now, 'updated_at' => $now,
@@ -528,6 +530,7 @@ class PosController extends Controller
                             'inventory_value' => -$valueDelta, 'average_cost' => $need['average_cost'], 'version' => 1, 'created_at' => $now, 'updated_at' => $now,
                         ]);
                     }
+                    StockBatches::consumeIfTracked($tenant->id, $outlet->id, $ingredientId, $need['quantity'], $usageMovementId, StockBatches::allowExpiredSale($tenant), $now, $need['name']);
                     $cogs += $valueDelta;
                 }
 

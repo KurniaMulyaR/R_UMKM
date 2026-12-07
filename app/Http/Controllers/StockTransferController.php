@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\StockBatches;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -145,7 +146,7 @@ class StockTransferController extends Controller
     private function moveStock(string $tenantId, string $outletId, string $variantId, float $quantity, float $unitCost, float $value, string $type, string $transferId, string $transferItemId, string $key, string $number, $now): void
     {
         $balance = DB::table('stock_balances')->where('tenant_id', $tenantId)->where('outlet_id', $outletId)->where('product_variant_id', $variantId)->lockForUpdate()->first();
-        DB::table('stock_movements')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'outlet_id' => $outletId, 'product_variant_id' => $variantId, 'occurred_at' => $now, 'movement_type' => $type,            'quantity_delta' => $quantity, 'unit_cost' => $unitCost, 'value_delta' => $value, 'source_type' => 'stock_transfer', 'source_id' => $transferId, 'source_line_id' => $transferItemId,            'idempotency_key' => $key, 'created_by_user_id' => auth()->id(), 'reason' => 'Transfer '.$number, 'created_at' => $now, 'updated_at' => $now]);
+        DB::table('stock_movements')->insert(['id' => $movementId = (string) Str::uuid(), 'tenant_id' => $tenantId, 'outlet_id' => $outletId, 'product_variant_id' => $variantId, 'occurred_at' => $now, 'movement_type' => $type,            'quantity_delta' => $quantity, 'unit_cost' => $unitCost, 'value_delta' => $value, 'source_type' => 'stock_transfer', 'source_id' => $transferId, 'source_line_id' => $transferItemId,            'idempotency_key' => $key, 'created_by_user_id' => auth()->id(), 'reason' => 'Transfer '.$number, 'created_at' => $now, 'updated_at' => $now]);
         $newQty = round((float) ($balance->quantity_on_hand ?? 0) + $quantity, 4);
         $newValue = max(0.0, round((float) ($balance->inventory_value ?? 0) + $value, 2));
         $data = ['quantity_on_hand' => $newQty, 'inventory_value' => $newValue, 'average_cost' => $newQty > 0 ? round($newValue / $newQty, 2) : ($balance->average_cost ?? $unitCost), 'updated_at' => $now];
@@ -153,6 +154,22 @@ class StockTransferController extends Controller
             DB::table('stock_balances')->where('id', $balance->id)->update($data + ['version' => $balance->version + 1]);
         } else {
             DB::table('stock_balances')->insert($data + ['id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'outlet_id' => $outletId, 'product_variant_id' => $variantId, 'version' => 1, 'created_at' => $now]);
+        }
+        $this->moveBatches($tenantId, $outletId, $variantId, $type, $transferItemId, $movementId, $quantity, $now);
+    }
+
+    /**
+     * Batch ikut berpindah: keluar menurut FEFO di pengirim, masuk dengan batch yang sama di tujuan, dan kembali ke batch asal saat dibatalkan.
+     */
+    private function moveBatches(string $tenantId, string $outletId, string $variantId, string $type, string $transferItemId, string $movementId, float $quantity, $now): void
+    {
+        $sendMovementId = DB::table('stock_movements')->where('tenant_id', $tenantId)->where('idempotency_key', 'transfer-out:'.$transferItemId)->value('id');
+        if ($type === 'transfer_out') {
+            StockBatches::consumeIfTracked($tenantId, $outletId, $variantId, abs($quantity), $movementId, true, $now);
+        } elseif ($type === 'transfer_in' && $sendMovementId) {
+            StockBatches::transferIn($tenantId, $outletId, $variantId, $sendMovementId, $movementId, $quantity, (float) DB::table('stock_transfer_items')->where('id', $transferItemId)->value('quantity'), $now);
+        } elseif ($type === 'transfer_cancel') {
+            StockBatches::restore($tenantId, $outletId, $variantId, $sendMovementId, $movementId, $quantity, $now);
         }
     }
 

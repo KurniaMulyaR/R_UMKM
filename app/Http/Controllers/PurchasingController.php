@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AccountingPeriod;
+use App\Support\StockBatches;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -205,7 +206,10 @@ class PurchasingController extends Controller
         $items = DB::table('purchase_order_items')->where('purchase_order_id', $id)->orderBy('created_at')->get();
         $bills = DB::table('supplier_bills')->where('tenant_id', $tenant->id)->where('purchase_order_id', $id)->orderBy('billed_at')->get();
 
-        return view('purchasing.show', compact('order', 'items', 'bills'));
+        $batchTracked = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')->whereIn('product_variants.id', $items->pluck('product_variant_id')->filter()->all())
+            ->where('products.track_batch', true)->pluck('product_variants.id')->all();
+
+        return view('purchasing.show', compact('order', 'items', 'bills', 'batchTracked'));
     }
 
     public function approve(Request $request, string $id): RedirectResponse
@@ -238,7 +242,8 @@ class PurchasingController extends Controller
     {
         $tenant = $request->attributes->get('tenant');
         $outlet = $request->attributes->get('outlet');
-        $data = $request->validate(['quantities' => ['required', 'array'], 'quantities.*' => ['nullable', 'numeric', 'min:0', 'max:999999'],            'supplier_invoice_number' => ['nullable', 'string', 'max:128']]);
+        $data = $request->validate(['quantities' => ['required', 'array'], 'quantities.*' => ['nullable', 'numeric', 'min:0', 'max:999999'],            'supplier_invoice_number' => ['nullable', 'string', 'max:128'],
+            'batches' => ['nullable', 'array'], 'batches.*.number' => ['nullable', 'string', 'max:64'], 'batches.*.expires_on' => ['nullable', 'date_format:Y-m-d']]);
         DB::transaction(function () use ($tenant, $outlet, $id, $data) {
             $now = now($tenant->timezone);
             AccountingPeriod::assertOpen($tenant->id, $now);
@@ -272,7 +277,14 @@ class PurchasingController extends Controller
                 DB::table('goods_receipt_items')->insert(['id' => $receiptItemId, 'tenant_id' => $tenant->id, 'goods_receipt_id' => $receiptId, 'purchase_order_item_id' => $item->id,                    'product_variant_id' => $item->product_variant_id, 'name_snapshot' => $item->name_snapshot, 'quantity' => $quantity,                    'unit_id' => $item->unit_id, 'base_quantity' => $quantity, 'unit_cost' => $item->unit_cost, 'condition' => 'good',                    'created_at' => $now, 'updated_at' => $now]);
                 DB::table('purchase_order_items')->where('id', $item->id)->update(['received_quantity' => round((float) $item->received_quantity + $quantity, 4), 'updated_at' => $now]);
                 $billItems[] = ['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'goods_receipt_item_id' => $receiptItemId,                    'product_variant_id' => $item->product_variant_id, 'description_snapshot' => $item->name_snapshot,                    'quantity' => $quantity, 'unit_cost' => $item->unit_cost, 'line_total' => $lineValue, 'created_at' => $now, 'updated_at' => $now];
-                $this->increaseStock($tenant->id, $outlet->id, $item, $quantity, $lineValue, $receiptId, $receiptItemId, $now);
+                $movementId = $this->increaseStock($tenant->id, $outlet->id, $item, $quantity, $lineValue, $receiptId, $receiptItemId, $now);
+                if ($item->product_variant_id && StockBatches::tracked($tenant->id, $item->product_variant_id)) {
+                    $batchInput = $data['batches'][$item->id] ?? [];
+                    if (empty($batchInput['expires_on'])) {
+                        throw ValidationException::withMessages(['batches' => $item->name_snapshot.': isi tanggal kedaluwarsa karena produk ini dilacak batch.']);
+                    }
+                    StockBatches::receive($tenant->id, $outlet->id, $item->product_variant_id, $quantity, (float) $item->unit_cost, $batchInput['number'] ?? $receiptNumber, $batchInput['expires_on'], 'goods_receipt', $receiptId, $movementId, $now);
+                }
             }            $billId = (string) Str::uuid();
             $terms = (int) ($supplier->payment_terms_days ?? 0);
             DB::table('supplier_bills')->insert(['id' => $billId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'supplier_id' => $order->supplier_id,                'purchase_order_id' => $id, 'bill_number' => $this->nextNumber($tenant->id, $outlet->id, 'supplier_bill', 'BILL', $now),                'supplier_invoice_number' => $data['supplier_invoice_number'] ?? null, 'status' => 'open', 'billed_at' => $now,                'due_at' => $now->copy()->addDays($terms)->toDateString(), 'subtotal' => $billTotal, 'discount_total' => 0,                'total' => $billTotal, 'paid_total' => 0, 'balance_due' => $billTotal, 'created_at' => $now, 'updated_at' => $now]);
@@ -328,10 +340,10 @@ class PurchasingController extends Controller
     }
 
     /**     * Stok bertambah dengan biaya rata-rata bergerak; buku besar stok bersifat append-only.     */
-    private function increaseStock(string $tenantId, string $outletId, object $item, float $quantity, float $value, string $receiptId, string $receiptItemId, $now): void
+    private function increaseStock(string $tenantId, string $outletId, object $item, float $quantity, float $value, string $receiptId, string $receiptItemId, $now): string
     {
         $balance = DB::table('stock_balances')->where('tenant_id', $tenantId)->where('outlet_id', $outletId)->where('product_variant_id', $item->product_variant_id)->lockForUpdate()->first();
-        DB::table('stock_movements')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'outlet_id' => $outletId, 'product_variant_id' => $item->product_variant_id,            'occurred_at' => $now, 'movement_type' => 'purchase_receipt', 'quantity_delta' => $quantity, 'unit_cost' => $item->unit_cost,            'value_delta' => $value, 'source_type' => 'goods_receipt', 'source_id' => $receiptId, 'source_line_id' => $receiptItemId,            'idempotency_key' => 'goods-receipt:'.$receiptItemId, 'created_by_user_id' => auth()->id(), 'reason' => 'Penerimaan barang',            'created_at' => $now, 'updated_at' => $now]);
+        DB::table('stock_movements')->insert(['id' => $movementId = (string) Str::uuid(), 'tenant_id' => $tenantId, 'outlet_id' => $outletId, 'product_variant_id' => $item->product_variant_id,            'occurred_at' => $now, 'movement_type' => 'purchase_receipt', 'quantity_delta' => $quantity, 'unit_cost' => $item->unit_cost,            'value_delta' => $value, 'source_type' => 'goods_receipt', 'source_id' => $receiptId, 'source_line_id' => $receiptItemId,            'idempotency_key' => 'goods-receipt:'.$receiptItemId, 'created_by_user_id' => auth()->id(), 'reason' => 'Penerimaan barang',            'created_at' => $now, 'updated_at' => $now]);
         if (! $balance) {
             DB::table('stock_balances')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'outlet_id' => $outletId, 'product_variant_id' => $item->product_variant_id,                'quantity_on_hand' => $quantity, 'inventory_value' => $value, 'average_cost' => $item->unit_cost, 'version' => 0,                'created_at' => $now, 'updated_at' => $now]);
         } else {
@@ -339,6 +351,8 @@ class PurchasingController extends Controller
             $newValue = round((float) $balance->inventory_value + $value, 2);
             DB::table('stock_balances')->where('id', $balance->id)->update(['quantity_on_hand' => $newQuantity, 'inventory_value' => $newValue,                'average_cost' => $newQuantity > 0 ? round($newValue / $newQuantity, 2) : $item->unit_cost,                'version' => $balance->version + 1, 'updated_at' => $now]);
         }        DB::table('product_variants')->where('id', $item->product_variant_id)->update(['cost_price' => $item->unit_cost, 'updated_at' => $now]);
+
+        return $movementId;
     }
 
     /**     * @param  array<int, array{0: string, 1: float, 2: float}>  $lines  [account_id, debit, credit]     */
