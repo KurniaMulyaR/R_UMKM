@@ -35,7 +35,7 @@ class BatchExpiryTest extends TestCase
     private function receiveBatch(float $quantity, ?string $expiresOn, ?string $number = null)
     {
         $this->post(route('purchasing.store'), ['supplier_id' => DB::table('suppliers')->value('id'), 'items' => [['variant_id' => $this->variantId, 'quantity' => $quantity, 'unit_cost' => 6000]]])->assertSessionHasNoErrors();
-        $orderId = (string) DB::table('purchase_orders')->orderByDesc('created_at')->orderByDesc('id')->value('id');
+        $orderId = (string) DB::table('purchase_orders')->where('status', 'draft')->value('id');
         $this->post(route('purchasing.approve', $orderId))->assertSessionHasNoErrors();
         $itemId = (string) DB::table('purchase_order_items')->where('purchase_order_id', $orderId)->value('id');
 
@@ -192,5 +192,28 @@ class BatchExpiryTest extends TestCase
 
         $this->assertEquals(8, $this->batch('CNT')->quantity);
         $this->assertBatchesMatchStock();
+    }
+
+    public function test_turning_tracking_off_and_on_keeps_history_and_realigns_to_stock(): void
+    {
+        $this->prepare();
+        $this->receiveBatch(5, now()->addDays(10)->toDateString(), 'KEEP');
+        $this->post(route('batches.track', $this->productId), ['track' => 0])->assertSessionHasNoErrors();
+        $this->assertSame(0, (int) DB::table('products')->where('id', $this->productId)->value('track_batch'));
+
+        $this->post(route('batches.track', $this->productId), ['track' => 1])->assertSessionHasNoErrors();
+
+        $this->assertNotNull($this->batch('KEEP'));
+        $this->assertEquals(5, $this->batch('KEEP')->quantity);
+        $this->assertGreaterThan(0, DB::table('stock_batch_movements')->count());
+        $this->assertBatchesMatchStock();
+    }
+
+    public function test_dashboard_warns_about_expired_and_expiring_batches(): void
+    {
+        $this->prepare();
+        $this->receiveBatch(5, now()->addDays(3)->toDateString(), 'SOON');
+
+        $this->get(route('dashboard'))->assertOk()->assertSee('kedaluwarsa dalam 7 hari', false);
     }
 }

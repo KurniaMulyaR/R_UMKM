@@ -53,11 +53,17 @@ class DashboardController extends Controller
             ->where('cashier_user_id', auth()->id())->where('status', 'open')->first();
         $productCount = DB::table('products')->where('tenant_id', $tenant->id)->where('is_active', true)->whereNull('deleted_at')->count();
 
+        $today = \Illuminate\Support\Carbon::now($tenant->timezone)->toDateString();
+        $expiryAlert = [
+            'expired' => (int) DB::table('stock_batches')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('quantity', '>', 0)->whereNotNull('expires_on')->where('expires_on', '<', $today)->count(),
+            'soon' => (int) DB::table('stock_batches')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('quantity', '>', 0)->whereNotNull('expires_on')
+                ->whereBetween('expires_on', [$today, \Illuminate\Support\Carbon::parse($today)->addDays(7)->toDateString()])->count(),
+        ];
         $overview = $this->overview($tenant, $outlet, $summary, $weeklyActivity, $lowStock, $recentSales, $productCount, (bool) $openShift);
 
         $position = $this->financialPosition($tenant, $outlet);
 
-        return view('dashboard', compact('tenant', 'outlet', 'summary', 'lowStock', 'recentSales', 'openShift', 'day', 'productCount', 'weeklyActivity', 'maxDailyRevenue', 'overview', 'range', 'position'));
+        return view('dashboard', compact('expiryAlert', 'tenant', 'outlet', 'summary', 'lowStock', 'recentSales', 'openShift', 'day', 'productCount', 'weeklyActivity', 'maxDailyRevenue', 'overview', 'range', 'position'));
     }
 
     /** Data untuk komponen DashboardOverview.vue (kartu kas, grafik, donat, transaksi terbaru). */

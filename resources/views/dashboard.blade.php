@@ -3,6 +3,9 @@
 @section('crumb','Ringkasan')
 @section('low_stock', $lowStock->count())
 @section('content')
+@if(($expiryAlert['expired'] ?? 0) > 0 || ($expiryAlert['soon'] ?? 0) > 0)
+<div class="alert alert-error" style="margin-bottom:12px">Kedaluwarsa: {{ $expiryAlert['expired'] }} batch sudah lewat tanggal, {{ $expiryAlert['soon'] }} batch kedaluwarsa dalam 7 hari. <a href="{{ route('batches.index') }}">Lihat batch</a></div>
+@endif
 @php
     $dashBootstrap = $overview + [
         'userName' => auth()->user()->name,

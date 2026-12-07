@@ -73,6 +73,31 @@ class AdvancedStockTest extends TestCase
         $this->assertEquals(7, $this->onHand($this->sugarVariantId));
     }
 
+    public function test_returning_a_kit_restocks_components_and_their_batches(): void
+    {
+        $this->prepare();
+        $teaProductId = DB::table('product_variants')->where('id', $this->teaVariantId)->value('product_id');
+        $this->post(route('batches.track', $teaProductId), ['track' => 1])->assertSessionHasNoErrors();
+        $kitId = $this->createKit();
+
+        $this->postJson(route('pos.checkout'), [
+            'client_transaction_id' => (string) Str::uuid(), 'items' => [['variant_id' => $kitId, 'quantity' => 2]],
+            'cash_received' => 40000, 'payments' => [['method' => 'cash', 'amount' => 40000]],
+        ])->assertCreated();
+        $this->assertEquals(6, $this->onHand($this->teaVariantId));
+        $this->assertEquals(6, (float) DB::table('stock_batches')->where('product_variant_id', $this->teaVariantId)->sum('quantity'));
+
+        $saleId = DB::table('sales')->value('id');
+        $itemId = DB::table('sale_items')->where('sale_id', $saleId)->value('id');
+        $this->post(route('sales.return.store', $saleId), ['reason' => 'Paket dikembalikan', 'refund_method' => 'cash', 'items' => [$itemId => ['quantity' => 1, 'condition' => 'good']]])->assertSessionHasNoErrors();
+
+        $this->assertEquals(8, $this->onHand($this->teaVariantId));
+        $this->assertEquals(6, $this->onHand($this->sugarVariantId));
+        $this->assertEquals(8, (float) DB::table('stock_batches')->where('product_variant_id', $this->teaVariantId)->sum('quantity'));
+        $debit = DB::table('journal_entries')->where('source_type', 'sale_return')->first();
+        $this->assertEquals(DB::table('journal_lines')->where('journal_entry_id', $debit->id)->sum('debit'), DB::table('journal_lines')->where('journal_entry_id', $debit->id)->sum('credit'));
+    }
+
     public function test_kit_sale_is_rejected_when_a_component_is_short(): void
     {
         $this->prepare();

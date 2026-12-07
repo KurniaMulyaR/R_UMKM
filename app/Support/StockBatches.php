@@ -31,17 +31,48 @@ class StockBatches
     }
 
     /**
-     * Mulai melacak batch: stok yang sudah ada dijadikan satu batch "AWAL" tanpa tanggal kedaluwarsa.
+     * Mulai (atau lanjut) melacak batch tanpa menghapus riwayat. Jumlah batch disamakan dengan stok:
+     * kelebihan stok dicatat sebagai batch "AWAL" tanpa tanggal kedaluwarsa, kelebihan batch dikurangi menurut FEFO.
      */
     public static function enable(string $tenantId, string $productId, $now): void
     {
         DB::table('products')->where('tenant_id', $tenantId)->where('id', $productId)->update(['track_batch' => true, 'updated_at' => $now]);
         $variantIds = DB::table('product_variants')->where('tenant_id', $tenantId)->where('product_id', $productId)->pluck('id');
-        DB::table('stock_batches')->where('tenant_id', $tenantId)->whereIn('product_variant_id', $variantIds)->delete();
-        foreach (DB::table('stock_balances')->where('tenant_id', $tenantId)->whereIn('product_variant_id', $variantIds)->where('quantity_on_hand', '>', 0)->get() as $balance) {
-            DB::table('stock_batches')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'outlet_id' => $balance->outlet_id, 'product_variant_id' => $balance->product_variant_id,
-                'batch_number' => self::OPENING, 'expires_on' => null, 'quantity' => $balance->quantity_on_hand, 'received_quantity' => $balance->quantity_on_hand, 'unit_cost' => $balance->average_cost,
-                'source_type' => 'opening', 'source_id' => null, 'created_at' => $now, 'updated_at' => $now]);
+        $balances = DB::table('stock_balances')->where('tenant_id', $tenantId)->whereIn('product_variant_id', $variantIds)->get();
+        $outletsByVariant = DB::table('stock_batches')->where('tenant_id', $tenantId)->whereIn('product_variant_id', $variantIds)->select('product_variant_id', 'outlet_id')->distinct()->get();
+
+        $pairs = [];
+        foreach ($balances as $balance) {
+            $pairs[$balance->outlet_id.'|'.$balance->product_variant_id] = [$balance->outlet_id, $balance->product_variant_id, (float) $balance->quantity_on_hand, (float) $balance->average_cost];
+        }
+        foreach ($outletsByVariant as $row) {
+            $pairs[$row->outlet_id.'|'.$row->product_variant_id] ??= [$row->outlet_id, $row->product_variant_id, 0.0, 0.0];
+        }
+
+        foreach ($pairs as [$outletId, $variantId, $onHand, $averageCost]) {
+            $batchTotal = (float) DB::table('stock_batches')->where('tenant_id', $tenantId)->where('outlet_id', $outletId)->where('product_variant_id', $variantId)->sum('quantity');
+            $difference = round($onHand - $batchTotal, 4);
+            if ($difference > 0.00001) {
+                $opening = DB::table('stock_batches')->where('tenant_id', $tenantId)->where('outlet_id', $outletId)->where('product_variant_id', $variantId)->where('batch_number', self::OPENING)->first();
+                if ($opening) {
+                    DB::table('stock_batches')->where('id', $opening->id)->update(['quantity' => round((float) $opening->quantity + $difference, 4), 'updated_at' => $now]);
+                } else {
+                    DB::table('stock_batches')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'outlet_id' => $outletId, 'product_variant_id' => $variantId, 'batch_number' => self::OPENING,
+                        'expires_on' => null, 'quantity' => $difference, 'received_quantity' => $difference, 'unit_cost' => $averageCost, 'source_type' => 'opening', 'source_id' => null, 'created_at' => $now, 'updated_at' => $now]);
+                }
+            } elseif ($difference < -0.00001) {
+                $excess = round(-$difference, 4);
+                $rows = DB::table('stock_batches')->where('tenant_id', $tenantId)->where('outlet_id', $outletId)->where('product_variant_id', $variantId)->where('quantity', '>', 0)
+                    ->orderByRaw('expires_on is null')->orderBy('expires_on')->orderBy('created_at')->get();
+                foreach ($rows as $batch) {
+                    if ($excess <= 0.00001) {
+                        break;
+                    }
+                    $take = round(min($excess, (float) $batch->quantity), 4);
+                    DB::table('stock_batches')->where('id', $batch->id)->update(['quantity' => round((float) $batch->quantity - $take, 4), 'updated_at' => $now]);
+                    $excess = round($excess - $take, 4);
+                }
+            }
         }
     }
 

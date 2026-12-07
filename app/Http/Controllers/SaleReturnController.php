@@ -57,7 +57,7 @@ class SaleReturnController extends Controller
                 $refund = $isLast ? round((float) $item->line_total - (float) $item->refunded, 2) : round((float) $item->line_total / (float) $item->quantity * $quantity, 2);
                 $restock = ($input['condition'] ?? 'good') === 'good' && $item->track_stock ? $quantity : 0.0;
                 $tax = $isLast ? round((float) $item->tax_amount - (float) $item->refunded_tax, 2) : round((float) $item->tax_amount / (float) $item->quantity * $quantity, 2);
-                $lines[] = ['item' => $item, 'quantity' => $quantity, 'refund' => max(0.0, $refund), 'tax' => max(0.0, $tax), 'restock' => $restock, 'condition' => $input['condition'] ?? 'good'];
+                $lines[] = ['item' => $item, 'quantity' => $quantity, 'refund' => max(0.0, $refund), 'tax' => max(0.0, $tax), 'restock' => $restock, 'condition' => $input['condition'] ?? 'good', 'kit' => ($input['condition'] ?? 'good') === 'good' && ($item->product_type ?? '') === 'kit'];
             }
             if ($lines === []) {
                 throw ValidationException::withMessages(['items' => 'Isi jumlah retur minimal satu barang.']);
@@ -112,6 +112,9 @@ class SaleReturnController extends Controller
                     $value = round($line['restock'] * (float) $item->unit_cost_snapshot, 2);
                     $restockValue += $value;
                     $this->restock($tenant->id, $outlet->id, $item->product_variant_id, $line['restock'], (float) $item->unit_cost_snapshot, $value, $returnId, $returnItemId, $number, $now, $sale->id);
+                }
+                if ($line['kit'] && $item->product_variant_id) {
+                    $restockValue += $this->restockKitComponents($tenant->id, $outlet->id, $sale->id, $item->product_variant_id, $line['quantity'], $returnId, $returnItemId, $number, $now);
                 }
             }
             $restockValue = round($restockValue, 2);
@@ -182,7 +185,7 @@ class SaleReturnController extends Controller
             ->groupBy('sale_return_items.sale_item_id')->selectRaw('sale_return_items.sale_item_id, sum(sale_return_items.quantity) as qty, sum(sale_return_items.refund_amount) as amount, sum(sale_return_items.tax_amount) as tax')->get()->keyBy('sale_item_id');
 
         return DB::table('sale_items')->leftJoin('products', 'products.id', '=', 'sale_items.product_id')->where('sale_items.tenant_id', $tenantId)->where('sale_items.sale_id', $saleId)
-            ->orderBy('sale_items.created_at')->select('sale_items.*', DB::raw('coalesce(products.track_stock, false) as track_stock'))->get()->map(function ($item) use ($returned) {
+            ->orderBy('sale_items.created_at')->select('sale_items.*', DB::raw('coalesce(products.track_stock, false) as track_stock'), DB::raw("coalesce(products.product_type, '') as product_type"))->get()->map(function ($item) use ($returned) {
                 $item->returned = (float) ($returned[$item->id]->qty ?? 0);
                 $item->refunded = (float) ($returned[$item->id]->amount ?? 0);
                 $item->refunded_tax = (float) ($returned[$item->id]->tax ?? 0);
@@ -192,13 +195,40 @@ class SaleReturnController extends Controller
             });
     }
 
-    private function restock(string $tenantId, string $outletId, string $variantId, float $quantity, float $unitCost, float $value, string $returnId, string $returnItemId, string $number, $now, ?string $saleId = null): void
+    /**
+     * Kit yang diretur dalam kondisi baik mengembalikan stok komponennya (dan batch asalnya) dengan nilai saat dijual.
+     * Mengembalikan total nilai persediaan yang kembali untuk jurnal retur.
+     */
+    private function restockKitComponents(string $tenantId, string $outletId, string $saleId, string $kitVariantId, float $quantity, string $returnId, string $returnItemId, string $number, $now): float
+    {
+        $recipe = DB::table('recipes')->where('tenant_id', $tenantId)->where('product_variant_id', $kitVariantId)->first();
+        if (! $recipe) {
+            return 0.0;
+        }
+        $total = 0.0;
+        foreach (DB::table('recipe_ingredients')->where('recipe_id', $recipe->id)->get() as $ingredient) {
+            $componentQuantity = round($quantity * (float) $ingredient->quantity / max(0.0001, (float) $recipe->yield_quantity), 4);
+            if ($componentQuantity <= 0) {
+                continue;
+            }
+            $usage = DB::table('stock_movements')->where('tenant_id', $tenantId)->where('outlet_id', $outletId)->where('product_variant_id', $ingredient->ingredient_variant_id)
+                ->where('movement_type', 'recipe_usage')->where('source_id', $saleId)->first();
+            $unitCost = (float) ($usage->unit_cost ?? 0);
+            $value = round($componentQuantity * $unitCost, 2);
+            $total += $value;
+            $this->restock($tenantId, $outletId, $ingredient->ingredient_variant_id, $componentQuantity, $unitCost, $value, $returnId, $returnItemId, $number, $now, $saleId, 'recipe_usage', $returnItemId);
+        }
+
+        return $total;
+    }
+
+    private function restock(string $tenantId, string $outletId, string $variantId, float $quantity, float $unitCost, float $value, string $returnId, string $returnItemId, string $number, $now, ?string $saleId = null, string $originType = 'sale', ?string $keyExtra = null): void
     {
         $balance = DB::table('stock_balances')->where('tenant_id', $tenantId)->where('outlet_id', $outletId)->where('product_variant_id', $variantId)->lockForUpdate()->first();
         DB::table('stock_movements')->insert([
             'id' => $returnMovementId = (string) Str::uuid(), 'tenant_id' => $tenantId, 'outlet_id' => $outletId, 'product_variant_id' => $variantId, 'occurred_at' => $now, 'movement_type' => 'sale_return',
             'quantity_delta' => $quantity, 'unit_cost' => $unitCost, 'value_delta' => $value, 'source_type' => 'sale_return', 'source_id' => $returnId,
-            'source_line_id' => $returnItemId, 'idempotency_key' => 'sale-return:'.$returnId.':'.$variantId, 'created_by_user_id' => auth()->id(),
+            'source_line_id' => $returnItemId, 'idempotency_key' => 'sale-return:'.$returnId.':'.$variantId.($keyExtra ? ':'.$keyExtra : ''), 'created_by_user_id' => auth()->id(),
             'reason' => 'Retur '.$number, 'created_at' => $now, 'updated_at' => $now,
         ]);
         $newQty = round((float) ($balance->quantity_on_hand ?? 0) + $quantity, 4);
@@ -209,7 +239,7 @@ class SaleReturnController extends Controller
         } else {
             DB::table('stock_balances')->insert($data + ['id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'outlet_id' => $outletId, 'product_variant_id' => $variantId, 'version' => 1, 'created_at' => $now]);
         }
-        $originMovementId = $saleId ? \App\Support\StockBatches::movementId($tenantId, $outletId, $variantId, 'sale', $saleId) : null;
+        $originMovementId = $saleId ? \App\Support\StockBatches::movementId($tenantId, $outletId, $variantId, $originType, $saleId) : null;
         \App\Support\StockBatches::restore($tenantId, $outletId, $variantId, $originMovementId, $returnMovementId, $quantity, $now);
     }
 
