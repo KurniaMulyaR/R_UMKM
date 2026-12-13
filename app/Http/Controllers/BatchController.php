@@ -32,8 +32,6 @@ class BatchController extends Controller
                 return $batch;
             });
 
-        $tracking = DB::table('products')->where('tenant_id', $tenant->id)->where('track_stock', true)->where('is_active', true)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name', 'sku', 'track_batch']);
-
         $drift = DB::table('stock_balances')->join('product_variants', 'product_variants.id', '=', 'stock_balances.product_variant_id')->join('products', 'products.id', '=', 'product_variants.product_id')
             ->where('stock_balances.tenant_id', $tenant->id)->where('stock_balances.outlet_id', $outlet->id)->where('products.track_batch', true)
             ->get(['products.name', 'stock_balances.product_variant_id', 'stock_balances.quantity_on_hand'])
@@ -46,7 +44,7 @@ class BatchController extends Controller
         return view('batches.index', [
             'expired' => $batches->filter(fn ($batch) => $batch->days_left !== null && $batch->days_left < 0)->values(),
             'expiring' => $batches->filter(fn ($batch) => $batch->days_left !== null && $batch->days_left >= 0 && $batch->days_left <= $days)->values(),
-            'all' => $batches, 'tracking' => $tracking, 'drift' => $drift, 'days' => $days,
+            'all' => $batches, 'drift' => $drift, 'days' => $days,
             'allowExpiredSale' => StockBatches::allowExpiredSale($tenant),
         ]);
     }
@@ -55,8 +53,11 @@ class BatchController extends Controller
     {
         $tenant = $request->attributes->get('tenant');
         $data = $request->validate(['track' => ['required', 'boolean']]);
-        $product = DB::table('products')->where('tenant_id', $tenant->id)->where('id', $productId)->where('track_stock', true)->whereNull('deleted_at')->first();
+        $product = DB::table('products')->leftJoin('product_categories', 'product_categories.id', '=', 'products.category_id')->where('products.tenant_id', $tenant->id)->where('products.id', $productId)->where('products.track_stock', true)->whereNull('products.deleted_at')->select('products.*', 'product_categories.name as category_name')->first();
         abort_unless($product !== null, 404);
+        if (! $data['track'] && StockBatches::categoryRequiresExpiry($product->category_name)) {
+            throw ValidationException::withMessages(['track' => 'Pelacakan kedaluwarsa wajib untuk kategori makanan/minuman.']);
+        }
         $now = now($tenant->timezone);
         DB::transaction(function () use ($tenant, $productId, $data, $now) {
             $data['track'] ? StockBatches::enable($tenant->id, $productId, $now) : StockBatches::disable($tenant->id, $productId, $now);

@@ -223,6 +223,11 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::post('/reports/ppn/pay', [VatReportController::class, 'pay'])->middleware('role:owner')->name('reports.ppn.pay');
     Route::get('/reports/cash-flow', [CashFlowController::class, 'index'])->middleware('role:owner,manager')->name('reports.cash-flow');
     Route::get('/serials', [SerialController::class, 'index'])->name('serials.index');
+    Route::middleware('role:owner,manager')->group(function () {
+        Route::post('/serial-cards', [SerialController::class, 'storeCard'])->name('serial-cards.store');
+        Route::put('/serial-cards/{cardId}', [SerialController::class, 'updateCard'])->name('serial-cards.update');
+        Route::patch('/serial-cards/{cardId}/status', [SerialController::class, 'setCardStatus'])->name('serial-cards.status');
+    });
     Route::get('/serials/{serialId}', [SerialController::class, 'show'])->name('serials.show');
     Route::middleware('role:owner,manager')->group(function () {
         Route::post('/serials', [SerialController::class, 'store'])->name('serials.store');
@@ -261,11 +266,6 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/vouchers/{id}/toggle', [\App\Http\Controllers\LoyaltyController::class, 'toggleVoucher'])->name('vouchers.toggle');
         Route::get('/customers/{id}', [\App\Http\Controllers\LoyaltyController::class, 'customer'])->name('customer');
         Route::post('/customers/{id}/adjust', [\App\Http\Controllers\LoyaltyController::class, 'adjust'])->name('adjust');
-    });
-    Route::middleware('role:owner,manager')->prefix('reorder')->name('reorder.')->group(function () {
-        Route::get('/', [\App\Http\Controllers\ReorderController::class, 'index'])->name('index');
-        Route::put('/settings', [\App\Http\Controllers\ReorderController::class, 'updateSettings'])->name('settings');
-        Route::post('/drafts', [\App\Http\Controllers\ReorderController::class, 'createDrafts'])->name('drafts');
     });
     Route::middleware('role:owner,manager')->prefix('batches')->name('batches.')->group(function () {
         $controller = \App\Http\Controllers\BatchController::class;
@@ -357,7 +357,9 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::middleware('role:owner,manager')->prefix('purchasing')->name('purchasing.')->group(function () {
         Route::post('/orders/{id}/approve', [PurchasingController::class, 'approve'])->name('approve');
         Route::post('/orders/{id}/cancel', [PurchasingController::class, 'cancel'])->name('cancel');
+        Route::post('/orders/{id}/bills/pay-all', [PurchasingController::class, 'payAllBills'])->name('pay-all');
         Route::post('/bills/{billId}/pay', [PurchasingController::class, 'pay'])->name('pay');
+        Route::get('/bills/{billId}/payments/{paymentId}/proof', [PurchasingController::class, 'supplierBillPaymentProof'])->name('bill-payment-proof');
         Route::get('/aging', [PurchasingController::class, 'aging'])->name('aging');
         Route::get('/bills/{billId}/return', [PurchaseReturnController::class, 'create'])->name('return.create');
         Route::post('/bills/{billId}/return', [PurchaseReturnController::class, 'store'])->name('return.store');

@@ -16,7 +16,8 @@ const props = defineProps({
     shiftOpen: { type: Boolean, default: false },
     shiftOpenedAt: { type: String, default: '' },
     productsUrl: { type: String, default: '/products' },
-    shiftsUrl: { type: String, default: '/shifts' },
+    shiftOpenUrl: { type: String, default: '/shifts/open' },
+    shiftCloseUrl: { type: String, default: '/shifts/close' },
     xenditEnabled: { type: Boolean, default: false },
     qrisUrl: { type: String, default: '' },
     initialCustomerId: { type: String, default: '' },
@@ -24,8 +25,19 @@ const props = defineProps({
     relatedSaleNumber: { type: String, default: '' },
 });
 
-const { catalog, customers, checkoutUrl, csrfToken, shiftOpen, shiftOpenedAt, productsUrl, shiftsUrl } = props;
+const { catalog, customers, checkoutUrl, csrfToken, productsUrl } = props;
 const relatedSaleNumber = props.relatedSaleNumber;
+const shiftIsOpen = ref(props.shiftOpen);
+const shiftOpenedTime = ref(props.shiftOpenedAt);
+const shiftDialog = ref(null);
+const openingCash = ref(0);
+const openingShiftBusy = ref(false);
+const openingShiftError = ref('');
+const closeShiftDialog = ref(null);
+const countedCash = ref('');
+const closeNote = ref('');
+const closingShiftBusy = ref(false);
+const closingShiftError = ref('');
 
 const search = ref('');
 const activeCategory = ref('Semua');
@@ -40,6 +52,7 @@ const clientTransactionId = ref(checkoutIdentity.current());
 const message = ref('');
 const searchInput = ref(null);
 const checkoutForm = ref(null);
+const paymentDialog = ref(null);
 const isSubmitting = ref(false);
 const receipt = ref(null);
 const qris = ref(null);
@@ -89,14 +102,100 @@ const cashTotal = computed(() => payments.value.filter((payment) => payment.meth
 const change = computed(() => Math.max(0, Number(cashReceived.value || 0) - cashTotal.value));
 const hasTransferPayment = computed(() => payments.value.some((payment) => ['bank_transfer', 'qris_external'].includes(payment.method)));
 watch(total, (value) => { if (payments.value.length === 1) payments.value[0].amount = value; });
+watch(cashTotal, (value) => { if (value <= 0) cashReceived.value = 0; });
 const hasCredit = computed(() => payments.value.some((payment) => payment.method === 'credit'));
-const canSubmit = computed(() => props.shiftOpen && cart.value.length > 0 && total.value > 0 && !promoPending.value && !loyaltyPending.value && !loyaltyError.value && (!needsPin.value || /^\d{4,8}$/.test(approvalPin.value))
+const canSubmit = computed(() => shiftIsOpen.value && cart.value.length > 0 && total.value > 0 && !promoPending.value && !loyaltyPending.value && !loyaltyError.value && (!needsPin.value || /^\d{4,8}$/.test(approvalPin.value))
     && Math.round(paymentTotal.value * 100) === Math.round(total.value * 100)
     && cashTotal.value <= Number(cashReceived.value || 0)
     && (!hasCredit.value || Boolean(customerId.value)));
 
+function openPaymentDialog() {
+    message.value = '';
+    if (!shiftIsOpen.value) {
+        message.value = 'Buka shift kasir sebelum memulai transaksi.';
+        return;
+    }
+    if (!cart.value.length) {
+        message.value = 'Pilih barang sebelum melanjutkan ke pembayaran.';
+        return;
+    }
+    paymentDialog.value?.showModal();
+}
+
 function formatRupiah(value) {
     return `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Math.round(Number(value) || 0))}`;
+}
+
+async function openShift() {
+    if (openingShiftBusy.value) return;
+    openingShiftBusy.value = true;
+    openingShiftError.value = '';
+    try {
+        const response = await fetch(props.shiftOpenUrl, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+            body: JSON.stringify({ opening_cash: openingCash.value }),
+        });
+        const result = await response.json();
+        if (!response.ok) {
+            const firstError = Object.values(result.errors || {}).flat()[0];
+            throw new Error(firstError || result.message || 'Shift gagal dibuka. Coba lagi.');
+        }
+        shiftIsOpen.value = true;
+        shiftOpenedTime.value = result.opened_at || '';
+        shiftDialog.value?.close();
+        message.value = '';
+        await nextTick();
+        searchInput.value?.focus();
+    } catch (error) {
+        openingShiftError.value = error.message || 'Shift gagal dibuka. Periksa koneksi lalu coba lagi.';
+    } finally {
+        openingShiftBusy.value = false;
+    }
+}
+
+function showCloseShiftDialog() {
+    message.value = '';
+    if (cart.value.length) {
+        message.value = 'Selesaikan transaksi atau kosongkan keranjang sebelum menutup shift.';
+        return;
+    }
+    closingShiftError.value = '';
+    closeShiftDialog.value?.showModal();
+}
+
+async function closeShift() {
+    if (closingShiftBusy.value) return;
+    if (cart.value.length) {
+        closingShiftError.value = 'Selesaikan transaksi atau kosongkan keranjang sebelum menutup shift.';
+        return;
+    }
+    closingShiftBusy.value = true;
+    closingShiftError.value = '';
+    try {
+        const response = await fetch(props.shiftCloseUrl, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+            body: JSON.stringify({ counted_cash: countedCash.value, close_note: closeNote.value }),
+        });
+        const result = await response.json();
+        if (!response.ok) {
+            const firstError = Object.values(result.errors || {}).flat()[0];
+            throw new Error(firstError || result.message || 'Shift gagal ditutup. Coba lagi.');
+        }
+        shiftIsOpen.value = false;
+        shiftOpenedTime.value = '';
+        closeShiftDialog.value?.close();
+        message.value = '';
+        countedCash.value = '';
+        closeNote.value = '';
+    } catch (error) {
+        closingShiftError.value = error.message || 'Shift gagal ditutup. Periksa koneksi lalu coba lagi.';
+    } finally {
+        closingShiftBusy.value = false;
+    }
 }
 
 const groupInfo = ref({ group: null, discount_percent: 0, overrides: {} });
@@ -242,7 +341,7 @@ async function validateCheckout(event) {
     }
     if (!canSubmit.value) {
         event.preventDefault();
-        if (!props.shiftOpen) message.value = 'Buka shift kasir sebelum menyimpan transaksi.';
+        if (!shiftIsOpen.value) message.value = 'Buka shift kasir sebelum menyimpan transaksi.';
         else if (!cart.value.length) message.value = 'Pilih produk untuk memulai transaksi.';
         else if (hasCredit.value && !customerId.value) message.value = 'Pilih pelanggan untuk pembayaran kasbon.';
         else if (cashTotal.value > Number(cashReceived.value || 0)) message.value = 'Uang tunai diterima belum cukup.';
@@ -251,6 +350,7 @@ async function validateCheckout(event) {
     }
     if (hasXendit.value) {
         event.preventDefault();
+        paymentDialog.value?.close();
         startQris();
         return;
     }
@@ -277,6 +377,7 @@ async function submitCheckout(form) {
         }
 
         receipt.value = data.receipt;
+        paymentDialog.value?.close();
         clientTransactionId.value = checkoutIdentity.rotateAfterSuccess();
         cart.value = [];
         discount.value = 0;
@@ -457,6 +558,7 @@ async function submitQrisComplete() {
         }
         qris.value = null;
         receipt.value = data.receipt;
+        paymentDialog.value?.close();
         clientTransactionId.value = checkoutIdentity.rotateAfterSuccess();
         cart.value = [];
         discount.value = 0;
@@ -491,11 +593,30 @@ onBeforeUnmount(stopQrisTimer);
 <template>
     <div class="page-heading pos-page-heading">
         <div><div class="eyebrow">RUANG TRANSAKSI</div><h1>Kasir</h1><p>{{ relatedSaleNumber ? `Tambah pesanan untuk transaksi ${relatedSaleNumber}. Penjualan tambahan dicatat sebagai transaksi baru.` : 'Catat penjualan anggota dan pelanggan dengan mudah.' }}</p></div>
-        <span v-if="shiftOpen" class="shift-open-chip"><i></i> Shift aktif <span v-if="shiftOpenedAt">· {{ shiftOpenedAt }}</span></span>
-        <a v-else :href="shiftsUrl" class="btn btn-soft">Buka shift <span>→</span></a>
+        <div v-if="shiftIsOpen" class="pos-shift-actions"><span class="shift-open-chip"><i></i> Shift aktif <span v-if="shiftOpenedTime">· {{ shiftOpenedTime }}</span></span><button type="button" class="btn btn-soft" @click="showCloseShiftDialog">Tutup shift</button></div>
     </div>
 
-    <div v-if="!shiftOpen" class="shift-banner coop-shift-banner"><span><b>Shift kasir belum dibuka.</b> Buka shift untuk mulai mencatat transaksi.</span><a :href="shiftsUrl" class="btn btn-primary">Buka shift <span>→</span></a></div>
+    <div v-if="!shiftIsOpen" class="shift-banner coop-shift-banner"><span><b>Shift kasir belum dibuka.</b> Buka shift untuk mulai mencatat transaksi.</span><button type="button" class="btn btn-primary" @click="openingShiftError = ''; shiftDialog?.showModal()">Buka shift <span>→</span></button></div>
+
+    <dialog ref="shiftDialog" class="shift-open-dialog">
+        <form class="shift-open-form" @submit.prevent="openShift">
+            <div class="shift-open-heading"><div><span class="eyebrow">MULAI TRANSAKSI</span><h2>Buka shift kasir</h2><p>Catat modal awal di laci sebelum mulai berjualan.</p></div><button type="button" class="shift-dialog-close" aria-label="Tutup" @click="shiftDialog?.close()">×</button></div>
+            <label>Modal awal (Rp)<input v-model.number="openingCash" type="number" min="0" step="1" required autofocus></label>
+            <p v-if="openingShiftError" class="shift-open-error" role="alert">{{ openingShiftError }}</p>
+            <div class="shift-open-actions"><button type="button" class="btn btn-secondary" :disabled="openingShiftBusy" @click="shiftDialog?.close()">Nanti</button><button type="submit" class="btn btn-primary" :disabled="openingShiftBusy">{{ openingShiftBusy ? 'Membuka shift…' : 'Buka shift dan mulai kasir' }}</button></div>
+        </form>
+    </dialog>
+
+    <dialog ref="closeShiftDialog" class="shift-open-dialog">
+        <form class="shift-open-form" @submit.prevent="closeShift">
+            <div class="shift-open-heading"><div><span class="eyebrow">AKHIR SHIFT</span><h2>Tutup shift kasir</h2><p>Hitung uang fisik di laci, lalu masukkan jumlahnya untuk mencatat selisih kas.</p></div><button type="button" class="shift-dialog-close" aria-label="Tutup" @click="closeShiftDialog?.close()">×</button></div>
+            <label>Kas fisik dihitung (Rp)<input v-model="countedCash" type="number" min="0" step="1" required></label>
+            <label>Catatan <span class="optional">opsional</span><textarea v-model="closeNote" maxlength="1000" rows="3" placeholder="Catatan penutupan shift"></textarea></label>
+            <p v-if="cart.length" class="shift-open-error" role="alert">Selesaikan transaksi atau kosongkan keranjang sebelum menutup shift.</p>
+            <p v-if="closingShiftError" class="shift-open-error" role="alert">{{ closingShiftError }}</p>
+            <div class="shift-open-actions"><button type="button" class="btn btn-secondary" :disabled="closingShiftBusy" @click="closeShiftDialog?.close()">Kembali</button><button type="submit" class="btn btn-danger" :disabled="closingShiftBusy || cart.length > 0">{{ closingShiftBusy ? 'Menutup shift…' : 'Tutup shift' }}</button></div>
+        </form>
+    </dialog>
 
     <div class="pos-shell coop-pos-shell">
         <section class="pos-main">
@@ -507,7 +628,7 @@ onBeforeUnmount(stopQrisTimer);
                 <button v-for="category in categories" :key="category" type="button" class="pill" :class="{ active: activeCategory === category }" @click="activeCategory = category">{{ category }}</button>
             </div>
             <div class="product-grid coop-product-grid">
-                <button v-for="product in filteredProducts" :key="product.cart_key" type="button" class="product-tile coop-product-tile" :disabled="product.track_stock && Number(product.stock) <= 0" @click="addProduct(product)">
+                <button v-for="product in filteredProducts" :key="product.cart_key" type="button" class="product-tile coop-product-tile" :disabled="!shiftIsOpen || (product.track_stock && Number(product.stock) <= 0)" @click="addProduct(product)">
                     <span class="product-color">{{ product.name.slice(0, 1).toLocaleUpperCase('id-ID') }}</span>
                     <span class="product-name">{{ product.name }}</span>
                     <span class="product-meta">{{ product.sku }} · {{ product.category_name || 'Umum' }}</span>
@@ -542,33 +663,55 @@ onBeforeUnmount(stopQrisTimer);
                     <input type="hidden" :name="`items[${index}][quantity]`" :value="item.quantity">
                     <template v-if="item.track_serial"><input v-for="(serial, serialIndex) in serialList(item)" :key="serialIndex" type="hidden" :name="`items[${index}][serials][]`" :value="serial"></template>
                 </template>
-                <div class="cart-totals"><div class="total-row"><span>Subtotal</span><b>{{ formatRupiah(subtotal) }}</b></div><label>Potongan harga<input v-model.number="discount" name="discount" type="number" min="0" :max="subtotal" step="1" placeholder="0"></label><label v-if="needsPin">PIN persetujuan manager<input v-model="approvalPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="4–8 angka"></label><div v-if="promoTotal > 0" class="total-row discount-row"><span>Promo</span><b>− {{ formatRupiah(promoTotal) }}</b></div><div v-for="(line, variantId) in promoLines" :key="variantId" class="promo-note">{{ line.name }}: − {{ formatRupiah(line.amount) }}</div><div v-if="promoSkipped.length" class="promo-note">Tidak digabung dengan potongan manual: {{ promoSkipped.join(', ') }}</div><div v-if="discountValue" class="total-row discount-row"><span>Diskon</span><b>− {{ formatRupiah(discountValue) }}</b></div><div v-if="loyaltyDiscount > 0" class="total-row discount-row"><span>Voucher & poin</span><b>− {{ formatRupiah(loyaltyDiscount) }}</b></div><div v-if="taxAmount > 0" class="total-row"><span>{{ taxSettings.mode === 'inclusive' ? 'Termasuk PPN' : 'PPN' }} {{ taxSettings.rate }}%</span><b>{{ formatRupiah(taxAmount) }}</b></div><div class="total-row grand"><span>Total belanja</span><b>{{ formatRupiah(total) }}</b></div></div>
-                <div v-if="customerId || voucherCode" class="loyalty-box">
-                    <div v-if="customerId && loyalty.enabled" class="promo-note">{{ loyalty.tier }} · saldo {{ loyalty.balance }} poin · dapat +{{ loyalty.earn_points }} poin</div>
-                    <label v-if="customerId && loyalty.enabled">Tukar poin <span class="optional">1 poin = {{ formatRupiah(loyalty.redeem_value || 0) }}</span><input v-model.number="redeemPoints" type="number" min="0" step="1" placeholder="0"></label>
-                    <p v-if="loyaltyError" class="checkout-note">{{ loyaltyError }}</p>
-                </div>
-                <div v-if="groupInfo.group" class="promo-note">Harga kelompok: {{ groupInfo.group }}</div>
-                <div class="checkout-fields">
-                    <label>Kode voucher<input v-model="voucherCode" type="text" maxlength="40" placeholder="Opsional" autocomplete="off"></label>
-                    <label>Pelanggan <span class="optional">wajib untuk kasbon</span><select v-model="customerId" name="customer_id"><option value="">Pelanggan umum</option><option v-for="customer in customers" :key="customer.id" :value="customer.id">{{ customer.name }}{{ customer.phone ? ` · ${customer.phone}` : '' }}</option></select></label>
-                    <div class="pay-actions"><label>Metode pembayaran</label><button type="button" class="small-link" :disabled="payments.length >= 4" @click="addPayment">＋ Split bayar</button></div>
-                    <div class="payment-stack">
-                        <div v-for="(payment, index) in payments" :key="index" class="payment-row">
-                            <select v-model="payment.method" :name="`payments[${index}][method]`" :aria-label="`Metode pembayaran ${index + 1}`" @change="changePaymentMethod(payment)"><option value="cash">Tunai</option><option value="bank_transfer">Transfer bank</option><option value="qris_external">QRIS (manual)</option><option v-if="xenditEnabled" value="qris_xendit">QRIS Xendit (otomatis)</option><option value="credit">Kasbon</option></select>
-                            <input v-model.number="payment.amount" :name="`payments[${index}][amount]`" type="number" min="0.01" step="0.01" :aria-label="`Nominal pembayaran ${index + 1}`" required>
-                            <button v-if="payments.length > 1" type="button" :aria-label="`Hapus metode bayar ${index + 1}`" @click="removePayment(index)">×</button>
+                <div class="cart-totals pos-main-total"><div class="total-row grand"><span>Total belanja</span><b>{{ formatRupiah(total) }}</b></div></div>
+                <button class="btn btn-primary btn-block coop-submit" type="button" :disabled="!shiftIsOpen || !cart.length || total <= 0" @click="openPaymentDialog">Lanjut ke pembayaran <span>→</span></button>
+
+                <dialog ref="paymentDialog" class="pos-payment-dialog">
+                    <div class="pos-payment-panel">
+                        <header class="pos-payment-heading"><div><span class="eyebrow">PEMBAYARAN</span><h2>Detail pembayaran</h2><p>{{ itemCount }} barang · total {{ formatRupiah(total) }}</p></div><button type="button" class="shift-dialog-close" aria-label="Tutup" @click="paymentDialog?.close()">×</button></header>
+                        <div class="pos-payment-body">
+                            <div class="cart-totals payment-breakdown">
+                                <div class="total-row"><span>Subtotal</span><b>{{ formatRupiah(subtotal) }}</b></div>
+                                <label>Potongan harga<input v-model.number="discount" name="discount" type="number" min="0" :max="subtotal" step="1" placeholder="0"></label>
+                                <label v-if="needsPin">PIN persetujuan manager<input v-model="approvalPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="4–8 angka"></label>
+                                <div v-if="promoTotal > 0" class="total-row discount-row"><span>Promo</span><b>− {{ formatRupiah(promoTotal) }}</b></div>
+                                <div v-for="(line, variantId) in promoLines" :key="variantId" class="promo-note">{{ line.name }}: − {{ formatRupiah(line.amount) }}</div>
+                                <div v-if="promoSkipped.length" class="promo-note">Tidak digabung dengan potongan manual: {{ promoSkipped.join(', ') }}</div>
+                                <div v-if="discountValue" class="total-row discount-row"><span>Diskon</span><b>− {{ formatRupiah(discountValue) }}</b></div>
+                                <div v-if="loyaltyDiscount > 0" class="total-row discount-row"><span>Voucher & poin</span><b>− {{ formatRupiah(loyaltyDiscount) }}</b></div>
+                                <div v-if="taxAmount > 0" class="total-row"><span>{{ taxSettings.mode === 'inclusive' ? 'Termasuk PPN' : 'PPN' }} {{ taxSettings.rate }}%</span><b>{{ formatRupiah(taxAmount) }}</b></div>
+                                <div class="total-row grand"><span>Total belanja</span><b>{{ formatRupiah(total) }}</b></div>
+                            </div>
+                            <div v-if="customerId || voucherCode" class="loyalty-box">
+                                <div v-if="customerId && loyalty.enabled" class="promo-note">{{ loyalty.tier }} · saldo {{ loyalty.balance }} poin · dapat +{{ loyalty.earn_points }} poin</div>
+                                <label v-if="customerId && loyalty.enabled">Tukar poin <span class="optional">1 poin = {{ formatRupiah(loyalty.redeem_value || 0) }}</span><input v-model.number="redeemPoints" type="number" min="0" step="1" placeholder="0"></label>
+                                <p v-if="loyaltyError" class="checkout-note">{{ loyaltyError }}</p>
+                            </div>
+                            <div v-if="groupInfo.group" class="promo-note">Harga kelompok: {{ groupInfo.group }}</div>
+                            <div class="checkout-fields">
+                                <label>Kode voucher<input v-model="voucherCode" type="text" maxlength="40" placeholder="Opsional" autocomplete="off"></label>
+                                <label>Pelanggan <span class="optional">wajib untuk kasbon</span><select v-model="customerId" name="customer_id"><option value="">Pelanggan umum</option><option v-for="customer in customers" :key="customer.id" :value="customer.id">{{ customer.name }}{{ customer.phone ? ` · ${customer.phone}` : '' }}</option></select></label>
+                                <div class="pay-actions"><label>Metode pembayaran</label><button type="button" class="small-link" :disabled="payments.length >= 4" @click="addPayment">＋ Split bayar</button></div>
+                                <div class="payment-stack">
+                                    <div v-for="(payment, index) in payments" :key="index" class="payment-row">
+                                        <select v-model="payment.method" :name="`payments[${index}][method]`" :aria-label="`Metode pembayaran ${index + 1}`" @change="changePaymentMethod(payment)"><option value="cash">Tunai</option><option value="bank_transfer">Transfer bank</option><option value="qris_external">QRIS (manual)</option><option v-if="xenditEnabled" value="qris_xendit">QRIS Xendit (otomatis)</option><option value="credit">Kasbon</option></select>
+                                        <input v-model.number="payment.amount" :name="`payments[${index}][amount]`" type="number" min="1" step="1" :aria-label="`Nominal pembayaran ${index + 1}`" required>
+                                        <button v-if="payments.length > 1" type="button" :aria-label="`Hapus metode bayar ${index + 1}`" @click="removePayment(index)">×</button>
+                                    </div>
+                                </div>
+                                <label v-if="cashTotal > 0">Uang tunai diterima<input v-model.number="cashReceived" name="cash_received" type="number" min="0" step="1" placeholder="0"></label>
+                                <div v-if="cashTotal > 0" class="total-row change-row"><span>Kembalian</span><b>{{ formatRupiah(change) }}</b></div>
+                                <label v-if="hasTransferPayment">Bukti transfer / QRIS <span class="optional">opsional · JPG, PNG, atau PDF, maks. 5 MB</span><input type="file" name="payment_proof" accept="image/jpeg,image/png,application/pdf"></label>
+                                <label>Catatan <span class="optional">opsional</span><input v-model="notes" name="notes" maxlength="1000" placeholder="Catatan transaksi"></label>
+                                <label class="check-row"><input type="checkbox" v-model="printReceipt"> Cetak struk otomatis setelah transaksi</label>
+                                <input v-if="printReceipt" type="hidden" name="print_receipt" value="1">
+                                <p v-if="message" class="payment-error" role="alert">{{ message }}</p>
+                                <p v-if="hasCredit && !customerId" class="checkout-note">Pilih pelanggan agar transaksi kasbon tercatat.</p>
+                            </div>
                         </div>
+                        <footer class="pos-payment-actions"><button type="button" class="btn btn-secondary" :disabled="isSubmitting" @click="paymentDialog?.close()">Kembali ke barang</button><button class="btn btn-primary" type="submit" :disabled="!canSubmit || isSubmitting">{{ isSubmitting ? 'Menyimpan transaksi…' : 'Simpan transaksi' }} <span v-if="!isSubmitting">→</span></button></footer>
                     </div>
-                    <label v-if="cashTotal > 0">Uang tunai diterima<input v-model.number="cashReceived" name="cash_received" type="number" min="0" step="0.01" placeholder="0"></label>
-                    <div v-if="cashTotal > 0" class="total-row change-row"><span>Kembalian</span><b>{{ formatRupiah(change) }}</b></div>
-                    <label v-if="hasTransferPayment">Bukti transfer / QRIS <span class="optional">opsional · JPG, PNG, atau PDF, maks. 5 MB</span><input type="file" name="payment_proof" accept="image/jpeg,image/png,application/pdf"></label>
-                    <label>Catatan <span class="optional">opsional</span><input v-model="notes" name="notes" maxlength="1000" placeholder="Catatan transaksi"></label>
-                    <label class="check-row"><input type="checkbox" v-model="printReceipt"> Cetak struk otomatis setelah transaksi</label>
-                    <input v-if="printReceipt" type="hidden" name="print_receipt" value="1">
-                    <button class="btn btn-primary btn-block coop-submit" type="submit" :disabled="!canSubmit || isSubmitting">{{ isSubmitting ? 'Menyimpan transaksi…' : 'Simpan transaksi' }} <span v-if="!isSubmitting">→</span></button>
-                    <p v-if="hasCredit && !customerId" class="checkout-note">Pilih pelanggan agar transaksi kasbon tercatat.</p>
-                </div>
+                </dialog>
             </form>
         </aside>
     </div>

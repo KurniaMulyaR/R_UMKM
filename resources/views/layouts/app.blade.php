@@ -6,9 +6,9 @@
         ['group' => 'OPERASIONAL', 'label' => 'Kasir', 'href' => route('pos.index'), 'icon' => 'pos', 'active' => request()->routeIs('pos.*'), 'shortcut' => 'F2'],
         ['group' => 'OPERASIONAL', 'label' => 'Penjualan', 'href' => route('sales.index'), 'icon' => 'sales', 'active' => request()->routeIs('sales.*')],
         ['group' => 'OPERASIONAL', 'label' => 'Shift kasir', 'href' => route('shifts.index'), 'icon' => 'clock', 'active' => request()->routeIs('shifts.*')],
-        ['group' => 'DATA USAHA', 'label' => 'Produk & persediaan', 'href' => route('products.index'), 'icon' => 'box', 'active' => request()->routeIs('products.*')],
-        ['group' => 'DATA USAHA', 'label' => 'Nomor seri & garansi', 'href' => route('serials.index'), 'icon' => 'check', 'active' => request()->routeIs('serials.*')],
-        ['group' => 'DATA USAHA', 'label' => 'Anggota', 'href' => route('customers.index'), 'icon' => 'users', 'active' => request()->routeIs('customers.*')],
+        ['group' => 'PRODUK & STOK', 'label' => 'Produk & persediaan', 'href' => route('products.index'), 'icon' => 'box', 'active' => request()->routeIs('products.*', 'batches.*')],
+        ['group' => 'PRODUK & STOK', 'label' => 'Nomor seri & garansi', 'href' => route('serials.index'), 'icon' => 'check', 'active' => request()->routeIs('serials.*')],
+        ['group' => 'ANGGOTA & HARGA', 'label' => 'Anggota', 'href' => route('customers.index'), 'icon' => 'users', 'active' => request()->routeIs('customers.*')],
     ];
     if ($isWarehouse) {
         $sidebarLinks = array_values(array_filter($sidebarLinks, fn ($link) => ! in_array($link['label'], ['Kasir', 'Shift kasir'], true)));
@@ -16,32 +16,30 @@
     if (in_array($currentRole->key ?? '', ['owner', 'manager'], true)) {
         $sidebarLinks[] = ['group' => 'OPERASIONAL', 'label' => 'Pengeluaran', 'href' => route('expenses.index'), 'icon' => 'receipt', 'active' => request()->routeIs('expenses.*')];
         $sidebarLinks[] = ['group' => 'OPERASIONAL', 'label' => 'Rekonsiliasi', 'href' => route('reconciliations.index'), 'icon' => 'check', 'active' => request()->routeIs('reconciliations.*')];
-        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Umur piutang', 'href' => route('customers.aging'), 'icon' => 'clock', 'active' => request()->routeIs('customers.aging')];
-        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Pesan ulang', 'href' => route('reorder.index'), 'icon' => 'box', 'active' => request()->routeIs('reorder.*')];
-        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Batch & kedaluwarsa', 'href' => route('batches.index'), 'icon' => 'clock', 'active' => request()->routeIs('batches.*')];
-        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Paket / kit', 'href' => route('kits.index'), 'icon' => 'box', 'active' => request()->routeIs('kits.*')];
-        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Opname stok', 'href' => route('stock-counts.index'), 'icon' => 'box', 'active' => request()->routeIs('stock-counts.*')];
-        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Aset usaha', 'href' => route('assets.index'), 'icon' => 'wallet', 'active' => request()->routeIs('assets.*')];
-        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Promo & harga', 'href' => route('promos.index'), 'icon' => 'check', 'active' => request()->routeIs('promos.*')];
-        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Loyalitas & voucher', 'href' => route('loyalty.index'), 'icon' => 'check', 'active' => request()->routeIs('loyalty.*')];
-        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'PIN diskon', 'href' => route('approval-pin.edit'), 'icon' => 'check', 'active' => request()->routeIs('approval-pin.*')];
-        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Kelompok harga', 'href' => route('price-groups.index'), 'icon' => 'wallet', 'active' => request()->routeIs('price-groups.*')];
-        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Penawaran harga', 'href' => route('quotations.index'), 'icon' => 'receipt', 'active' => request()->routeIs('quotations.*')];
-        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Import & ekspor', 'href' => route('data-transfer.index'), 'icon' => 'box', 'active' => request()->routeIs('data-transfer.*')];
-        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Toko online', 'href' => route('catalog.settings.edit'), 'icon' => 'home', 'active' => request()->routeIs('catalog.settings.*')];
-        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Menu & resep', 'href' => route('recipes.index'), 'icon' => 'receipt', 'active' => request()->routeIs('recipes.*')];
-        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Karyawan', 'href' => route('employees.index'), 'icon' => 'team', 'active' => request()->routeIs('employees.*')];
-        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Payroll', 'href' => route('payroll.index'), 'icon' => 'wallet', 'active' => request()->routeIs('payroll.*')];
+        $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'Umur piutang', 'href' => route('customers.aging'), 'icon' => 'clock', 'active' => request()->routeIs('customers.aging')];
+        $sidebarLinks[] = ['group' => 'PRODUK & STOK', 'label' => 'Paket / kit', 'href' => route('kits.index'), 'icon' => 'box', 'active' => request()->routeIs('kits.*')];
+        $sidebarLinks[] = ['group' => 'PRODUK & STOK', 'label' => 'Opname stok', 'href' => route('stock-counts.index'), 'icon' => 'box', 'active' => request()->routeIs('stock-counts.*')];
+        $sidebarLinks[] = ['group' => 'ASET & TIM', 'label' => 'Aset usaha', 'href' => route('assets.index'), 'icon' => 'wallet', 'active' => request()->routeIs('assets.*')];
+        $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'Promo & harga', 'href' => route('promos.index'), 'icon' => 'check', 'active' => request()->routeIs('promos.*')];
+        $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'Loyalitas & voucher', 'href' => route('loyalty.index'), 'icon' => 'check', 'active' => request()->routeIs('loyalty.*')];
+        $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'PIN diskon', 'href' => route('approval-pin.edit'), 'icon' => 'check', 'active' => request()->routeIs('approval-pin.*')];
+        $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'Kelompok harga', 'href' => route('price-groups.index'), 'icon' => 'wallet', 'active' => request()->routeIs('price-groups.*')];
+        $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'Penawaran harga', 'href' => route('quotations.index'), 'icon' => 'receipt', 'active' => request()->routeIs('quotations.*')];
+        $sidebarLinks[] = ['group' => 'PENGATURAN', 'label' => 'Import & ekspor', 'href' => route('data-transfer.index'), 'icon' => 'box', 'active' => request()->routeIs('data-transfer.*')];
+        $sidebarLinks[] = ['group' => 'MENU & KATALOG', 'label' => 'Toko online', 'href' => route('catalog.settings.edit'), 'icon' => 'home', 'active' => request()->routeIs('catalog.settings.*')];
+        $sidebarLinks[] = ['group' => 'MENU & KATALOG', 'label' => 'Menu & resep', 'href' => route('recipes.index'), 'icon' => 'receipt', 'active' => request()->routeIs('recipes.*')];
+        $sidebarLinks[] = ['group' => 'ASET & TIM', 'label' => 'Karyawan', 'href' => route('employees.index'), 'icon' => 'team', 'active' => request()->routeIs('employees.*')];
+        $sidebarLinks[] = ['group' => 'ASET & TIM', 'label' => 'Payroll', 'href' => route('payroll.index'), 'icon' => 'wallet', 'active' => request()->routeIs('payroll.*')];
         if (($currentRole->key ?? '') === 'owner') {
-            $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Pengaturan usaha', 'href' => route('settings.edit'), 'icon' => 'grid', 'active' => request()->routeIs('settings.*')];
-            $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Audit log', 'href' => route('audit-logs.index'), 'icon' => 'check', 'active' => request()->routeIs('audit-logs.*')];
-            $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Pembayaran QRIS', 'href' => route('payment-gateway.edit'), 'icon' => 'wallet', 'active' => request()->routeIs('payment-gateway.*')];
+            $sidebarLinks[] = ['group' => 'PENGATURAN', 'label' => 'Pengaturan usaha', 'href' => route('settings.edit'), 'icon' => 'grid', 'active' => request()->routeIs('settings.*')];
+            $sidebarLinks[] = ['group' => 'PENGATURAN', 'label' => 'Audit log', 'href' => route('audit-logs.index'), 'icon' => 'check', 'active' => request()->routeIs('audit-logs.*')];
+            $sidebarLinks[] = ['group' => 'PENGATURAN', 'label' => 'Pembayaran QRIS', 'href' => route('payment-gateway.edit'), 'icon' => 'wallet', 'active' => request()->routeIs('payment-gateway.*')];
         }
-        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Outlet', 'href' => route('outlets.index'), 'icon' => 'home', 'active' => request()->routeIs('outlets.*')];
-        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Tim usaha', 'href' => route('staff.index'), 'icon' => 'team', 'active' => request()->routeIs('staff.*')];
+        $sidebarLinks[] = ['group' => 'ASET & TIM', 'label' => 'Outlet', 'href' => route('outlets.index'), 'icon' => 'home', 'active' => request()->routeIs('outlets.*')];
+        $sidebarLinks[] = ['group' => 'ASET & TIM', 'label' => 'Tim usaha', 'href' => route('staff.index'), 'icon' => 'team', 'active' => request()->routeIs('staff.*')];
     }
     if (in_array($currentRole->key ?? '', ['owner', 'manager', 'warehouse'], true)) {
-        $sidebarLinks[] = ['group' => 'DATA USAHA', 'label' => 'Transfer stok', 'href' => route('stock-transfers.index'), 'icon' => 'box', 'active' => request()->routeIs('stock-transfers.*')];
+        $sidebarLinks[] = ['group' => 'PRODUK & STOK', 'label' => 'Transfer stok', 'href' => route('stock-transfers.index'), 'icon' => 'box', 'active' => request()->routeIs('stock-transfers.*')];
         $sidebarLinks[] = ['group' => 'PEMBELIAN', 'label' => 'Pesanan beli', 'href' => route('purchasing.index'), 'icon' => 'receipt', 'active' => request()->routeIs('purchasing.index', 'purchasing.create', 'purchasing.show')];
         if (in_array($currentRole->key ?? '', ['owner', 'manager'], true)) {
             $sidebarLinks[] = ['group' => 'PEMBELIAN', 'label' => 'Umur hutang', 'href' => route('purchasing.aging'), 'icon' => 'clock', 'active' => request()->routeIs('purchasing.aging')];
@@ -61,12 +59,12 @@
         $sidebarLinks[] = ['group' => 'LAPORAN', 'label' => 'Laba rugi', 'href' => route('reports.profit-loss'), 'icon' => 'sales', 'active' => request()->routeIs('reports.profit-loss')];
     }
     if (in_array($currentRole->key ?? '', ['owner', 'manager'], true)) {
-        $sidebarLinks[] = ['group' => 'PETA PRODUK', 'label' => 'Bantuan', 'href' => route('support.index'), 'icon' => 'check', 'active' => request()->routeIs('support.*')];
+        $sidebarLinks[] = ['group' => 'BANTUAN', 'label' => 'Bantuan', 'href' => route('support.index'), 'icon' => 'check', 'active' => request()->routeIs('support.*')];
     }
     if (auth()->user() && \Illuminate\Support\Facades\DB::table('users')->where('id', auth()->id())->where('is_platform_admin', true)->exists()) {
-        $sidebarLinks[] = ['group' => 'PETA PRODUK', 'label' => 'Panel master', 'href' => route('platform.dashboard'), 'icon' => 'grid', 'active' => false];
+        $sidebarLinks[] = ['group' => 'BANTUAN', 'label' => 'Panel master', 'href' => route('platform.dashboard'), 'icon' => 'grid', 'active' => false];
     }
-    $sidebarLinks[] = ['group' => 'PETA PRODUK', 'label' => 'Fitur dalam PRD', 'href' => route('features.index'), 'icon' => 'grid', 'active' => request()->routeIs('features.*')];
+    $sidebarLinks[] = ['group' => 'BANTUAN', 'label' => 'Fitur dalam PRD', 'href' => route('features.index'), 'icon' => 'grid', 'active' => request()->routeIs('features.*')];
     $ui = [
         'sidebar' => [
             'businessName' => $currentTenant->name ?? 'Usaha bersama',

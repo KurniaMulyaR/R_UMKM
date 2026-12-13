@@ -23,8 +23,23 @@ const groups = computed(() => {
 const openGroup = ref('');
 const isCollapsed = ref(false);
 const isMobileNav = ref(false);
+const menuSearch = ref('');
+const menuSearchInput = ref(null);
+
+const filteredGroups = computed(() => {
+    const query = menuSearch.value.trim().toLocaleLowerCase('id');
+    if (!query) return groups.value;
+
+    return groups.value
+        .map((group) => ({
+            ...group,
+            links: group.links.filter((link) => `${link.label} ${group.name}`.toLocaleLowerCase('id').includes(query)),
+        }))
+        .filter((group) => group.links.length > 0);
+});
 
 function isGroupOpen(name) {
+    if (menuSearch.value.trim()) return true;
     return (!isMobileNav.value && isCollapsed.value) || openGroup.value === name;
 }
 
@@ -34,6 +49,11 @@ function toggleGroup(name) {
 
 function closeMenu() {
     document.body.classList.remove('menu-open');
+}
+
+function clearMenuSearch() {
+    menuSearch.value = '';
+    menuSearchInput.value?.focus();
 }
 
 function handleEscape(event) {
@@ -80,7 +100,15 @@ onUnmounted(() => {
             <span class="chevron" aria-hidden="true"><Icon name="chevronDown" /></span>
         </div>
 
-        <div v-for="group in groups" :key="group.name" class="nav-group" :class="{ 'is-open': isGroupOpen(group.name) }">
+        <div class="sidebar-menu-search">
+            <label class="sidebar-search-field">
+                <Icon name="search" />
+                <input ref="menuSearchInput" v-model="menuSearch" type="search" aria-label="Cari menu" placeholder="Cari menu..." autocomplete="off">
+                <button v-if="menuSearch" type="button" class="sidebar-search-clear" aria-label="Hapus pencarian" @click="clearMenuSearch">×</button>
+            </label>
+        </div>
+
+        <div v-for="group in filteredGroups" :key="group.name" class="nav-group" :class="{ 'is-open': isGroupOpen(group.name) }">
             <button class="nav-label nav-label-toggle" type="button" :aria-expanded="isGroupOpen(group.name)" :aria-controls="group.id" @click="toggleGroup(group.name)">
                 <span>{{ group.name }}</span><Icon class="group-chevron" name="chevronDown" />
             </button>
@@ -92,6 +120,7 @@ onUnmounted(() => {
                 </a>
             </nav>
         </div>
+        <div v-if="menuSearch.trim() && filteredGroups.length === 0" class="sidebar-search-empty">Menu tidak ditemukan.</div>
 
         <div class="sidebar-bottom">
             <div class="help-card"><span class="help-mark" aria-hidden="true"><Icon name="spark" /></span><div><b>Usaha tumbuh bersama</b><span>Catatan kas dan stok tersimpan rapi setiap hari.</span></div></div>

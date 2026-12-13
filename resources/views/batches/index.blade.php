@@ -1,9 +1,9 @@
 @extends('layouts.app')
-@section('title','Batch & kedaluwarsa')
-@section('crumb','Batch & kedaluwarsa')
+@section('title','Persediaan & kedaluwarsa')
+@section('crumb')<a href="{{ route('products.index') }}">Produk &amp; persediaan</a> <span>/</span> Kedaluwarsa@endsection
 @section('content')
 @php $num = fn ($value) => rtrim(rtrim(number_format((float) $value, 4, ',', '.'), '0'), ','); @endphp
-<div class="page-heading"><div><div class="eyebrow">DATA USAHA</div><h1>Batch & kedaluwarsa</h1><p>Penjualan mengambil batch yang paling cepat kedaluwarsa lebih dulu (FEFO). Nilai persediaan dan HPP tetap memakai rata-rata bergerak.</p></div></div>
+<div class="page-heading"><div><div class="eyebrow">PRODUK &amp; PERSEDIAAN</div><h1>Batch & kedaluwarsa</h1><p>Penjualan mengambil batch yang paling cepat kedaluwarsa lebih dulu (FEFO). Nilai persediaan dan HPP tetap memakai rata-rata bergerak.</p></div><a class="btn btn-secondary" href="{{ route('products.index') }}">← Produk &amp; persediaan</a></div>
 @if($errors->any())<p class="field-error" style="margin-bottom:12px">{{ $errors->first() }}</p>@endif
 @if($drift->isNotEmpty())<div class="alert alert-error">Jumlah batch tidak sama dengan stok untuk: {{ $drift->pluck('name')->join(', ') }}. Matikan lalu nyalakan lagi pelacakan batch produk itu untuk menyamakan, atau selesaikan opname.</div>@endif
 
@@ -27,15 +27,6 @@
 @empty
 <tr><td colspan="5"><div class="empty-state"><b>Tidak ada yang kedaluwarsa dalam {{ $days }} hari</b></div></td></tr>
 @endforelse
-</tbody></table></div></div>
-
-<div class="card form-card" style="margin-bottom:20px"><h2>Produk yang dilacak batch</h2>
-<p class="muted">Produk yang dilacak wajib diisi tanggal kedaluwarsa saat barang diterima. Stok yang sudah ada menjadi batch "AWAL" tanpa tanggal.</p>
-<div class="table-wrap"><table><thead><tr><th>PRODUK</th><th>STATUS</th><th></th></tr></thead><tbody>
-@foreach($tracking as $product)
-<tr><td>{{ $product->name }}<div class="muted">{{ $product->sku }}</div></td><td>{{ $product->track_batch ? 'Dilacak' : 'Tidak dilacak' }}</td>
-<td><form method="post" action="{{ route('batches.track', $product->id) }}">@csrf<input type="hidden" name="track" value="{{ $product->track_batch ? 0 : 1 }}"><button class="btn btn-secondary">{{ $product->track_batch ? 'Matikan' : 'Lacak batch' }}</button></form></td></tr>
-@endforeach
 </tbody></table></div></div>
 
 @if(($currentRole->key ?? '') === 'owner')

@@ -10,7 +10,7 @@
 @endphp
 <div class="page-heading">
     <div><div class="eyebrow">PESANAN BELI</div><h1>{{ $order->po_number }}</h1><p>{{ $order->supplier_name }} · dibuat {{ \Illuminate\Support\Carbon::parse($order->created_at)->format('d M Y') }}</p></div>
-    <div style="display:flex;gap:10px;align-items:center"><span class="status {{ in_array($order->status,['draft','ordered','partially_received']) ? 'pending' : ($order->status === 'cancelled' ? 'voided' : '') }}">{{ $labels[$order->status] ?? $order->status }}</span>
+    <div style="display:flex;gap:10px;align-items:center"><a class="btn btn-secondary" href="{{ route('purchasing.index') }}">← Kembali ke pesanan</a><span class="status {{ in_array($order->status,['draft','ordered','partially_received']) ? 'pending' : ($order->status === 'cancelled' ? 'voided' : '') }}">{{ $labels[$order->status] ?? $order->status }}</span>
     @if($canManage && $order->status === 'draft')<form method="post" action="{{ route('purchasing.approve',$order->id) }}">@csrf<button class="btn btn-primary">Setujui &amp; pesan</button></form>@endif</div>
 </div>
 
@@ -22,7 +22,22 @@
         @foreach($items as $item)
             @php $remaining = (float) $item->ordered_quantity - (float) $item->received_quantity; @endphp
             <tr><td class="td-main">{{ $item->name_snapshot }}<span class="td-sub">{{ $item->sku_snapshot }}</span></td><td>{{ $qty($item->ordered_quantity) }}</td><td>{{ $qty($item->received_quantity) }}</td><td>Rp {{ number_format($item->unit_cost,0,',','.') }}</td><td class="money text-right">Rp {{ number_format($item->line_total,0,',','.') }}</td>
-            @if($canReceive)<td>@if($remaining > 0)<input type="number" name="quantities[{{ $item->id }}]" min="0" max="{{ $remaining }}" step="0.0001" value="{{ $remaining }}" style="max-width:130px">@if(in_array($item->product_variant_id, $batchTracked, true))<div style="margin-top:6px"><input name="batches[{{ $item->id }}][number]" maxlength="64" placeholder="No. batch (opsional)" style="max-width:160px"> <input type="date" name="batches[{{ $item->id }}][expires_on]" title="Tanggal kedaluwarsa" style="max-width:150px"></div>@endif@else<span class="muted">Lengkap</span>@endif</td>@endif</tr>
+            @if($canReceive)
+                <td>
+                    @if($remaining > 0)
+                        <input type="number" name="quantities[{{ $item->id }}]" min="0" max="{{ $remaining }}" step="0.0001" value="{{ $remaining }}" style="max-width:130px">
+                        @if(in_array($item->product_variant_id, $batchTracked, true))
+                            <div class="receipt-batch-fields" style="margin-top:8px">
+                                <label>No. batch <span class="optional">opsional</span><input name="batches[{{ $item->id }}][number]" maxlength="64" placeholder="Mis. LOT-001"></label>
+                                <label>Tanggal kedaluwarsa <span class="optional">wajib · lihat tanggal di kemasan</span><input type="date" name="batches[{{ $item->id }}][expires_on]" data-batch-expiry></label>
+                            </div>
+                        @endif
+                    @else
+                        <span class="muted">Lengkap</span>
+                    @endif
+                </td>
+            @endif
+            </tr>
         @endforeach
         </tbody>
     </table></div>
@@ -35,19 +50,44 @@
 </form>
 
 <div class="card section-card">
+    @php
+        $unpaidBills = $bills->whereIn('status', ['open', 'partial'])->where('balance_due', '>', 0);
+        $unpaidTotal = (float) $unpaidBills->sum('balance_due');
+    @endphp
     <div class="section-title"><h2>Tagihan supplier</h2></div>
+    @if($canManage && $unpaidBills->isNotEmpty())
+        <form method="post" enctype="multipart/form-data" data-supplier-payment-form action="{{ route('purchasing.pay-all', $order->id) }}" class="form-grid" style="align-items:end;margin:0 0 18px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--primary-soft)">
+            @csrf
+            <label>Metode pembayaran semua tagihan
+                <select name="method"><option value="cash">Tunai</option><option value="bank_transfer">Transfer bank</option></select>
+            </label>
+            <label data-payment-proof-field hidden>Bukti transfer <span class="optional">wajib untuk transfer · JPG, PNG, PDF · maks. 5 MB</span><input type="file" name="payment_proof" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"></label>
+            <div><span class="td-sub" style="margin:0 0 5px">{{ $unpaidBills->count() }} tagihan · total pembayaran</span><b style="display:block">Rp {{ number_format($unpaidTotal,0,',','.') }}</b></div>
+            <button class="btn btn-primary">Bayar semua tagihan</button>
+        </form>
+    @endif
     @forelse($bills as $bill)
         <div class="detail-row" style="align-items:center;flex-wrap:wrap">
             <span><b>{{ $bill->bill_number }}</b><span class="td-sub">Jatuh tempo {{ \Illuminate\Support\Carbon::parse($bill->due_at)->format('d M Y') }}{{ $bill->supplier_invoice_number ? ' · Faktur '.$bill->supplier_invoice_number : '' }}</span></span>
             <span style="text-align:right"><b>Rp {{ number_format($bill->total,0,',','.') }}</b><span class="td-sub">Sisa Rp {{ number_format($bill->balance_due,0,',','.') }} · <span class="status {{ $bill->status === 'paid' ? '' : 'pending' }}">{{ ['open'=>'Belum dibayar','partial'=>'Dicicil','paid'=>'Lunas'][$bill->status] ?? $bill->status }}</span></span></span>
         </div>
+        @foreach($billPayments->get($bill->id, collect()) as $billPayment)
+            @php $paymentMetadata = json_decode($billPayment->metadata ?? '', true) ?: []; @endphp
+            @if($billPayment->method === 'bank_transfer' && !empty($paymentMetadata['proof_path']))
+                <p style="margin:0 0 6px"><a class="small-link" href="{{ route('purchasing.bill-payment-proof', [$bill->id, $billPayment->id]) }}">Lihat bukti transfer · Rp {{ number_format($billPayment->amount,0,',','.') }} ↗</a></p>
+            @endif
+        @endforeach
         @if($canManage)<p style="margin:0 0 6px"><a class="small-link" href="{{ route('purchasing.return.create',$bill->id) }}">Retur barang / riwayat retur →</a></p>@endif
         @if($canManage && in_array($bill->status,['open','partial'],true))
-            <form method="post" action="{{ route('purchasing.pay',$bill->id) }}" class="form-grid" style="align-items:end;margin:6px 0 16px">@csrf
+            <details style="margin:6px 0 16px">
+                <summary class="small-link" style="cursor:pointer">Bayar sebagian tagihan ini</summary>
+                <form method="post" enctype="multipart/form-data" data-supplier-payment-form action="{{ route('purchasing.pay',$bill->id) }}" class="form-grid" style="align-items:end;margin:8px 0 0">@csrf
                 <label>Metode<select name="method"><option value="cash">Tunai</option><option value="bank_transfer">Transfer bank</option></select></label>
                 <label>Nominal<input type="number" name="amount" min="1" max="{{ $bill->balance_due }}" step="1" value="{{ (int) $bill->balance_due }}" required></label>
-                <button class="btn btn-secondary">Bayar supplier</button>
-            </form>
+                <label data-payment-proof-field hidden>Bukti transfer <span class="optional">wajib untuk transfer · JPG, PNG, PDF · maks. 5 MB</span><input type="file" name="payment_proof" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"></label>
+                <button class="btn btn-primary">Bayar supplier</button>
+                </form>
+            </details>
         @endif
     @empty
         <span class="muted">Tagihan dibuat otomatis setiap barang diterima.</span>
@@ -62,4 +102,29 @@
     </form>
 </details>
 @endif
+<style>.receipt-batch-fields{display:grid;grid-template-columns:repeat(2,minmax(125px,1fr));gap:6px;max-width:390px}.receipt-batch-fields label{display:grid;gap:3px;color:var(--muted);font-size:10px}.receipt-batch-fields input{width:100%;min-width:0;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:11px}[data-payment-proof-field][hidden]{display:none!important}@media(max-width:620px){.receipt-batch-fields{grid-template-columns:1fr}}</style>
+@push('scripts')
+<script>
+    document.querySelectorAll('[data-supplier-payment-form]').forEach((form) => {
+        const method = form.querySelector('[name="method"]');
+        const proof = form.querySelector('[name="payment_proof"]');
+        const proofField = form.querySelector('[data-payment-proof-field]');
+        const syncProofRequirement = () => {
+            const isTransfer = method.value === 'bank_transfer';
+            proof.required = isTransfer;
+            proofField.hidden = !isTransfer;
+            if (!isTransfer) proof.value = '';
+        };
+        method.addEventListener('change', syncProofRequirement);
+        syncProofRequirement();
+    });
+    document.querySelectorAll('input[name^="quantities["]').forEach((quantity) => {
+        const expiry = quantity.closest('tr')?.querySelector('[data-batch-expiry]');
+        if (!expiry) return;
+        const syncExpiryRequirement = () => { expiry.required = Number(quantity.value) > 0; };
+        quantity.addEventListener('input', syncExpiryRequirement);
+        syncExpiryRequirement();
+    });
+</script>
+@endpush
 @endsection

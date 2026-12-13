@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\StockBatches;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,8 +24,14 @@ class ProductController extends Controller
             });
         })->leftJoin('stock_balances', function ($join) use ($outlet) {
             $join->on('stock_balances.product_variant_id', '=', 'product_variants.id')->where('stock_balances.outlet_id', '=', $outlet->id);
-        })->where('products.tenant_id', $tenant->id)->where('products.show_in_product_stock', true)->where('product_variants.is_active', true)->when($archived, fn ($query) => $query->whereNotNull('products.deleted_at'), fn ($query) => $query->whereNull('products.deleted_at'))->select('products.*', 'product_variants.name as variant_name', 'product_variants.id as variant_id', 'product_variants.cost_price', 'product_categories.name as category_name', 'product_prices.price', 'stock_balances.quantity_on_hand')->selectSub(DB::table('product_barcodes')->select('barcode')->whereColumn('product_barcodes.product_variant_id', 'product_variants.id')->orderByDesc('is_primary')->limit(1), 'barcode')->orderBy('products.name');
+        })->where('products.tenant_id', $tenant->id)->where('products.show_in_product_stock', true)->where('product_variants.is_active', true)->when($archived, fn ($query) => $query->whereNotNull('products.deleted_at'), fn ($query) => $query->whereNull('products.deleted_at'))->select('products.*', 'product_variants.name as variant_name', 'product_variants.id as variant_id', 'product_variants.cost_price', 'product_categories.name as category_name', 'product_prices.price', 'stock_balances.quantity_on_hand')
+            ->selectSub(DB::table('product_barcodes')->select('barcode')->whereColumn('product_barcodes.product_variant_id', 'product_variants.id')->orderByDesc('is_primary')->limit(1), 'barcode')
+            ->selectSub(DB::table('stock_batches')->selectRaw('MIN(expires_on)')->whereColumn('stock_batches.product_variant_id', 'product_variants.id')->where('stock_batches.tenant_id', $tenant->id)->where('stock_batches.outlet_id', $outlet->id)->where('stock_batches.quantity', '>', 0)->whereNotNull('stock_batches.expires_on'), 'next_expiry_on')->orderBy('products.name');
         $products = $productQuery->paginate(15)->withQueryString();
+        $products->getCollection()->each(function ($product): void {
+            $product->category_requires_expiry = (bool) $product->track_stock && StockBatches::categoryRequiresExpiry($product->category_name);
+            $product->expiry_required = (bool) $product->track_batch || $product->category_requires_expiry;
+        });
         $archivedCount = DB::table('products')->where('tenant_id', $tenant->id)->where('show_in_product_stock', true)->whereNotNull('deleted_at')->count();
         $categories = DB::table('product_categories')->where('tenant_id', $tenant->id)->whereNull('deleted_at')->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get();
         $units = DB::table('units')->where('tenant_id', $tenant->id)->orderBy('name')->get();
@@ -47,7 +54,7 @@ class ProductController extends Controller
     {
         $tenant = $request->attributes->get('tenant');
         $outlet = $request->attributes->get('outlet');
-        $data = $request->validate(['name' => ['required', 'string', 'max:160'], 'sku' => ['nullable', 'string', 'max:80'],            'category_id' => ['nullable', 'uuid', 'exists:product_categories,id'], 'unit_id' => ['required', 'uuid', 'exists:units,id'],            'price' => ['required', 'numeric', 'min:0'], 'cost_price' => ['nullable', 'numeric', 'min:0'],            'initial_stock' => ['nullable', 'numeric', 'min:0'], 'min_stock' => ['nullable', 'numeric', 'min:0'],            'barcode' => ['nullable', 'string', 'max:128'], 'track_stock' => ['nullable', 'boolean']]);
+        $data = $request->validate(['name' => ['required', 'string', 'max:160'], 'sku' => ['nullable', 'string', 'max:80'],            'category_id' => ['nullable', 'uuid', 'exists:product_categories,id'], 'unit_id' => ['required', 'uuid', 'exists:units,id'],            'price' => ['required', 'numeric', 'min:0'], 'cost_price' => ['nullable', 'numeric', 'min:0'],            'initial_stock' => ['nullable', 'numeric', 'min:0'], 'min_stock' => ['nullable', 'numeric', 'min:0'],            'barcode' => ['nullable', 'string', 'max:128'], 'track_stock' => ['nullable', 'boolean'], 'track_batch' => ['nullable', 'boolean']]);
         if (! empty($data['category_id'])) {
             abort_unless(DB::table('product_categories')->where('tenant_id', $tenant->id)->where('id', $data['category_id'])->exists(), 404);
         }
@@ -64,7 +71,9 @@ class ProductController extends Controller
             $productId = (string) Str::uuid();
             $variantId = (string) Str::uuid();
             $trackStock = $request->boolean('track_stock', true);
-            DB::table('products')->insert(['id' => $productId, 'tenant_id' => $tenant->id, 'category_id' => $data['category_id'] ?? null,                'base_unit_id' => $data['unit_id'], 'sku' => $sku, 'name' => $data['name'], 'product_type' => $trackStock ? 'stocked' : 'non_stock',                'track_stock' => $trackStock, 'show_in_product_stock' => true, 'allow_negative_stock' => false, 'is_weighed' => false, 'is_serialized' => false,                'min_stock' => $data['min_stock'] ?? 0, 'is_favorite' => false, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
+            $categoryName = ! empty($data['category_id']) ? DB::table('product_categories')->where('tenant_id', $tenant->id)->where('id', $data['category_id'])->value('name') : null;
+            $trackBatch = $trackStock && ($request->boolean('track_batch') || StockBatches::categoryRequiresExpiry($categoryName));
+            DB::table('products')->insert(['id' => $productId, 'tenant_id' => $tenant->id, 'category_id' => $data['category_id'] ?? null,                'base_unit_id' => $data['unit_id'], 'sku' => $sku, 'name' => $data['name'], 'product_type' => $trackStock ? 'stocked' : 'non_stock',                'track_stock' => $trackStock, 'track_batch' => $trackBatch, 'show_in_product_stock' => true, 'allow_negative_stock' => false, 'is_weighed' => false, 'is_serialized' => false,                'min_stock' => $data['min_stock'] ?? 0, 'is_favorite' => false, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
             DB::table('product_variants')->insert(['id' => $variantId, 'tenant_id' => $tenant->id, 'product_id' => $productId, 'name' => 'Default', 'sku' => $sku,                'cost_price' => $data['cost_price'] ?? 0, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
             DB::table('product_prices')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'product_variant_id' => $variantId, 'outlet_id' => $outlet->id,                'unit_id' => $data['unit_id'], 'price_type' => 'retail', 'price' => $data['price'], 'is_active' => true,                'created_at' => $now, 'updated_at' => $now]);
             if (! empty($data['barcode'])) {
@@ -73,7 +82,11 @@ class ProductController extends Controller
             DB::table('stock_balances')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'product_variant_id' => $variantId,                'quantity_on_hand' => $opening, 'inventory_value' => $opening * (float) ($data['cost_price'] ?? 0),                'average_cost' => $data['cost_price'] ?? 0, 'version' => 0, 'created_at' => $now, 'updated_at' => $now]);
             if ($opening > 0) {
                 DB::table('stock_movements')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'product_variant_id' => $variantId,                'occurred_at' => $now, 'movement_type' => 'opening', 'quantity_delta' => $opening, 'unit_cost' => $data['cost_price'] ?? 0,                'value_delta' => $opening * (float) ($data['cost_price'] ?? 0), 'source_type' => 'product_opening', 'source_id' => $productId,                'idempotency_key' => 'opening:'.$variantId, 'created_by_user_id' => auth()->id(), 'reason' => 'Stok awal produk', 'created_at' => $now, 'updated_at' => $now]);
-            }            $openingValue = round($opening * (float) ($data['cost_price'] ?? 0), 2);
+            }
+            if ($trackBatch) {
+                StockBatches::enable($tenant->id, $productId, $now);
+            }
+            $openingValue = round($opening * (float) ($data['cost_price'] ?? 0), 2);
             if ($openingValue > 0) {
                 $inventoryAccount = DB::table('chart_of_accounts')->where('tenant_id', $tenant->id)->where('code', '1100')->first();
                 $equityAccount = DB::table('chart_of_accounts')->where('tenant_id', $tenant->id)->where('code', '3010')->first();
@@ -105,6 +118,11 @@ class ProductController extends Controller
         abort_unless($variants->isNotEmpty(), 404);
         $variantIds = $variants->pluck('id');
         $allowedOutletIds = DB::table('user_outlet')->where('tenant_user_id', $membership->id)->where('status', 'active')->pluck('outlet_id');
+        $expiryBatches = DB::table('stock_batches')->join('product_variants', 'product_variants.id', '=', 'stock_batches.product_variant_id')
+            ->join('outlets', 'outlets.id', '=', 'stock_batches.outlet_id')->join('products', 'products.id', '=', 'product_variants.product_id')
+            ->join('units', 'units.id', '=', 'products.base_unit_id')->where('stock_batches.tenant_id', $tenant->id)->whereIn('stock_batches.product_variant_id', $variantIds)
+            ->where('stock_batches.quantity', '>', 0)->when($allowedOutletIds->isNotEmpty(), fn ($query) => $query->whereIn('stock_batches.outlet_id', $allowedOutletIds))
+            ->orderByRaw('stock_batches.expires_on is null')->orderBy('stock_batches.expires_on')->get(['stock_batches.batch_number', 'stock_batches.expires_on', 'stock_batches.quantity', 'units.symbol', 'outlets.name as outlet_name', 'product_variants.name as variant_name']);
         $balances = DB::table('stock_balances')->join('outlets', 'outlets.id', '=', 'stock_balances.outlet_id')->where('stock_balances.tenant_id', $tenant->id)->whereIn('stock_balances.product_variant_id', $variantIds)->when($allowedOutletIds->isNotEmpty(), fn ($query) => $query->whereIn('stock_balances.outlet_id', $allowedOutletIds))->select('outlets.id as outlet_id', 'outlets.name as outlet_name', 'outlets.code as outlet_code')->selectRaw('SUM(stock_balances.quantity_on_hand) as quantity_on_hand, SUM(stock_balances.inventory_value) as inventory_value')->groupBy('outlets.id', 'outlets.name', 'outlets.code')->orderBy('outlets.name')->get();
         $balanceRows = DB::table('stock_balances')->where('tenant_id', $tenant->id)->whereIn('product_variant_id', $variantIds)->when($allowedOutletIds->isNotEmpty(), fn ($query) => $query->whereIn('outlet_id', $allowedOutletIds))->get(['outlet_id', 'product_variant_id', 'quantity_on_hand']);
         $movementRows = DB::table('stock_movements')->join('outlets', 'outlets.id', '=', 'stock_movements.outlet_id')->join('product_variants', 'product_variants.id', '=', 'stock_movements.product_variant_id')->leftJoin('users', 'users.id', '=', 'stock_movements.created_by_user_id')->leftJoin('sales as source_sales', function ($join) {
@@ -141,7 +159,7 @@ class ProductController extends Controller
         $categories = DB::table('product_categories')->where('tenant_id', $tenant->id)->whereNull('deleted_at')->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get();
         $units = DB::table('units')->where('tenant_id', $tenant->id)->orderBy('name')->get();
 
-        return view('products.show', compact('product', 'variants', 'balances', 'movements', 'prices', 'barcodes', 'tenant', 'categories', 'units', 'editVariant', 'editPrice', 'editBarcode'));
+        return view('products.show', compact('product', 'variants', 'balances', 'expiryBatches', 'movements', 'prices', 'barcodes', 'tenant', 'categories', 'units', 'editVariant', 'editPrice', 'editBarcode'));
     }
 
     public function toggleStatus(Request $request, string $id): RedirectResponse
@@ -226,9 +244,16 @@ class ProductController extends Controller
         $outlet = $request->attributes->get('outlet');
         $product = DB::table('products')->where('tenant_id', $tenant->id)->where('id', $id)->whereNull('deleted_at')->first();
         abort_unless($product !== null, 404);
-        $variant = DB::table('product_variants')->where('tenant_id', $tenant->id)->where('product_id', $id)->orderBy('created_at')->first();
+        $variantQuery = DB::table('product_variants')->where('tenant_id', $tenant->id)->where('product_id', $id);
+        $requestedVariantId = trim((string) $request->input('variant_id', ''));
+        if ($requestedVariantId !== '') {
+            $variantQuery->where('id', $requestedVariantId);
+        } else {
+            $variantQuery->orderBy('created_at');
+        }
+        $variant = $variantQuery->first();
         abort_unless($variant !== null, 404);
-        $data = $request->validate(['name' => ['required', 'string', 'max:160'], 'sku' => ['required', 'string', 'max:80'],            'category_id' => ['nullable', 'uuid'], 'unit_id' => ['required', 'uuid'],            'price' => ['required', 'numeric', 'min:0'], 'cost_price' => ['nullable', 'numeric', 'min:0'],            'min_stock' => ['nullable', 'numeric', 'min:0'], 'barcode' => ['nullable', 'string', 'max:128'],            'track_stock' => ['nullable', 'boolean']]);
+        $data = $request->validate(['variant_id' => ['nullable', 'uuid'], 'name' => ['required', 'string', 'max:160'], 'sku' => ['required', 'string', 'max:80'],            'category_id' => ['nullable', 'uuid'], 'unit_id' => ['required', 'uuid'],            'price' => ['required', 'numeric', 'min:0'], 'cost_price' => ['nullable', 'numeric', 'min:0'],            'min_stock' => ['nullable', 'numeric', 'min:0'], 'barcode' => ['nullable', 'string', 'max:128'],            'track_stock' => ['nullable', 'boolean'], 'track_batch' => ['nullable', 'boolean']]);
         if (DB::table('products')->where('tenant_id', $tenant->id)->where('sku', $data['sku'])->where('id', '<>', $id)->exists()) {
             return back()->withErrors(['sku' => 'SKU sudah dipakai produk lain.'])->withInput();
         }        abort_unless(DB::table('units')->where('tenant_id', $tenant->id)->where('id', $data['unit_id'])->exists(), 422);
@@ -240,7 +265,14 @@ class ProductController extends Controller
         }        DB::transaction(function () use ($data, $tenant, $outlet, $product, $variant, $request) {
             $now = now();
             $trackStock = in_array($product->product_type, ['menu', 'kit'], true) ? false : $request->boolean('track_stock');
-            DB::table('products')->where('id', $product->id)->update(['name' => $data['name'], 'sku' => $data['sku'], 'category_id' => $data['category_id'] ?? null,                'base_unit_id' => $data['unit_id'], 'track_stock' => $trackStock,                'min_stock' => $data['min_stock'] ?? 0, 'updated_at' => $now]);
+            $categoryName = ! empty($data['category_id']) ? DB::table('product_categories')->where('tenant_id', $tenant->id)->where('id', $data['category_id'])->value('name') : null;
+            $trackBatch = $trackStock && ($request->boolean('track_batch') || StockBatches::categoryRequiresExpiry($categoryName));
+            if ($trackBatch && ! (bool) $product->track_batch) {
+                StockBatches::enable($tenant->id, $product->id, $now);
+            } elseif (! $trackBatch && (bool) $product->track_batch) {
+                StockBatches::disable($tenant->id, $product->id, $now);
+            }
+            DB::table('products')->where('id', $product->id)->update(['name' => $data['name'], 'sku' => $data['sku'], 'category_id' => $data['category_id'] ?? null,                'base_unit_id' => $data['unit_id'], 'track_stock' => $trackStock, 'track_batch' => $trackBatch,                'min_stock' => $data['min_stock'] ?? 0, 'updated_at' => $now]);
             DB::table('product_variants')->where('id', $variant->id)->update(['sku' => $data['sku'], 'cost_price' => $data['cost_price'] ?? 0, 'updated_at' => $now]);
             DB::table('product_prices')->where('tenant_id', $tenant->id)->where('product_variant_id', $variant->id)->where('outlet_id', $outlet->id)->where('price_type', 'retail')->where('is_active', true)->update(['is_active' => false, 'valid_until' => $now, 'updated_at' => $now]);
             DB::table('product_prices')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'product_variant_id' => $variant->id,                'outlet_id' => $outlet->id, 'unit_id' => $data['unit_id'], 'price_type' => 'retail',                'price' => $data['price'], 'valid_from' => $now, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);

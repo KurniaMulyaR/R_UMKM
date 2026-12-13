@@ -33,6 +33,22 @@
 </div>
 
 <div class="card section-card">
+    <div class="section-title"><div><h2>Batch &amp; kedaluwarsa</h2><p class="muted">Tanggal kedaluwarsa per batch di semua outlet yang bisa kamu akses.</p></div>@if(in_array($currentRole->key ?? '', ['owner', 'manager'], true))<a class="btn btn-secondary" href="{{ route('batches.index') }}">Lihat semua kedaluwarsa</a>@endif</div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>OUTLET</th><th>VARIAN</th><th>BATCH</th><th>KEDALUWARSA</th><th>SISA</th></tr></thead>
+            <tbody>
+                @forelse($expiryBatches as $batch)
+                    <tr><td>{{ $batch->outlet_name }}</td><td>{{ $batch->variant_name }}</td><td>{{ $batch->batch_number }}</td><td>@if($batch->expires_on){{ \Illuminate\Support\Carbon::parse($batch->expires_on)->format('d M Y') }}@else Tanpa tanggal (stok awal) @endif</td><td>{{ rtrim(rtrim(number_format((float) $batch->quantity, 4, ',', '.'), '0'), ',') }} {{ $batch->symbol }}</td></tr>
+                @empty
+                    <tr><td colspan="5"><div class="empty-state"><b>Belum ada batch masuk</b><span>Tanggal kedaluwarsa akan terlihat setelah penerimaan barang.</span></div></td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card section-card">
     <h2>Varian</h2>
     @if(in_array($currentRole->key ?? '', ['owner', 'manager'], true))<p><a class="small-link" href="{{ route('products.variants', $product->id) }}">Kelola varian &amp; satuan jual</a></p>@endif
     <div class="table-wrap">

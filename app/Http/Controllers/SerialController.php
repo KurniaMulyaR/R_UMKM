@@ -80,22 +80,110 @@ class SerialController extends Controller
         $outlet = $request->attributes->get('outlet');
         $q = trim((string) $request->query('q', ''));
         $status = (string) $request->query('status', '');
-        $serials = DB::table('product_serials')->join('product_variants', 'product_variants.id', '=', 'product_serials.product_variant_id')
-            ->join('products', 'products.id', '=', 'product_variants.product_id')->leftJoin('customers', 'customers.id', '=', 'product_serials.customer_id')
-            ->where('product_serials.tenant_id', $tenant->id)->where('product_serials.outlet_id', $outlet->id)
-            ->when($q !== '', fn ($query) => $query->where(fn ($w) => $w->where('product_serials.serial_number', 'like', "%{$q}%")->orWhere('products.name', 'like', "%{$q}%")))
-            ->when(array_key_exists($status, self::STATUSES), fn ($query) => $query->where('product_serials.status', $status))
-            ->orderByDesc('product_serials.created_at')
-            ->select('product_serials.*', 'products.name as product_name', 'product_variants.name as variant_name', 'customers.name as customer_name')
+        $cards = DB::table('warranty_cards')->join('product_variants', 'product_variants.id', '=', 'warranty_cards.product_variant_id')
+            ->join('products', 'products.id', '=', 'product_variants.product_id')
+            ->where('warranty_cards.tenant_id', $tenant->id)->where('warranty_cards.outlet_id', $outlet->id)
+            ->when($q !== '', fn ($query) => $query->where(fn ($w) => $w->where('warranty_cards.serial_number', 'like', "%{$q}%")
+                ->orWhere('warranty_cards.buyer_name', 'like', "%{$q}%")->orWhere('warranty_cards.buyer_phone', 'like', "%{$q}%")
+                ->orWhere('products.name', 'like', "%{$q}%")))
+            ->when(in_array($status, ['active', 'terminated'], true), fn ($query) => $query->where('warranty_cards.status', $status))
+            ->orderByDesc('warranty_cards.created_at')
+            ->select('warranty_cards.*', 'products.name as product_name', 'products.sku as product_sku', 'product_variants.name as variant_name', 'product_variants.sku as variant_sku')
             ->paginate(30)->withQueryString();
-        $products = DB::table('products')->where('tenant_id', $tenant->id)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name', 'track_serial', 'warranty_months']);
-        $trackedVariants = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')
-            ->where('products.tenant_id', $tenant->id)->where('products.track_serial', true)->whereNull('products.deleted_at')
-            ->orderBy('products.name')->get(['product_variants.id', 'products.name as product_name', 'product_variants.name as variant_name']);
+        $variants = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')
+            ->where('products.tenant_id', $tenant->id)->whereNull('products.deleted_at')->orderBy('products.name')
+            ->get(['product_variants.id', 'products.name as product_name', 'products.sku as product_sku', 'product_variants.name as variant_name', 'product_variants.sku as variant_sku']);
+        $productOptions = $variants->map(fn ($variant) => [
+            'id' => $variant->id,
+            'label' => $variant->product_name.($variant->variant_name && $variant->variant_name !== 'Default' ? ' — '.$variant->variant_name : '').' · '.($variant->variant_sku ?: $variant->product_sku),
+        ])->values();
         $openClaims = DB::table('warranty_claims')->where('tenant_id', $tenant->id)->whereIn('status', ['open', 'in_repair'])->count();
 
-        return view('serials.index', ['serials' => $serials, 'products' => $products, 'trackedVariants' => $trackedVariants, 'q' => $q, 'status' => $status,
-            'statuses' => self::STATUSES, 'openClaims' => $openClaims]);
+        return view('serials.index', ['cards' => $cards, 'productOptions' => $productOptions, 'q' => $q, 'status' => $status, 'openClaims' => $openClaims]);
+    }
+
+    public function storeCard(Request $request): RedirectResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $outlet = $request->attributes->get('outlet');
+        $data = $this->validateCard($request, $tenant->id);
+        $id = (string) Str::uuid();
+        $now = now();
+        $warrantyUntil = $data['warranty_months'] > 0
+            ? Carbon::parse($data['warranty_starts_on'])->addMonthsNoOverflow((int) $data['warranty_months'])->toDateString()
+            : null;
+        DB::table('warranty_cards')->insert([
+            'id' => $id, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'product_variant_id' => $data['variant_id'],
+            'serial_number' => trim($data['serial_number']), 'buyer_name' => trim($data['buyer_name']), 'buyer_phone' => trim($data['buyer_phone']),
+            'buyer_address' => $data['buyer_address'] ?? null, 'warranty_starts_on' => $data['warranty_starts_on'],
+            'warranty_months' => $data['warranty_months'], 'warranty_until' => $warrantyUntil, 'status' => 'active',
+            'notes' => $data['notes'] ?? null, 'created_by_user_id' => auth()->id(), 'created_at' => $now, 'updated_at' => $now,
+        ]);
+        $this->audit($request, 'warranty_card.created', 'warranty_card', $id, [], $data);
+
+        return back()->with('success', 'Kartu item dan garansi berhasil dibuat. Stok serta transaksi tidak berubah.');
+    }
+
+    public function updateCard(Request $request, string $cardId): RedirectResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $outlet = $request->attributes->get('outlet');
+        $card = DB::table('warranty_cards')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('id', $cardId)->first();
+        abort_unless($card, 404);
+        $data = $this->validateCard($request, $tenant->id, $cardId);
+        $warrantyUntil = $data['warranty_months'] > 0
+            ? Carbon::parse($data['warranty_starts_on'])->addMonthsNoOverflow((int) $data['warranty_months'])->toDateString()
+            : null;
+        DB::table('warranty_cards')->where('id', $cardId)->update([
+            'product_variant_id' => $data['variant_id'], 'serial_number' => trim($data['serial_number']),
+            'buyer_name' => trim($data['buyer_name']), 'buyer_phone' => trim($data['buyer_phone']),
+            'buyer_address' => $data['buyer_address'] ?? null, 'warranty_starts_on' => $data['warranty_starts_on'],
+            'warranty_months' => $data['warranty_months'], 'warranty_until' => $warrantyUntil,
+            'notes' => $data['notes'] ?? null, 'updated_at' => now(),
+        ]);
+        $this->audit($request, 'warranty_card.updated', 'warranty_card', $cardId, (array) $card, $data);
+
+        return back()->with('success', 'Data kartu item diperbarui.');
+    }
+
+    public function setCardStatus(Request $request, string $cardId): RedirectResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $outlet = $request->attributes->get('outlet');
+        $card = DB::table('warranty_cards')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('id', $cardId)->first();
+        abort_unless($card, 404);
+        $data = $request->validate(['status' => ['required', 'in:active,terminated']]);
+        DB::table('warranty_cards')->where('id', $cardId)->update(['status' => $data['status'], 'updated_at' => now()]);
+        $this->audit($request, 'warranty_card.status_changed', 'warranty_card', $cardId, ['status' => $card->status], $data);
+
+        return back()->with('success', 'Status kartu garansi diperbarui.');
+    }
+
+    /**
+     * @return array{variant_id: string, serial_number: string, buyer_name: string, buyer_phone: string, buyer_address?: ?string, warranty_starts_on: string, warranty_months: int, notes?: ?string}
+     */
+    private function validateCard(Request $request, string $tenantId, ?string $ignoreCardId = null): array
+    {
+        $data = $request->validate([
+            'variant_id' => ['required', 'uuid'], 'serial_number' => ['required', 'string', 'max:120'],
+            'buyer_name' => ['required', 'string', 'max:160'], 'buyer_phone' => ['required', 'string', 'max:32'],
+            'buyer_address' => ['nullable', 'string', 'max:1000'], 'warranty_starts_on' => ['required', 'date'],
+            'warranty_months' => ['required', 'integer', 'min:0', 'max:120'], 'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+        $variantExists = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')
+            ->where('products.tenant_id', $tenantId)->where('product_variants.id', $data['variant_id'])
+            ->whereNull('products.deleted_at')->exists();
+        if (! $variantExists) {
+            throw ValidationException::withMessages(['variant_id' => 'Produk tidak ditemukan atau sudah tidak aktif.']);
+        }
+        $duplicate = DB::table('warranty_cards')->where('tenant_id', $tenantId)->where('product_variant_id', $data['variant_id'])
+            ->whereRaw('lower(serial_number) = ?', [mb_strtolower(trim($data['serial_number']))])
+            ->when($ignoreCardId, fn ($query) => $query->where('id', '!=', $ignoreCardId))->exists();
+        if ($duplicate) {
+            throw ValidationException::withMessages(['serial_number' => 'Nomor seri untuk produk ini sudah tercatat di kartu lain.']);
+        }
+
+        return $data;
     }
 
     public function updateProduct(Request $request, string $productId): RedirectResponse

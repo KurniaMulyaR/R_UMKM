@@ -3,13 +3,13 @@
 @section('crumb','Pengeluaran')
 @section('content')
 @php $rp = fn ($n) => 'Rp '.number_format($n, 0, ',', '.'); $maxCategory = max(1, (float) $byCategory->max('total')); @endphp
-<div class="page-heading"><div><div class="eyebrow">KEUANGAN</div><h1>Pengeluaran</h1><p>Catat biaya operasional agar untung bersih bulan ini terlihat jelas.</p></div>
+<div class="page-heading"><div><div class="eyebrow">KEUANGAN</div><h1>Pengeluaran</h1><p>Pantau biaya operasional, pembelian barang, dan uang yang sudah dibayarkan.</p></div>
     <div style="display:flex;gap:10px;align-items:center"><form method="get"><input type="month" name="month" value="{{ $month }}" onchange="this.form.submit()" aria-label="Bulan"></form><button class="btn btn-primary" type="button" onclick="document.querySelector('#expense-form').classList.toggle('open')">＋ Catat pengeluaran</button></div></div>
 <div class="feature-summary" style="grid-template-columns:repeat(4,minmax(0,1fr))">
     <div class="card feature-stat"><span class="feature-stat-icon ready-icon">Rp</span><div><small>Omzet {{ $monthLabel }}</small><b>{{ $rp($sales) }}</b></div></div>
     <div class="card feature-stat"><span class="feature-stat-icon planned-icon">Rp</span><div><small>Untung kotor</small><b>{{ $rp($grossProfit) }}</b></div></div>
-    <div class="card feature-stat"><span class="feature-stat-icon partial-icon">Rp</span><div><small>Total pengeluaran</small><b>{{ $rp($total) }}</b></div></div>
-    <div class="card feature-stat"><span class="feature-stat-icon {{ $netProfit >= 0 ? 'ready-icon' : 'partial-icon' }}">=</span><div><small>Untung bersih</small><b>{{ $netProfit < 0 ? '− ' : '' }}{{ $rp(abs($netProfit)) }}</b></div></div>
+    <div class="card feature-stat"><span class="feature-stat-icon partial-icon">Rp</span><div><small>Total uang keluar</small><b>{{ $rp($cashOutflowTotal) }}</b><small>Operasional {{ $rp($total) }} · Supplier {{ $rp($supplierPaymentsTotal) }}</small></div></div>
+    <div class="card feature-stat"><span class="feature-stat-icon {{ $netProfit >= 0 ? 'ready-icon' : 'partial-icon' }}">=</span><div><small>Untung bersih</small><b>{{ $netProfit < 0 ? '− ' : '' }}{{ $rp(abs($netProfit)) }}</b><small>Untung kotor setelah biaya operasional</small></div></div>
 </div>
 <div id="expense-form" class="card form-card product-form">
     <h2>Pengeluaran baru</h2>
@@ -33,23 +33,47 @@
             <span class="muted">Belum ada pengeluaran bulan ini.</span>
         @endforelse
     </div>
-    <div class="card section-card"><div class="section-title"><h2>Daftar pengeluaran</h2><span class="status">{{ $expenses->count() }} catatan</span></div>
+    <div class="card section-card"><div class="section-title"><h2>Arus kas keluar</h2><span class="status">{{ $cashOutflows->count() }} catatan</span></div>
         <div class="table-wrap"><table>
-            <thead><tr><th>TANGGAL</th><th>KATEGORI</th><th>KETERANGAN</th><th class="text-right">NOMINAL</th><th></th></tr></thead>
+            <thead><tr><th>TANGGAL</th><th>JENIS</th><th>KETERANGAN</th><th class="text-right">NOMINAL</th><th></th></tr></thead>
             <tbody>
-            @forelse($expenses as $expense)
-                <tr @if($expense->status === 'voided') style="opacity:.55" @endif>
-                    <td>{{ \Illuminate\Support\Carbon::parse($expense->spent_at)->format('d M') }}<span class="td-sub">{{ $expense->expense_number }}</span></td>
-                    <td class="td-main">{{ $expense->category_name }}</td>
-                    <td>{{ $expense->payee ?: '—' }}<span class="td-sub">{{ $expense->description }}</span></td>
-                    <td class="money text-right">{{ $expense->status === 'voided' ? '' : '' }}{{ $rp($expense->total) }}@if($expense->status === 'voided')<span class="td-sub">Dibatalkan</span>@endif</td>
-                    <td>@if($expense->status === 'posted')<details><summary class="small-link">Batalkan</summary><form method="post" action="{{ route('expenses.void',$expense->id) }}" class="form-stack" style="margin-top:8px;min-width:200px">@csrf<input name="reason" required minlength="3" maxlength="500" placeholder="Alasan"><button class="btn btn-danger">Batalkan</button></form></details>@endif</td>
+            @forelse($cashOutflows as $outflow)
+                <tr @if($outflow->status === 'voided') style="opacity:.55" @endif>
+                    <td>{{ \Illuminate\Support\Carbon::parse($outflow->occurred_at)->format('d M') }}<span class="td-sub">{{ $outflow->reference }}</span></td>
+                    <td class="td-main">{{ $outflow->kind }}@if($outflow->status === 'voided')<span class="td-sub">Dibatalkan</span>@endif</td>
+                    <td>{{ $outflow->payee }}<span class="td-sub">{{ $outflow->description ?: '—' }}</span></td>
+                    <td class="money text-right">{{ $rp($outflow->amount) }}</td>
+                    <td>
+                        @if($outflow->status === 'posted' && $outflow->kind === 'Operasional')<details><summary class="small-link">Batalkan</summary><form method="post" action="{{ route('expenses.void',$outflow->id) }}" class="form-stack" style="margin-top:8px;min-width:200px">@csrf<input name="reason" required minlength="3" maxlength="500" placeholder="Alasan"><button class="btn btn-danger">Batalkan</button></form></details>
+                        @elseif($outflow->order_id)<a class="small-link" href="{{ route('purchasing.show', $outflow->order_id) }}" aria-label="Lihat pembelian">Detail</a>@endif
+                    </td>
                 </tr>
             @empty
-                <tr><td colspan="5"><div class="empty-state"><div class="empty-icon">Rp</div><b>Belum ada pengeluaran</b><span>Catat sewa, listrik, gaji, atau biaya lain untuk melihat untung bersih.</span></div></td></tr>
+                <tr><td colspan="5"><div class="empty-state"><div class="empty-icon">Rp</div><b>Belum ada uang keluar</b><span>Biaya operasional dan pembayaran supplier akan muncul di sini.</span></div></td></tr>
             @endforelse
             </tbody>
         </table></div>
     </div>
+</div>
+<div class="card section-card">
+    <div class="section-title"><div><h2>Pembelian barang &amp; tagihan supplier</h2><span class="td-sub">Pembelian yang barangnya diterima pada {{ $monthLabel }} · Total {{ $rp($purchasesReceivedTotal) }}</span></div><span class="status">{{ $purchaseBills->count() }} tagihan</span></div>
+    <div class="table-wrap"><table>
+        <thead><tr><th>TANGGAL</th><th>TAGIHAN / PO</th><th>SUPPLIER</th><th class="text-right">TOTAL BARANG</th><th class="text-right">DIBAYAR</th><th class="text-right">SISA</th><th>STATUS</th></tr></thead>
+        <tbody>
+        @forelse($purchaseBills as $bill)
+            <tr>
+                <td>{{ \Illuminate\Support\Carbon::parse($bill->billed_at)->format('d M Y') }}</td>
+                <td>@if($bill->purchase_order_id)<a class="td-main" href="{{ route('purchasing.show', $bill->purchase_order_id) }}">{{ $bill->bill_number }}</a>@else<span class="td-main">{{ $bill->bill_number }}</span>@endif<span class="td-sub">{{ $bill->po_number ?: '—' }}</span></td>
+                <td>{{ $bill->supplier_name }}</td>
+                <td class="money text-right">{{ $rp($bill->total) }}</td>
+                <td class="text-right">{{ $rp($bill->paid_total) }}</td>
+                <td class="text-right">{{ $rp($bill->balance_due) }}</td>
+                <td><span class="status {{ $bill->status === 'paid' ? '' : 'pending' }}">{{ ['open' => 'Belum dibayar', 'partial' => 'Dicicil', 'paid' => 'Lunas'][$bill->status] ?? $bill->status }}</span></td>
+            </tr>
+        @empty
+            <tr><td colspan="7"><span class="muted">Belum ada barang diterima atau tagihan supplier pada bulan ini.</span></td></tr>
+        @endforelse
+        </tbody>
+    </table></div>
 </div>
 @endsection

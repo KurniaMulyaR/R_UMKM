@@ -17,6 +17,19 @@ class StockBatches
 
     public const OPENING = 'AWAL';
 
+    public static function categoryRequiresExpiry(?string $categoryName): bool
+    {
+        $category = mb_strtolower(trim((string) $categoryName));
+
+        foreach (['makanan', 'minuman', 'food', 'beverage', 'drink'] as $keyword) {
+            if (str_contains($category, $keyword)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static function tracked(string $tenantId, string $variantId): bool
     {
         return DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')

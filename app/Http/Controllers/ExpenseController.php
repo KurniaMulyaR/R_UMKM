@@ -40,6 +40,34 @@ class ExpenseController extends Controller
         $byCategory = (clone $base)->where('expenses.status', 'posted')->groupBy('chart_of_accounts.name')
             ->selectRaw('chart_of_accounts.name as name, SUM(expense_items.amount) as total')->orderByDesc('total')->get();
         $total = (float) $byCategory->sum('total');
+        $supplierPayments = DB::table('payment_allocations')
+            ->join('payments', 'payments.id', '=', 'payment_allocations.payment_id')
+            ->join('supplier_bills', 'supplier_bills.id', '=', 'payment_allocations.supplier_bill_id')
+            ->join('suppliers', 'suppliers.id', '=', 'supplier_bills.supplier_id')
+            ->where('payment_allocations.tenant_id', $tenant->id)->where('payments.tenant_id', $tenant->id)
+            ->where('supplier_bills.tenant_id', $tenant->id)->where('supplier_bills.outlet_id', $outlet->id)
+            ->where('suppliers.tenant_id', $tenant->id)->where('payments.status', 'confirmed')
+            ->whereBetween('payments.received_at', [$start, $end])->orderByDesc('payments.received_at')
+            ->get(['payments.received_at as occurred_at', 'payments.payment_number', 'payments.method', 'payment_allocations.amount', 'supplier_bills.bill_number', 'supplier_bills.purchase_order_id', 'suppliers.name as supplier_name']);
+        $supplierPaymentsTotal = (float) $supplierPayments->sum('amount');
+        $purchaseBills = DB::table('supplier_bills')->join('suppliers', 'suppliers.id', '=', 'supplier_bills.supplier_id')
+            ->leftJoin('purchase_orders', function ($join) use ($tenant, $outlet) {
+                $join->on('purchase_orders.id', '=', 'supplier_bills.purchase_order_id')
+                    ->where('purchase_orders.tenant_id', $tenant->id)->where('purchase_orders.outlet_id', $outlet->id);
+            })
+            ->where('supplier_bills.tenant_id', $tenant->id)->where('supplier_bills.outlet_id', $outlet->id)
+            ->where('suppliers.tenant_id', $tenant->id)
+            ->whereBetween('supplier_bills.billed_at', [$start, $end])->orderByDesc('supplier_bills.billed_at')
+            ->get(['supplier_bills.id', 'supplier_bills.purchase_order_id', 'supplier_bills.bill_number', 'supplier_bills.billed_at', 'supplier_bills.total', 'supplier_bills.paid_total', 'supplier_bills.balance_due', 'supplier_bills.status', 'suppliers.name as supplier_name', 'purchase_orders.po_number']);
+        $cashOutflows = $expenses->map(fn ($expense) => (object) [
+            'id' => $expense->id, 'occurred_at' => $expense->spent_at, 'reference' => $expense->expense_number, 'kind' => 'Operasional',
+            'payee' => $expense->payee ?: '—', 'description' => trim($expense->category_name.' · '.($expense->description ?? '')), 'amount' => (float) $expense->total,
+            'status' => $expense->status, 'order_id' => null,
+        ])->merge($supplierPayments->map(fn ($payment) => (object) [
+            'id' => null, 'occurred_at' => $payment->occurred_at, 'reference' => $payment->payment_number, 'kind' => 'Pembayaran pembelian',
+            'payee' => $payment->supplier_name, 'description' => $payment->bill_number.' · '.($payment->method === 'cash' ? 'Tunai' : 'Transfer bank'),
+            'amount' => (float) $payment->amount, 'status' => 'posted', 'order_id' => $payment->purchase_order_id,
+        ]))->sortByDesc('occurred_at')->values();
         $sales = (float) DB::table('sales')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('status', 'completed')
             ->whereBetween('sold_at', [$start, $end])->sum(DB::raw('grand_total - tax_total'));
         $grossProfit = (float) DB::table('sale_items')->join('sales', 'sales.id', '=', 'sale_items.sale_id')
@@ -48,7 +76,10 @@ class ExpenseController extends Controller
             ->sum(DB::raw('sale_items.line_total - sale_items.unit_cost_snapshot * sale_items.quantity'));
 
         return view('expenses.index', [
-            'expenses' => $expenses, 'byCategory' => $byCategory, 'total' => $total, 'month' => $month,
+            'expenses' => $expenses, 'cashOutflows' => $cashOutflows, 'purchaseBills' => $purchaseBills,
+            'supplierPaymentsTotal' => $supplierPaymentsTotal, 'cashOutflowTotal' => $total + $supplierPaymentsTotal,
+            'purchasesReceivedTotal' => (float) $purchaseBills->sum('total'),
+            'byCategory' => $byCategory, 'total' => $total, 'month' => $month,
             'monthLabel' => $start->locale('id')->translatedFormat('F Y'), 'categories' => self::CATEGORIES,
             'sales' => $sales, 'grossProfit' => $grossProfit, 'netProfit' => $grossProfit - $total,
         ]);

@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ShiftController extends Controller
@@ -23,30 +25,33 @@ class ShiftController extends Controller
         return view('shifts.index', compact('openShift', 'shifts'));
     }
 
-    public function open(Request $request): RedirectResponse
+    public function open(Request $request): RedirectResponse|JsonResponse
     {
         $tenant = $request->attributes->get('tenant'); $outlet = $request->attributes->get('outlet');
         $data = $request->validate(['opening_cash' => ['required', 'numeric', 'min:0', 'max:99999999999999']]);
-        if (($outlet->location_type ?? 'outlet') === 'warehouse') return back()->withErrors(['shift' => 'Gudang tidak memakai shift kasir.']);
+        if (($outlet->location_type ?? 'outlet') === 'warehouse') throw ValidationException::withMessages(['shift' => 'Gudang tidak memakai shift kasir.']);
         $exists = DB::table('cash_shifts')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)
             ->where('cashier_user_id', auth()->id())->where('status', 'open')->exists();
-        if ($exists) return back()->withErrors(['shift' => 'Shift masih terbuka. Tutup dulu sebelum membuka shift baru.']);
+        if ($exists) throw ValidationException::withMessages(['shift' => 'Shift masih terbuka. Tutup dulu sebelum membuka shift baru.']);
 
+        $openedAt = now($tenant->timezone);
         DB::table('cash_shifts')->insert([
             'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id,
-            'cashier_user_id' => auth()->id(), 'opened_at' => now($tenant->timezone),
+            'cashier_user_id' => auth()->id(), 'opened_at' => $openedAt,
             'opening_cash' => $data['opening_cash'], 'status' => 'open', 'created_at' => now(), 'updated_at' => now(),
         ]);
+        if ($request->expectsJson()) return response()->json(['message' => 'Shift dibuka. Kas awal sudah dicatat.', 'opened_at' => $openedAt->format('H:i')]);
+
         return redirect()->route('pos.index')->with('success', 'Shift dibuka. Kas awal sudah dicatat.');
     }
 
-    public function close(Request $request): RedirectResponse
+    public function close(Request $request): RedirectResponse|JsonResponse
     {
         $tenant = $request->attributes->get('tenant'); $outlet = $request->attributes->get('outlet');
         $data = $request->validate(['counted_cash' => ['required', 'numeric', 'min:0', 'max:99999999999999'], 'close_note' => ['nullable', 'string', 'max:1000']]);
         $shift = DB::table('cash_shifts')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)
             ->where('cashier_user_id', auth()->id())->where('status', 'open')->lockForUpdate()->first();
-        if (! $shift) return back()->withErrors(['shift' => 'Tidak ada shift terbuka.']);
+        if (! $shift) throw ValidationException::withMessages(['shift' => 'Tidak ada shift terbuka.']);
 
         $cashSales = DB::table('payment_allocations')->join('payments', 'payments.id', '=', 'payment_allocations.payment_id')
             ->join('sales', 'sales.id', '=', 'payment_allocations.sale_id')
@@ -63,11 +68,15 @@ class ShiftController extends Controller
             ->where('journal_entries.tenant_id', $tenant->id)->where('journal_entries.cash_shift_id', $shift->id)->whereIn('journal_entries.status', ['posted', 'reversed'])
             ->where('chart_of_accounts.code', '1010')->sum(DB::raw('journal_lines.debit - journal_lines.credit'));
         $expected = (float) $shift->opening_cash + (float) $cashSales - $cashExpenses - $cashSupplierPayments + $cashRefunds - $cashSaleReturns + $otherCashMovements;
+        $difference = (float) $data['counted_cash'] - $expected;
         DB::table('cash_shifts')->where('id', $shift->id)->update([
             'closed_at' => now($tenant->timezone), 'expected_cash' => $expected,
-            'counted_cash' => $data['counted_cash'], 'cash_difference' => (float) $data['counted_cash'] - $expected,
+            'counted_cash' => $data['counted_cash'], 'cash_difference' => $difference,
             'close_note' => $data['close_note'] ?? null, 'status' => 'closed', 'updated_at' => now(),
         ]);
-        return back()->with('success', 'Shift ditutup. Selisih kas: Rp '.number_format((float) $data['counted_cash'] - $expected, 0, ',', '.').'.');
+        $message = 'Shift ditutup. Selisih kas: Rp '.number_format($difference, 0, ',', '.').'.';
+        if ($request->expectsJson()) return response()->json(['message' => $message, 'expected_cash' => $expected, 'difference' => $difference]);
+
+        return back()->with('success', $message);
     }
 }

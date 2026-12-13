@@ -8,11 +8,13 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use App\Support\CsvDownload;
+use Throwable;
 
 class PurchasingController extends Controller
 {
@@ -134,9 +136,39 @@ class PurchasingController extends Controller
     {
         $tenant = $request->attributes->get('tenant');
         $suppliers = DB::table('suppliers')->where('tenant_id', $tenant->id)->where('is_active', true)->whereNull('deleted_at')->orderBy('name')->get();
-        $variants = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')->where('products.tenant_id', $tenant->id)->where('products.is_active', true)->where('products.track_stock', true)->whereNull('products.deleted_at')->orderBy('products.name')->get(['product_variants.id', 'products.name', 'products.sku', 'product_variants.cost_price']);
+        $variants = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')->join('units', 'units.id', '=', 'products.base_unit_id')
+            ->where('products.tenant_id', $tenant->id)->where('products.track_stock', true)->whereNull('products.deleted_at')->orderBy('products.name')
+            ->get(['product_variants.id', 'products.name as product_name', 'products.sku as product_sku', 'product_variants.name as variant_name', 'product_variants.sku as variant_sku', 'product_variants.cost_price', 'units.precision']);
+        $repeatSource = null;
+        $initialItems = [];
+        $sourceId = (string) $request->query('repeat_from', '');
+        if ($sourceId !== '') {
+            $repeatSource = DB::table('purchase_orders')->where('tenant_id', $tenant->id)->where('outlet_id', $request->attributes->get('outlet')->id)->where('id', $sourceId)->first();
+            abort_unless($repeatSource, 404);
+            if (! $suppliers->contains('id', $repeatSource->supplier_id)) {
+                $sourceSupplier = DB::table('suppliers')->where('tenant_id', $tenant->id)->where('id', $repeatSource->supplier_id)->first();
+                if ($sourceSupplier) {
+                    $suppliers->push($sourceSupplier);
+                }
+            }
+            $initialItems = DB::table('purchase_order_items')->join('units', 'units.id', '=', 'purchase_order_items.unit_id')->where('purchase_order_id', $repeatSource->id)->orderBy('purchase_order_items.created_at')->get()
+                ->map(fn ($item) => ['variant_id' => $item->product_variant_id, 'quantity' => round((float) $item->ordered_quantity, (int) $item->precision), 'unit_cost' => (float) $item->unit_cost, 'precision' => (int) $item->precision])->values()->all();
+            $missingVariantIds = collect($initialItems)->pluck('variant_id')->diff($variants->pluck('id'))->values();
+            if ($missingVariantIds->isNotEmpty()) {
+                $historicalVariants = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')->join('units', 'units.id', '=', 'products.base_unit_id')
+                    ->where('products.tenant_id', $tenant->id)->whereIn('product_variants.id', $missingVariantIds)->orderBy('products.name')
+                    ->get(['product_variants.id', 'products.name as product_name', 'products.sku as product_sku', 'product_variants.name as variant_name', 'product_variants.sku as variant_sku', 'product_variants.cost_price', 'units.precision']);
+                $variants = $variants->concat($historicalVariants)->values();
+            }
+        }
+        $variantOptions = $variants->map(fn ($variant) => [
+            'id' => $variant->id,
+            'label' => $variant->product_name.($variant->variant_name && $variant->variant_name !== 'Default' ? ' — '.$variant->variant_name : '').' · '.($variant->variant_sku ?: $variant->product_sku),
+            'cost' => (float) $variant->cost_price,
+            'precision' => (int) $variant->precision,
+        ])->values()->all();
 
-        return view('purchasing.create', compact('suppliers', 'variants'));
+        return view('purchasing.create', compact('suppliers', 'variantOptions', 'repeatSource', 'initialItems'));
     }
 
     public function store(Request $request): RedirectResponse
@@ -151,12 +183,18 @@ class PurchasingController extends Controller
             $lines = [];
             $subtotal = 0.0;
             foreach ($data['items'] as $row) {
-                $variant = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')->where('products.tenant_id', $tenant->id)->where('product_variants.id', $row['variant_id'])->first(['product_variants.id', 'product_variants.sku', 'products.name', 'products.base_unit_id']);
+                $variant = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')->join('units', 'units.id', '=', 'products.base_unit_id')->where('products.tenant_id', $tenant->id)->where('product_variants.id', $row['variant_id'])->first(['product_variants.id', 'product_variants.sku', 'products.name', 'products.base_unit_id', 'units.precision']);
                 if (! $variant) {
                     throw ValidationException::withMessages(['items' => 'Ada produk yang tidak ditemukan di usaha ini.']);
-                }                $lineTotal = round((float) $row['quantity'] * (float) $row['unit_cost'], 2);
+                }
+                $precision = (int) $variant->precision;
+                $quantity = round((float) $row['quantity'], $precision);
+                if (abs((float) $row['quantity'] - $quantity) > 0.0000001) {
+                    throw ValidationException::withMessages(['items' => $variant->name.' hanya menerima maksimal '.$precision.' angka desimal sesuai satuannya.']);
+                }
+                $lineTotal = round($quantity * (float) $row['unit_cost'], 2);
                 $subtotal += $lineTotal;
-                $lines[] = ['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'purchase_order_id' => $orderId,                    'product_variant_id' => $variant->id, 'sku_snapshot' => $variant->sku, 'name_snapshot' => $variant->name,                    'ordered_quantity' => $row['quantity'], 'unit_id' => $variant->base_unit_id, 'unit_cost' => $row['unit_cost'],                    'received_quantity' => 0, 'line_total' => $lineTotal, 'created_at' => $now, 'updated_at' => $now];
+                $lines[] = ['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'purchase_order_id' => $orderId,                    'product_variant_id' => $variant->id, 'sku_snapshot' => $variant->sku, 'name_snapshot' => $variant->name,                    'ordered_quantity' => $quantity, 'unit_id' => $variant->base_unit_id, 'unit_cost' => $row['unit_cost'],                    'received_quantity' => 0, 'line_total' => $lineTotal, 'created_at' => $now, 'updated_at' => $now];
             }            DB::table('purchase_orders')->insert(['id' => $orderId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'supplier_id' => $data['supplier_id'],                'po_number' => $this->nextNumber($tenant->id, $outlet->id, 'purchase_order', 'PO', $now),                'status' => 'draft', 'needed_at' => $data['needed_at'] ?? null, 'subtotal' => $subtotal, 'discount_total' => 0,                'total' => $subtotal, 'created_by_user_id' => auth()->id(), 'created_at' => $now, 'updated_at' => $now]);
             DB::table('purchase_order_items')->insert($lines);
             $this->audit($tenant->id, $outlet->id, 'purchase_order.created', $orderId, ['total' => $subtotal], $now);
@@ -204,12 +242,22 @@ class PurchasingController extends Controller
         $order = DB::table('purchase_orders')->join('suppliers', 'suppliers.id', '=', 'purchase_orders.supplier_id')->where('purchase_orders.tenant_id', $tenant->id)->where('purchase_orders.outlet_id', $outlet->id)->where('purchase_orders.id', $id)->select('purchase_orders.*', 'suppliers.name as supplier_name', 'suppliers.payment_terms_days')->first();
         abort_unless($order !== null, 404);
         $items = DB::table('purchase_order_items')->where('purchase_order_id', $id)->orderBy('created_at')->get();
+        if ($request->boolean('modal') && $order->status === 'received') {
+            return view('purchasing._completed-order-detail', compact('order', 'items'));
+        }
         $bills = DB::table('supplier_bills')->where('tenant_id', $tenant->id)->where('purchase_order_id', $id)->orderBy('billed_at')->get();
+        $billPayments = DB::table('payment_allocations')->join('payments', 'payments.id', '=', 'payment_allocations.payment_id')
+            ->where('payment_allocations.tenant_id', $tenant->id)->whereIn('payment_allocations.supplier_bill_id', $bills->pluck('id'))
+            ->orderBy('payments.created_at')->get(['payment_allocations.supplier_bill_id', 'payments.id', 'payments.method', 'payments.amount', 'payments.metadata'])
+            ->groupBy('supplier_bill_id');
 
-        $batchTracked = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')->whereIn('product_variants.id', $items->pluck('product_variant_id')->filter()->all())
-            ->where('products.track_batch', true)->pluck('product_variants.id')->all();
+        $batchTracked = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')
+            ->leftJoin('product_categories', 'product_categories.id', '=', 'products.category_id')->where('products.tenant_id', $tenant->id)->whereIn('product_variants.id', $items->pluck('product_variant_id')->filter()->all())
+            ->get(['product_variants.id', 'products.track_stock', 'products.track_batch', 'product_categories.name as category_name'])
+            ->filter(fn ($product) => (bool) $product->track_stock && ((bool) $product->track_batch || StockBatches::categoryRequiresExpiry($product->category_name)))
+            ->pluck('id')->all();
 
-        return view('purchasing.show', compact('order', 'items', 'bills', 'batchTracked'));
+        return view('purchasing.show', compact('order', 'items', 'bills', 'batchTracked', 'billPayments'));
     }
 
     public function approve(Request $request, string $id): RedirectResponse
@@ -265,7 +313,13 @@ class PurchasingController extends Controller
                 }                $receiveLines[] = [$item, $quantity];
             }            if ($receiveLines === []) {
                 throw ValidationException::withMessages(['quantities' => 'Isi jumlah barang yang diterima.']);
-            }            $receiptId = (string) Str::uuid();
+            }
+            $batchProducts = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')
+                ->leftJoin('product_categories', 'product_categories.id', '=', 'products.category_id')->where('products.tenant_id', $tenant->id)
+                ->whereIn('product_variants.id', collect($receiveLines)->map(fn ($line) => $line[0]->product_variant_id)->unique()->all())
+                ->get(['product_variants.id as variant_id', 'products.id as product_id', 'products.track_stock', 'products.track_batch', 'product_categories.name as category_name'])->keyBy('variant_id');
+            $autoTrackedProducts = [];
+            $receiptId = (string) Str::uuid();
             $receiptNumber = $this->nextNumber($tenant->id, $outlet->id, 'goods_receipt', 'GRN', $now);
             DB::table('goods_receipts')->insert(['id' => $receiptId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'purchase_order_id' => $id,                'supplier_id' => $order->supplier_id, 'receipt_number' => $receiptNumber, 'status' => 'posted', 'received_at' => $now,                'created_by_user_id' => auth()->id(), 'created_at' => $now, 'updated_at' => $now]);
             $billTotal = 0.0;
@@ -277,6 +331,11 @@ class PurchasingController extends Controller
                 DB::table('goods_receipt_items')->insert(['id' => $receiptItemId, 'tenant_id' => $tenant->id, 'goods_receipt_id' => $receiptId, 'purchase_order_item_id' => $item->id,                    'product_variant_id' => $item->product_variant_id, 'name_snapshot' => $item->name_snapshot, 'quantity' => $quantity,                    'unit_id' => $item->unit_id, 'base_quantity' => $quantity, 'unit_cost' => $item->unit_cost, 'condition' => 'good',                    'created_at' => $now, 'updated_at' => $now]);
                 DB::table('purchase_order_items')->where('id', $item->id)->update(['received_quantity' => round((float) $item->received_quantity + $quantity, 4), 'updated_at' => $now]);
                 $billItems[] = ['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'goods_receipt_item_id' => $receiptItemId,                    'product_variant_id' => $item->product_variant_id, 'description_snapshot' => $item->name_snapshot,                    'quantity' => $quantity, 'unit_cost' => $item->unit_cost, 'line_total' => $lineValue, 'created_at' => $now, 'updated_at' => $now];
+                $batchProduct = $batchProducts->get($item->product_variant_id);
+                if ($batchProduct && (bool) $batchProduct->track_stock && StockBatches::categoryRequiresExpiry($batchProduct->category_name) && ! (bool) $batchProduct->track_batch && ! isset($autoTrackedProducts[$batchProduct->product_id])) {
+                    StockBatches::enable($tenant->id, $batchProduct->product_id, $now);
+                    $autoTrackedProducts[$batchProduct->product_id] = true;
+                }
                 $movementId = $this->increaseStock($tenant->id, $outlet->id, $item, $quantity, $lineValue, $receiptId, $receiptItemId, $now);
                 if ($item->product_variant_id && StockBatches::tracked($tenant->id, $item->product_variant_id)) {
                     $batchInput = $data['batches'][$item->id] ?? [];
@@ -300,43 +359,164 @@ class PurchasingController extends Controller
             $this->audit($tenant->id, $outlet->id, 'purchase_order.received', $id, ['receipt' => $receiptNumber, 'value' => $billTotal], $now);
         }, attempts: 3);
 
-        return redirect()->route('purchasing.show', $id)->with('success', 'Barang diterima. Stok bertambah dan tagihan supplier sudah dibuat.');
+        return redirect()->route('purchasing.index')->with('success', 'Barang diterima. Stok bertambah dan tagihan supplier sudah dibuat.');
     }
 
     public function pay(Request $request, string $billId): RedirectResponse
     {
         $tenant = $request->attributes->get('tenant');
         $outlet = $request->attributes->get('outlet');
-        $data = $request->validate(['method' => ['required', 'in:cash,bank_transfer'], 'amount' => ['required', 'numeric', 'gt:0', 'max:99999999999999']]);
-        $orderId = DB::transaction(function () use ($tenant, $outlet, $billId, $data) {
-            $now = now($tenant->timezone);
-            AccountingPeriod::assertOpen($tenant->id, $now);
-            $bill = DB::table('supplier_bills')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('id', $billId)->lockForUpdate()->first();
-            abort_unless($bill && in_array($bill->status, ['open', 'partial'], true), 422, 'Tagihan ini sudah lunas atau tidak bisa dibayar.');
-            $amount = round((float) $data['amount'], 2);
-            if ($amount > round((float) $bill->balance_due, 2)) {
-                throw ValidationException::withMessages(['amount' => 'Nominal melebihi sisa tagihan.']);
-            }            $accountType = $data['method'] === 'cash' ? 'cash' : 'bank';
-            $cashAccount = DB::table('cash_accounts')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('type', $accountType)->where('is_active', true)->first();
-            if (! $cashAccount || ! $cashAccount->chart_account_id) {
-                throw ValidationException::withMessages(['method' => 'Akun metode pembayaran belum disiapkan.']);
-            }            $payable = DB::table('chart_of_accounts')->where('tenant_id', $tenant->id)->where('code', '2010')->first();
-            $sequence = DB::table('payment_allocations')->where('tenant_id', $tenant->id)->where('supplier_bill_id', $bill->id)->count() + 1;
-            $paymentNumber = 'PAYS-'.$bill->bill_number.'-'.str_pad((string) $sequence, 2, '0', STR_PAD_LEFT);
-            $paymentId = (string) Str::uuid();
-            $openShift = $data['method'] === 'cash' ? DB::table('cash_shifts')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('cashier_user_id', auth()->id())->where('status', 'open')->first() : null;
-            DB::table('payments')->insert(['id' => $paymentId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'cash_shift_id' => $openShift?->id, 'cash_account_id' => $cashAccount->id,                'confirmed_by_user_id' => auth()->id(), 'payment_number' => $paymentNumber, 'method' => $data['method'], 'status' => 'confirmed',                'amount' => $amount, 'received_at' => $now, 'confirmed_at' => $now, 'idempotency_key' => 'supplier-bill:'.$bill->id.':'.$sequence,                'created_at' => $now, 'updated_at' => $now]);
-            DB::table('payment_allocations')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'payment_id' => $paymentId, 'supplier_bill_id' => $bill->id,                'amount' => $amount, 'created_at' => $now, 'updated_at' => $now]);
-            $paid = round((float) $bill->paid_total + $amount, 2);
-            $balance = round((float) $bill->total - $paid, 2);
-            DB::table('supplier_bills')->where('id', $bill->id)->update(['paid_total' => $paid, 'balance_due' => $balance, 'status' => $balance <= 0 ? 'paid' : 'partial', 'updated_at' => $now]);
-            $this->postJournal($tenant->id, $outlet->id, 'PAY-'.$paymentNumber, 'Pembayaran tagihan '.$bill->bill_number, 'supplier_payment', $paymentId, 'supplier-payment:'.$paymentId.':journal', [[$payable->id, $amount, 0], [$cashAccount->chart_account_id, 0, $amount]], $now);
-            $this->audit($tenant->id, $outlet->id, 'supplier_bill.paid', $bill->id, ['amount' => $amount, 'payment' => $paymentNumber], $now);
+        $data = $request->validate([
+            'method' => ['required', 'in:cash,bank_transfer'],
+            'amount' => ['required', 'numeric', 'gt:0', 'max:99999999999999'],
+            'payment_proof' => ['required_if:method,bank_transfer', 'nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
+        ]);
+        $proofPath = $this->storeSupplierPaymentProof($request, $tenant->id, $data['method']);
 
-            return $bill->purchase_order_id;
-        }, attempts: 3);
+        try {
+            $orderId = DB::transaction(function () use ($tenant, $outlet, $billId, $data, $proofPath) {
+                $now = now($tenant->timezone);
+                AccountingPeriod::assertOpen($tenant->id, $now);
+                $bill = DB::table('supplier_bills')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('id', $billId)->lockForUpdate()->first();
+                abort_unless($bill && in_array($bill->status, ['open', 'partial'], true), 422, 'Tagihan ini sudah lunas atau tidak bisa dibayar.');
+                $amount = round((float) $data['amount'], 2);
+                if ($amount > round((float) $bill->balance_due, 2)) {
+                    throw ValidationException::withMessages(['amount' => 'Nominal melebihi sisa tagihan.']);
+                }
+                $this->recordSupplierBillPayment($tenant->id, $outlet->id, $bill, $data['method'], $amount, $now, $proofPath);
 
-        return $orderId ? redirect()->route('purchasing.show', $orderId)->with('success', 'Pembayaran supplier berhasil dicatat.') : back()->with('success', 'Pembayaran supplier berhasil dicatat.');
+                return $bill->purchase_order_id;
+            }, attempts: 3);
+        } catch (Throwable $exception) {
+            if ($proofPath) {
+                Storage::disk('local')->delete($proofPath);
+            }
+
+            throw $exception;
+        }
+
+        return redirect()->route('purchasing.index')->with('success', 'Pembayaran supplier berhasil dicatat.');
+    }
+
+    public function payAllBills(Request $request, string $id): RedirectResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $outlet = $request->attributes->get('outlet');
+        $data = $request->validate([
+            'method' => ['required', 'in:cash,bank_transfer'],
+            'payment_proof' => ['required_if:method,bank_transfer', 'nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
+        ]);
+        $proofPath = $this->storeSupplierPaymentProof($request, $tenant->id, $data['method']);
+
+        try {
+            $result = DB::transaction(function () use ($tenant, $outlet, $id, $data, $proofPath) {
+                $now = now($tenant->timezone);
+                AccountingPeriod::assertOpen($tenant->id, $now);
+
+                $order = DB::table('purchase_orders')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('id', $id)->lockForUpdate()->first();
+                abort_unless($order, 404);
+
+                $bills = DB::table('supplier_bills')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)
+                    ->where('purchase_order_id', $order->id)->whereIn('status', ['open', 'partial'])->where('balance_due', '>', 0)
+                    ->orderBy('billed_at')->lockForUpdate()->get();
+
+                if ($bills->isEmpty()) {
+                    throw ValidationException::withMessages(['bills' => 'Tidak ada sisa tagihan supplier yang perlu dibayar.']);
+                }
+
+                $totalPaid = 0.0;
+                foreach ($bills as $bill) {
+                    $amount = round((float) $bill->balance_due, 2);
+                    $this->recordSupplierBillPayment($tenant->id, $outlet->id, $bill, $data['method'], $amount, $now, $proofPath);
+                    $totalPaid += $amount;
+                }
+
+                return ['order_id' => $order->id, 'count' => $bills->count(), 'amount' => round($totalPaid, 2)];
+            }, attempts: 3);
+        } catch (Throwable $exception) {
+            if ($proofPath) {
+                Storage::disk('local')->delete($proofPath);
+            }
+
+            throw $exception;
+        }
+
+        return redirect()->route('purchasing.index')->with('success', $result['count'].' tagihan supplier berhasil dibayar sekaligus (Rp '.number_format($result['amount'], 0, ',', '.').').');
+    }
+
+    public function supplierBillPaymentProof(Request $request, string $billId, string $paymentId): StreamedResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $outlet = $request->attributes->get('outlet');
+        $metadata = DB::table('payments')->join('payment_allocations', 'payment_allocations.payment_id', '=', 'payments.id')
+            ->join('supplier_bills', 'supplier_bills.id', '=', 'payment_allocations.supplier_bill_id')
+            ->where('payments.tenant_id', $tenant->id)->where('supplier_bills.tenant_id', $tenant->id)
+            ->where('supplier_bills.outlet_id', $outlet->id)->where('supplier_bills.id', $billId)->where('payments.id', $paymentId)
+            ->value('payments.metadata');
+        abort_unless($metadata, 404);
+
+        $path = (json_decode($metadata, true) ?: [])['proof_path'] ?? null;
+        abort_unless(is_string($path) && str_starts_with($path, 'payment-proofs/'.$tenant->id.'/') && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->download($path, basename($path));
+    }
+
+    private function recordSupplierBillPayment(string $tenantId, string $outletId, object $bill, string $method, float $amount, Carbon $now, ?string $proofPath = null): void
+    {
+        $accountType = $method === 'cash' ? 'cash' : 'bank';
+        $cashAccount = DB::table('cash_accounts')->where('tenant_id', $tenantId)->where('outlet_id', $outletId)->where('type', $accountType)->where('is_active', true)->first();
+        if (! $cashAccount || ! $cashAccount->chart_account_id) {
+            throw ValidationException::withMessages(['method' => 'Akun metode pembayaran belum disiapkan.']);
+        }
+
+        $payable = DB::table('chart_of_accounts')->where('tenant_id', $tenantId)->where('code', '2010')->first();
+        if (! $payable) {
+            throw ValidationException::withMessages(['method' => 'Akun hutang supplier belum disiapkan.']);
+        }
+
+        $sequence = DB::table('payment_allocations')->where('tenant_id', $tenantId)->where('supplier_bill_id', $bill->id)->count() + 1;
+        $paymentNumber = 'PAYS-'.$bill->bill_number.'-'.str_pad((string) $sequence, 2, '0', STR_PAD_LEFT);
+        $paymentId = (string) Str::uuid();
+        $openShift = $method === 'cash' ? DB::table('cash_shifts')->where('tenant_id', $tenantId)->where('outlet_id', $outletId)->where('cashier_user_id', auth()->id())->where('status', 'open')->first() : null;
+
+        DB::table('payments')->insert([
+            'id' => $paymentId, 'tenant_id' => $tenantId, 'outlet_id' => $outletId, 'cash_shift_id' => $openShift?->id,
+            'cash_account_id' => $cashAccount->id, 'confirmed_by_user_id' => auth()->id(), 'payment_number' => $paymentNumber,
+            'method' => $method, 'status' => 'confirmed', 'amount' => $amount, 'received_at' => $now, 'confirmed_at' => $now,
+            'idempotency_key' => 'supplier-bill:'.$bill->id.':'.$sequence,
+            'metadata' => $proofPath ? json_encode(['proof_path' => $proofPath]) : null,
+            'created_at' => $now, 'updated_at' => $now,
+        ]);
+
+        DB::table('payment_allocations')->insert([
+            'id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'payment_id' => $paymentId,
+            'supplier_bill_id' => $bill->id, 'amount' => $amount, 'created_at' => $now, 'updated_at' => $now,
+        ]);
+
+        $paid = round((float) $bill->paid_total + $amount, 2);
+        $balance = round((float) $bill->total - $paid, 2);
+        DB::table('supplier_bills')->where('id', $bill->id)->update([
+            'paid_total' => $paid, 'balance_due' => $balance, 'status' => $balance <= 0 ? 'paid' : 'partial', 'updated_at' => $now,
+        ]);
+
+        $this->postJournal($tenantId, $outletId, 'PAY-'.$paymentNumber, 'Pembayaran tagihan '.$bill->bill_number, 'supplier_payment', $paymentId,
+            'supplier-payment:'.$paymentId.':journal', [[$payable->id, $amount, 0], [$cashAccount->chart_account_id, 0, $amount]], $now);
+        $this->audit($tenantId, $outletId, 'supplier_bill.paid', $bill->id, ['amount' => $amount, 'payment' => $paymentNumber], $now);
+    }
+
+    private function storeSupplierPaymentProof(Request $request, string $tenantId, string $method): ?string
+    {
+        if (! $request->hasFile('payment_proof')) {
+            return null;
+        }
+        if ($method !== 'bank_transfer') {
+            throw ValidationException::withMessages(['payment_proof' => 'Lampiran bukti hanya digunakan untuk transfer bank.']);
+        }
+
+        $file = $request->file('payment_proof');
+        $extension = $file->extension();
+
+        return $file->storeAs('payment-proofs/'.$tenantId, Str::uuid().'.'.$extension, 'local');
     }
 
     /**     * Stok bertambah dengan biaya rata-rata bergerak; buku besar stok bersifat append-only.     */
