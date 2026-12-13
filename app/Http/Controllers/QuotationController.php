@@ -224,6 +224,14 @@ class QuotationController extends Controller
     }
 
     /**
+     * @return \Illuminate\Support\Collection<int, object>
+     */
+    public function catalogFor(string $tenantId, string $outletId)
+    {
+        return $this->catalog($tenantId, $outletId);
+    }
+
+    /**
      * Produk aktif dengan harga eceran satuan dasar (harga outlet menang atas harga umum).
      *
      * @return \Illuminate\Support\Collection<int, object>

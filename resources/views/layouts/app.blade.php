@@ -25,6 +25,9 @@
         $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'PIN diskon', 'href' => route('approval-pin.edit'), 'icon' => 'check', 'active' => request()->routeIs('approval-pin.*')];
         $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'Kelompok harga', 'href' => route('price-groups.index'), 'icon' => 'wallet', 'active' => request()->routeIs('price-groups.*')];
         $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'Penawaran harga', 'href' => route('quotations.index'), 'icon' => 'receipt', 'active' => request()->routeIs('quotations.*')];
+        $sidebarLinks[] = ['group' => 'CICILAN SYARIAH', 'label' => 'Akad cicilan', 'href' => route('installments.index'), 'icon' => 'receipt', 'active' => request()->routeIs('installments.index', 'installments.create', 'installments.show')];
+        $sidebarLinks[] = ['group' => 'CICILAN SYARIAH', 'label' => 'Simulasi cicilan', 'href' => route('installments.simulate'), 'icon' => 'check', 'active' => request()->routeIs('installments.simulate')];
+        $sidebarLinks[] = ['group' => 'CICILAN SYARIAH', 'label' => 'Pengaturan cicilan', 'href' => route('installments.settings'), 'icon' => 'wallet', 'active' => request()->routeIs('installments.settings*')];
         $sidebarLinks[] = ['group' => 'SEWA ALAT', 'label' => 'Transaksi sewa', 'href' => route('rentals.index'), 'icon' => 'receipt', 'active' => request()->routeIs('rentals.index', 'rentals.create', 'rentals.show')];
         $sidebarLinks[] = ['group' => 'SEWA ALAT', 'label' => 'Daftar alat sewa', 'href' => route('rentals.items'), 'icon' => 'box', 'active' => request()->routeIs('rentals.items*', 'rentals.units.*')];
         $sidebarLinks[] = ['group' => 'SEWA ALAT', 'label' => 'Laporan sewa', 'href' => route('rentals.report'), 'icon' => 'check', 'active' => request()->routeIs('rentals.report')];

@@ -19,6 +19,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\FeatureHubController;
 use App\Http\Controllers\PosController;
+use App\Http\Controllers\InstallmentController;
 use App\Http\Controllers\QuotationController;
 use App\Http\Controllers\RentalController;
 use App\Http\Controllers\RentalItemController;
@@ -154,6 +155,24 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/{id}/status', [QuotationController::class, 'transition'])->name('transition');
         Route::post('/{id}/extend', [QuotationController::class, 'extend'])->name('extend');
         Route::post('/{id}/convert', [QuotationController::class, 'convert'])->name('convert');
+    });
+    Route::middleware('role:owner,manager')->prefix('installments')->name('installments.')->group(function () {
+        Route::get('/', [InstallmentController::class, 'index'])->name('index');
+        Route::get('/settings', [InstallmentController::class, 'settings'])->name('settings');
+        Route::put('/settings', [InstallmentController::class, 'saveSettings'])->name('settings.save');
+        Route::get('/simulate', [InstallmentController::class, 'simulate'])->name('simulate');
+        Route::get('/create', [InstallmentController::class, 'create'])->name('create');
+        Route::post('/', [InstallmentController::class, 'store'])->name('store');
+        Route::get('/{id}', [InstallmentController::class, 'show'])->name('show');
+        Route::get('/{id}/contract', [InstallmentController::class, 'printContract'])->name('contract');
+        Route::get('/{id}/receipts/{paymentId}', [InstallmentController::class, 'printReceipt'])->name('receipt');
+        Route::post('/{id}/approve', [InstallmentController::class, 'approve'])->name('approve');
+        Route::post('/{id}/reject', [InstallmentController::class, 'reject'])->name('reject');
+        Route::post('/{id}/activate', [InstallmentController::class, 'activate'])->name('activate');
+        Route::post('/{id}/pay', [InstallmentController::class, 'pay'])->name('pay');
+        Route::post('/{id}/schedules/{scheduleId}/late', [InstallmentController::class, 'markLate'])->name('late');
+        Route::post('/{id}/restructure', [InstallmentController::class, 'restructure'])->name('restructure');
+        Route::post('/{id}/settle', [InstallmentController::class, 'settle'])->name('settle');
     });
     Route::middleware('role:owner,manager')->prefix('rentals')->name('rentals.')->group(function () {
         Route::get('/', [RentalController::class, 'index'])->name('index');
