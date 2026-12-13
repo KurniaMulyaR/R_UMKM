@@ -3,7 +3,7 @@
 @section('crumb','Payroll')
 @section('content')
 @php $rp = fn ($n) => 'Rp '.number_format($n, 0, ',', '.'); $label = ['draft' => 'Draft', 'posted' => 'Diposting', 'paid' => 'Dibayar']; @endphp
-<div class="page-heading"><div><div class="eyebrow">DATA USAHA</div><h1>Payroll</h1><p>Gaji bulanan {{ $activeCount }} karyawan aktif.</p></div><a class="btn btn-secondary" href="{{ route('employees.index') }}">Karyawan</a></div>
+<div class="page-heading"><div><div class="eyebrow">DATA USAHA</div><h1>Payroll</h1><p>Gaji bulanan {{ $activeCount }} karyawan aktif.</p></div></div>
 <form method="post" action="{{ route('payroll.store') }}" class="card section-card" style="display:flex;gap:12px;align-items:end;flex-wrap:wrap">@csrf
     <label style="max-width:200px">Periode<input type="month" name="period" value="{{ now()->format('Y-m') }}" required></label>
     <button class="btn btn-primary">Buat draft payroll</button>

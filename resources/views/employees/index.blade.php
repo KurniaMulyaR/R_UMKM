@@ -4,7 +4,7 @@
 @section('content')
 @php $rp = fn ($n) => 'Rp '.number_format($n, 0, ',', '.'); @endphp
 <div class="page-heading"><div><div class="eyebrow">DATA USAHA</div><h1>Karyawan</h1><p>Data karyawan, gaji pokok, dan evaluasi berkala.</p></div>
-    <div style="display:flex;gap:8px"><a class="btn btn-secondary" href="{{ route('payroll.index') }}">Payroll</a><button class="btn btn-primary" type="button" onclick="document.querySelector('#employee-form').classList.toggle('open')">＋ Tambah karyawan</button></div></div>
+    <button class="btn btn-primary" type="button" onclick="document.querySelector('#employee-form').classList.toggle('open')">＋ Tambah karyawan</button></div>
 <div id="employee-form" class="card form-card product-form">
     <h2>Karyawan baru</h2>
     <form method="post" action="{{ route('employees.store') }}">@csrf

@@ -21,7 +21,7 @@ const searchInput = ref(null);
 const searchResults = computed(() => {
     const query = searchQuery.value.trim().toLocaleLowerCase('id');
     const links = props.links.filter((link) => link.href);
-    if (!query) return links.slice(0, 6);
+    if (!query) return links.filter((link) => !link.searchOnly).slice(0, 6);
     return links.filter((link) => `${link.label} ${link.group}`.toLocaleLowerCase('id').includes(query)).slice(0, 8);
 });
 

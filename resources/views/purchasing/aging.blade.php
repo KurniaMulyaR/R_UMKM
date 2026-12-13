@@ -3,7 +3,7 @@
 @section('crumb','Umur hutang')
 @section('content')
 @php $rp = fn ($n) => 'Rp '.number_format($n, 0, ',', '.'); @endphp
-<div class="page-heading"><div><div class="eyebrow">PEMBELIAN</div><h1>Umur hutang</h1><p>Tagihan supplier yang belum lunas, dikelompokkan menurut keterlambatan dari jatuh tempo.</p></div><a class="btn btn-secondary" href="{{ route('purchasing.index') }}">Pesanan beli</a></div>
+<div class="page-heading"><div><div class="eyebrow">PEMBELIAN</div><h1>Umur hutang</h1><p>Tagihan supplier yang belum lunas, dikelompokkan menurut keterlambatan dari jatuh tempo.</p></div></div>
 <div class="feature-summary" style="grid-template-columns:repeat(5,minmax(0,1fr))">
     @foreach($buckets as $key => $label)
         <div class="card feature-stat"><span class="feature-stat-icon {{ $key === 'current' ? 'ready-icon' : ($key === 'd30' ? 'partial-icon' : 'planned-icon') }}">{{ $key === 'current' ? '✓' : '!' }}</span><div><small>{{ $label }}</small><b style="font-size:16px">{{ $rp($totals[$key]) }}</b></div></div>

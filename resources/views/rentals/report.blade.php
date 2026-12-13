@@ -3,7 +3,7 @@
 @section('crumb','Sewa alat')
 @section('content')
 @php $rp = fn ($n) => 'Rp '.number_format((float) $n, 0, ',', '.'); @endphp
-<div class="page-heading"><div><div class="eyebrow">SEWA ALAT</div><h1>Laporan sewa</h1><p>{{ $monthLabel }}: pendapatan, denda, biaya kerusakan, dan utilisasi per alat.</p></div><a class="btn btn-secondary" href="{{ route('rentals.index') }}">← Transaksi sewa</a></div>
+<div class="page-heading"><div><div class="eyebrow">SEWA ALAT</div><h1>Laporan sewa</h1><p>{{ $monthLabel }}: pendapatan, denda, biaya kerusakan, dan utilisasi per alat.</p></div></div>
 <form method="get" class="card form-card" style="margin-bottom:12px"><label>Bulan<input type="month" name="month" value="{{ $month }}" onchange="this.form.submit()"></label></form>
 <div class="card section-card"><div class="table-wrap"><table><thead><tr><th>ALAT</th><th>SEWA</th><th>PENDAPATAN SEWA</th><th>DENDA TERLAMBAT</th><th>BIAYA KERUSAKAN</th><th>UTILISASI</th></tr></thead><tbody>
 @forelse($rows as $row)

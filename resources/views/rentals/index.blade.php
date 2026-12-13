@@ -3,7 +3,7 @@
 @section('crumb','Sewa alat')
 @section('content')
 @php $rp = fn ($n) => 'Rp '.number_format((float) $n, 0, ',', '.'); @endphp
-<div class="page-heading"><div><div class="eyebrow">SEWA ALAT</div><h1>Transaksi sewa</h1><p>Pantau alat yang sedang disewa, yang jatuh tempo hari ini, dan yang terlambat dikembalikan.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-secondary" href="{{ route('rentals.items') }}">Daftar alat</a><a class="btn btn-primary" href="{{ route('rentals.create') }}">Sewa baru</a></div></div>
+<div class="page-heading"><div><div class="eyebrow">SEWA ALAT</div><h1>Transaksi sewa</h1><p>Pantau alat yang sedang disewa, yang jatuh tempo hari ini, dan yang terlambat dikembalikan.</p></div><a class="btn btn-primary" href="{{ route('rentals.create') }}">Sewa baru</a></div>
 <div class="form-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:12px">
 <div class="card" style="padding:14px"><span class="muted">Terlambat</span><div style="font-size:24px"><b>{{ $counts['late'] }}</b></div></div>
 <div class="card" style="padding:14px"><span class="muted">Jatuh tempo hari ini</span><div style="font-size:24px"><b>{{ $counts['dueToday'] }}</b></div></div>

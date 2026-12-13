@@ -28,12 +28,12 @@ const menuSearchInput = ref(null);
 
 const filteredGroups = computed(() => {
     const query = menuSearch.value.trim().toLocaleLowerCase('id');
-    if (!query) return groups.value;
-
     return groups.value
         .map((group) => ({
             ...group,
-            links: group.links.filter((link) => `${link.label} ${group.name}`.toLocaleLowerCase('id').includes(query)),
+            links: group.links.filter((link) => (query
+                ? `${link.label} ${group.name}`.toLocaleLowerCase('id').includes(query)
+                : !link.searchOnly)),
         }))
         .filter((group) => group.links.length > 0);
 });

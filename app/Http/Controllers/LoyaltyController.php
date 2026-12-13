@@ -42,7 +42,7 @@ class LoyaltyController extends Controller
         DB::table('tenants')->where('id', $tenant->id)->update(['settings' => json_encode($settings), 'updated_at' => now()]);
         $this->audit($request, 'loyalty.settings_updated', null, ['enabled' => $request->boolean('enabled')]);
 
-        return back()->with('success', 'Pengaturan loyalitas disimpan.');
+        return redirect()->route('pricing.index', ['tab' => 'loyalty'])->with('success', 'Pengaturan loyalitas disimpan.');
     }
 
     public function storeVoucher(Request $request): RedirectResponse

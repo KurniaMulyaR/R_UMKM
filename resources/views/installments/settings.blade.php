@@ -6,7 +6,7 @@
     $rows = old('schemes') ?: collect($settings['schemes'])->map(fn ($margin, $months) => ['months' => $months, 'margin' => $margin + 0])->values()->all();
     while (count($rows) < 10) { $rows[] = ['months' => '', 'margin' => '']; }
 @endphp
-<div class="page-heading"><div><div class="eyebrow">CICILAN SYARIAH</div><h1>Pengaturan cicilan</h1><p>Margin per tahun dikunci di akad saat pengajuan dibuat, jadi perubahan di sini tidak mengubah akad yang sudah ada.</p></div><a class="btn btn-secondary" href="{{ route('installments.index') }}">← Akad cicilan</a></div>
+<div class="page-heading"><div><div class="eyebrow">CICILAN SYARIAH</div><h1>Pengaturan cicilan</h1><p>Margin per tahun dikunci di akad saat pengajuan dibuat, jadi perubahan di sini tidak mengubah akad yang sudah ada.</p></div></div>
 @if($errors->any())<p class="field-error" style="margin-bottom:12px">{{ $errors->first() }}</p>@endif
 <form method="post" action="{{ route('installments.settings.save') }}" class="card form-card">@csrf @method('PUT')
 <h2>Tenor dan margin</h2><p class="muted">Tenor 6 sampai 60 bulan. Baris kosong diabaikan. Margin dihitung flat dari pokok pembiayaan: pokok × margin per tahun × tenor ÷ 12.</p>

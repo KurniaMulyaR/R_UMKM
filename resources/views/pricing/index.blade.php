@@ -1,12 +1,13 @@
 @extends('layouts.app')
-@section('title','Harga & diskon')
-@section('crumb','Harga & diskon')
+@section('title','Harga & loyalitas')
+@section('crumb','Harga & loyalitas')
 @section('content')
-<div class="page-heading"><div><div class="eyebrow">ANGGOTA &amp; HARGA</div><h1>Harga &amp; diskon</h1><p>Kelola promo otomatis, voucher berkode, dan persetujuan diskon kasir dari satu tempat.</p></div></div>
+<div class="page-heading"><div><div class="eyebrow">ANGGOTA &amp; HARGA</div><h1>Harga &amp; loyalitas</h1><p>Kelola promo, voucher, poin anggota, dan persetujuan diskon dari satu tempat.</p></div></div>
 
 <nav aria-label="Pengaturan harga dan diskon" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px">
     <a class="btn {{ $tab === 'promos' ? 'btn-primary' : 'btn-secondary' }}" href="{{ route('pricing.index', ['tab' => 'promos']) }}" @if($tab === 'promos') aria-current="page" @endif>Promo &amp; harga</a>
     <a class="btn {{ $tab === 'vouchers' ? 'btn-primary' : 'btn-secondary' }}" href="{{ route('pricing.index', ['tab' => 'vouchers']) }}" @if($tab === 'vouchers') aria-current="page" @endif>Voucher</a>
+    <a class="btn {{ $tab === 'loyalty' ? 'btn-primary' : 'btn-secondary' }}" href="{{ route('pricing.index', ['tab' => 'loyalty']) }}" @if($tab === 'loyalty') aria-current="page" @endif>Poin &amp; tier</a>
     <a class="btn {{ $tab === 'pin' ? 'btn-primary' : 'btn-secondary' }}" href="{{ route('pricing.index', ['tab' => 'pin']) }}" @if($tab === 'pin') aria-current="page" @endif>Persetujuan diskon</a>
 </nav>
 
@@ -62,6 +63,40 @@
             </tr>
         @empty
             <tr><td colspan="6"><div class="empty-state"><div class="empty-icon">%</div><b>Belum ada voucher</b><span>Buat voucher pertama di atas.</span></div></td></tr>
+        @endforelse
+        </tbody></table></div></div>
+@elseif($tab === 'loyalty')
+    <div class="card form-card" style="margin-bottom:20px"><h2>Pengaturan poin &amp; tier</h2>
+        <form method="post" action="{{ route('loyalty.settings') }}">@csrf @method('PUT')
+            <div class="form-grid">
+                <label>Program loyalitas<select name="enabled"><option value="1" @selected($loyaltySettings['enabled'])>Aktif</option><option value="0" @selected(! $loyaltySettings['enabled'])>Nonaktif</option></select></label>
+                <label>1 poin per belanja (Rp)<input name="earn_per" type="number" min="1" step="1" value="{{ (int) $loyaltySettings['earn_per'] }}" required></label>
+                <label>Nilai 1 poin saat ditukar (Rp)<input name="redeem_value" type="number" min="1" step="1" value="{{ (int) $loyaltySettings['redeem_value'] }}" required></label>
+                <label>Minimal tukar (poin)<input name="min_redeem" type="number" min="1" value="{{ $loyaltySettings['min_redeem'] }}" required></label>
+                <label>Maksimal tukar (% belanja)<input name="max_redeem_percent" type="number" min="1" max="100" step="0.01" value="{{ rtrim(rtrim(number_format($loyaltySettings['max_redeem_percent'], 2, '.', ''), '0'), '.') }}" required></label>
+                <label>Poin hangus setelah (bulan, 0 = tidak hangus)<input name="expiry_months" type="number" min="0" max="120" value="{{ $loyaltySettings['expiry_months'] }}" required></label>
+            </div>
+            <h3 style="margin:16px 0 8px">Tier pelanggan</h3>
+            <div class="form-grid">
+                @for($i = 0; $i < 4; $i++)
+                    @php($tier = $loyaltySettings['tiers'][$i] ?? ['name' => '', 'min_spend' => '', 'multiplier' => ''])
+                    <label>Tier {{ $i + 1 }} · nama<input name="tiers[{{ $i }}][name]" maxlength="40" value="{{ $tier['name'] }}"></label>
+                    <label>Total belanja mulai (Rp)<input name="tiers[{{ $i }}][min_spend]" type="number" min="0" value="{{ $tier['min_spend'] !== '' ? (int) $tier['min_spend'] : '' }}"></label>
+                    <label>Pengali poin<input name="tiers[{{ $i }}][multiplier]" type="number" min="0" max="10" step="0.05" value="{{ $tier['multiplier'] }}"></label>
+                @endfor
+            </div>
+            <p class="muted" style="margin-top:8px">Tier pertama mulai dari Rp 0. Pengali 1,5 berarti pelanggan mendapat 1,5 kali poin. Total poin beredar: {{ number_format($outstandingPoints, 0, ',', '.') }}.</p>
+            @error('tiers')<p class="field-error">{{ $message }}</p>@enderror
+            @if($errors->any() && ! $errors->has('tiers'))<p class="field-error">{{ $errors->first() }}</p>@endif
+            <div class="form-actions"><button class="btn btn-primary">Simpan pengaturan</button></div>
+        </form>
+    </div>
+    <div class="card section-card"><h2 style="padding:16px 16px 0">Pelanggan teratas</h2><div class="table-wrap"><table>
+        <thead><tr><th>PELANGGAN</th><th>TOTAL BELANJA</th><th>POIN</th></tr></thead><tbody>
+        @forelse($topCustomers as $customer)
+            <tr><td><a class="td-main" href="{{ route('loyalty.customer', $customer->id) }}">{{ $customer->name }}</a></td><td>Rp {{ number_format($customer->loyalty_spend, 0, ',', '.') }}</td><td>{{ number_format($customer->loyalty_points, 0, ',', '.') }}</td></tr>
+        @empty
+            <tr><td colspan="3"><div class="empty-state"><b>Belum ada data</b><span>Pelanggan muncul setelah berbelanja dengan program poin aktif.</span></div></td></tr>
         @endforelse
         </tbody></table></div></div>
 @else

@@ -6,7 +6,7 @@
     $rp = fn ($n) => 'Rp '.number_format((float) $n, 0, ',', '.');
     $lateLabels = ['none' => 'Tanpa denda', 'fixed' => 'Nominal tetap per periode', 'percent' => 'Persen dari tarif per periode'];
 @endphp
-<div class="page-heading"><div><div class="eyebrow">SEWA ALAT</div><h1>Daftar alat sewa</h1><p>Atur tarif, deposit, dan aturan denda per jenis alat. Setiap unit fisik punya kode sendiri.</p></div><a class="btn btn-secondary" href="{{ route('rentals.index') }}">← Transaksi sewa</a></div>
+<div class="page-heading"><div><div class="eyebrow">SEWA ALAT</div><h1>Daftar alat sewa</h1><p>Atur tarif, deposit, dan aturan denda per jenis alat. Setiap unit fisik punya kode sendiri.</p></div></div>
 @if($errors->any())<p class="field-error" style="margin-bottom:12px">{{ $errors->first() }}</p>@endif
 <details class="card form-card" style="margin-bottom:12px" @if($items->isEmpty() || $errors->any()) open @endif><summary><b>Tambah jenis alat</b></summary>
 <form method="post" action="{{ route('rentals.items.store') }}">@csrf

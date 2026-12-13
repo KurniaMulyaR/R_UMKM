@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\DiscountApproval;
+use App\Support\LoyaltyEngine;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -14,7 +15,7 @@ class PricingController extends Controller
         $tenant = $request->attributes->get('tenant');
         $today = now($tenant->timezone)->toDateString();
         $tab = $request->query('tab', 'promos');
-        abort_unless(in_array($tab, ['promos', 'vouchers', 'pin'], true), 404);
+        abort_unless(in_array($tab, ['promos', 'vouchers', 'loyalty', 'pin'], true), 404);
 
         $promoController = app(PromoController::class);
         $promos = DB::table('promotions')->where('tenant_id', $tenant->id)->orderByDesc('is_active')->orderByDesc('created_at')->get()->map(function ($promo) use ($today, $promoController) {
@@ -38,6 +39,10 @@ class PricingController extends Controller
             return $voucher;
         });
 
+        $loyaltySettings = LoyaltyEngine::settings($tenant);
+        $topCustomers = DB::table('customers')->where('tenant_id', $tenant->id)->where('loyalty_spend', '>', 0)->orderByDesc('loyalty_spend')->limit(10)->get(['id', 'name', 'loyalty_points', 'loyalty_spend']);
+        $outstandingPoints = (int) DB::table('customers')->where('tenant_id', $tenant->id)->sum('loyalty_points');
+
         return view('pricing.index', [
             'tab' => $tab,
             'promos' => $promos,
@@ -45,6 +50,9 @@ class PricingController extends Controller
             'vouchers' => $vouchers,
             'settings' => DiscountApproval::settings($tenant),
             'hasPin' => DB::table('users')->where('id', auth()->id())->whereNotNull('discount_pin_hash')->exists(),
+            'loyaltySettings' => $loyaltySettings,
+            'topCustomers' => $topCustomers,
+            'outstandingPoints' => $outstandingPoints,
         ] + $promoController->formOptions($tenant->id));
     }
 }

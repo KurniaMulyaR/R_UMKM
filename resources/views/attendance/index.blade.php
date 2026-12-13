@@ -3,7 +3,7 @@
 @section('crumb','Absensi')
 @section('content')
 @php $tzTime = fn ($v) => $v ? \Illuminate\Support\Carbon::parse($v)->setTimezone($tz)->format('H:i') : '-'; @endphp
-<div class="page-heading"><div><div class="eyebrow">ABSENSI</div><h1>Absensi harian</h1><p>@if($pending > 0)<b>{{ $pending }} pengajuan cuti atau lembur</b> menunggu keputusan. <a href="{{ route('attendance.requests') }}">Lihat</a>@else Tidak ada pengajuan yang menunggu.@endif</p></div><a class="btn btn-secondary" href="{{ route('attendance.recap') }}">Rekap bulanan</a></div>
+<div class="page-heading"><div><div class="eyebrow">ABSENSI</div><h1>Absensi harian</h1><p>@if($pending > 0)<b>{{ $pending }} pengajuan cuti atau lembur</b> menunggu keputusan. <a href="{{ route('attendance.requests') }}">Lihat</a>@else Tidak ada pengajuan yang menunggu.@endif</p></div></div>
 @if($errors->any())<p class="field-error" style="margin-bottom:12px">{{ $errors->first() }}</p>@endif
 <form method="get" class="card form-card" style="margin-bottom:12px"><label>Tanggal<input type="date" name="date" value="{{ $date }}" onchange="this.form.submit()"></label></form>
 <div class="card section-card"><div class="table-wrap"><table><thead><tr><th>KARYAWAN</th><th>MASUK</th><th>PULANG</th><th>TERLAMBAT</th><th>KETERANGAN</th></tr></thead><tbody>
