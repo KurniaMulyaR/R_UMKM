@@ -61,7 +61,7 @@ class InstallmentController extends Controller
         $data = $request->validate([
             'schemes' => ['nullable', 'array', 'max:20'], 'schemes.*.months' => ['nullable', 'integer', 'min:6', 'max:60'], 'schemes.*.margin' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'min_dp_percent' => ['nullable', 'numeric', 'min:0', 'max:90'], 'fine_enabled' => ['nullable', 'boolean'], 'fine_amount' => ['nullable', 'numeric', 'min:0', 'max:99999999999'],
-            'early_discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'early_discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'], 'show_in_catalog' => ['nullable', 'boolean'],
         ]);
         $schemes = [];
         foreach ($data['schemes'] ?? [] as $row) {
@@ -75,7 +75,7 @@ class InstallmentController extends Controller
         ksort($schemes);
         $settings = json_decode((string) $tenant->settings, true) ?: [];
         $settings['installment'] = ['schemes' => $schemes, 'min_dp_percent' => (float) ($data['min_dp_percent'] ?? 0), 'fine_enabled' => $request->boolean('fine_enabled'),
-            'fine_amount' => (float) ($data['fine_amount'] ?? 0), 'early_discount_percent' => (float) ($data['early_discount_percent'] ?? 0)];
+            'fine_amount' => (float) ($data['fine_amount'] ?? 0), 'early_discount_percent' => (float) ($data['early_discount_percent'] ?? 0), 'show_in_catalog' => $request->boolean('show_in_catalog')];
         DB::table('tenants')->where('id', $tenant->id)->update(['settings' => json_encode($settings), 'updated_at' => now()]);
         $this->audit($tenant->id, $request->attributes->get('outlet')->id, 'installment.settings_updated', $tenant->id, ['tenors' => array_keys($schemes), 'fine_enabled' => $request->boolean('fine_enabled')], now($tenant->timezone));
 
@@ -176,12 +176,13 @@ class InstallmentController extends Controller
         $today = now($tenant->timezone)->toDateString();
         $schedules = DB::table('installment_schedules')->where('tenant_id', $tenant->id)->where('contract_id', $id)->where('status', '!=', 'replaced')->orderBy('sequence')->get();
         $pending = $schedules->where('status', 'pending');
-        $remainingMargin = round((float) $pending->sum('margin_amount'), 2);
+        $remainingMargin = round((float) $pending->sum('margin_amount') - (float) $pending->sum('paid_margin'), 2);
 
         return view('installments.show', [
             'contract' => $contract, 'customer' => DB::table('customers')->where('id', $contract->customer_id)->first(), 'items' => DB::table('installment_contract_items')->where('contract_id', $id)->orderBy('created_at')->get(),
             'schedules' => $schedules, 'payments' => DB::table('installment_payments')->where('contract_id', $id)->orderBy('received_at')->get(), 'labels' => self::STATUS_LABELS, 'methods' => self::METHODS, 'settings' => $settings, 'today' => $today,
-            'remainingPrincipal' => round((float) $pending->sum('principal_amount'), 2), 'remainingMargin' => $remainingMargin,
+            'remainingPrincipal' => round((float) $pending->sum('principal_amount') - (float) $pending->sum('paid_principal'), 2),
+            'communications' => DB::table('installment_communications')->leftJoin('users', 'users.id', '=', 'installment_communications.user_id')->where('installment_communications.contract_id', $id)->orderByDesc('installment_communications.occurred_at')->limit(50)->get(['installment_communications.*', 'users.name as user_name']), 'remainingMargin' => $remainingMargin,
             'earlyDiscount' => round($remainingMargin * $settings['early_discount_percent'] / 100, 2), 'sale' => $contract->sale_id ? DB::table('sales')->where('id', $contract->sale_id)->first() : null,
         ]);
     }
@@ -252,7 +253,7 @@ class InstallmentController extends Controller
     {
         $tenant = $request->attributes->get('tenant');
         $outlet = $request->attributes->get('outlet');
-        $data = $request->validate(['method' => ['required', 'in:cash,bank_transfer,qris_external'], 'charge_fine' => ['nullable', 'boolean']]);
+        $data = $request->validate(['method' => ['required', 'in:cash,bank_transfer,qris_external'], 'charge_fine' => ['nullable', 'boolean'], 'amount' => ['nullable', 'numeric', 'gt:0', 'max:99999999999']]);
 
         DB::transaction(function () use ($tenant, $outlet, $id, $data, $request) {
             $contract = $this->lockContract($tenant->id, $outlet->id, $id);
@@ -260,6 +261,11 @@ class InstallmentController extends Controller
             $now = now($tenant->timezone);
             $schedule = DB::table('installment_schedules')->where('contract_id', $id)->where('status', 'pending')->orderBy('sequence')->lockForUpdate()->first();
             abort_unless($schedule !== null, 422, 'Tidak ada cicilan tersisa.');
+            $remaining = round((float) $schedule->amount - (float) $schedule->paid_amount, 2);
+            $amount = isset($data['amount']) ? round((float) $data['amount'], 2) : $remaining;
+            if ($amount > $remaining + 0.004) {
+                throw ValidationException::withMessages(['amount' => 'Nominal melebihi sisa cicilan ini ('.number_format($remaining, 0, ',', '.').').']);
+            }
             $fine = 0.0;
             if ($request->boolean('charge_fine')) {
                 $settings = InstallmentMath::settings($tenant);
@@ -269,15 +275,60 @@ class InstallmentController extends Controller
                 if ($schedule->late_reason !== 'able' || Carbon::parse($schedule->due_date)->gte($now->toDateString())) {
                     throw ValidationException::withMessages(['charge_fine' => 'Denda hanya untuk cicilan yang lewat jatuh tempo dan ditandai "mampu tetapi menunda".']);
                 }
+                if ((float) $schedule->fine_paid > 0) {
+                    throw ValidationException::withMessages(['charge_fine' => 'Denda untuk cicilan ini sudah pernah dikenakan.']);
+                }
                 $fine = $settings['fine_amount'];
             }
-            $amount = (float) $schedule->amount;
-            $this->receive($tenant, $outlet, $contract, $data['method'], 'installment', $schedule->id, $amount, $amount, (float) $schedule->margin_amount, (float) $schedule->margin_amount, $fine, (float) $schedule->principal_amount, 0.0, $now);
-            DB::table('installment_schedules')->where('id', $schedule->id)->update(['status' => 'paid', 'paid_at' => $now, 'updated_at' => $now]);
+            $remainingMargin = round((float) $schedule->margin_amount - (float) $schedule->paid_margin, 2);
+            $complete = $amount >= $remaining - 0.004;
+            $marginPart = $complete ? $remainingMargin : min($remainingMargin, round($amount * (float) $schedule->margin_amount / (float) $schedule->amount, 2));
+            $principalPart = round($amount - $marginPart, 2);
+            $this->receive($tenant, $outlet, $contract, $data['method'], 'installment', $schedule->id, $amount, $amount, $marginPart, $marginPart, $fine, $principalPart, 0.0, $now);
+            DB::table('installment_schedules')->where('id', $schedule->id)->update([
+                'paid_amount' => round((float) $schedule->paid_amount + $amount, 2), 'paid_principal' => round((float) $schedule->paid_principal + $principalPart, 2),
+                'paid_margin' => round((float) $schedule->paid_margin + $marginPart, 2), 'fine_paid' => round((float) $schedule->fine_paid + $fine, 2),
+                'status' => $complete ? 'paid' : 'pending', 'paid_at' => $complete ? $now : null, 'updated_at' => $now,
+            ]);
             $this->completeIfDone($contract->id, $now);
         });
 
-        return redirect()->route('installments.show', $id)->with('success', 'Cicilan diterima dan kwitansi dibuat.');
+        return redirect()->route('installments.show', $id)->with('success', 'Pembayaran diterima dan kwitansi dibuat.');
+    }
+
+    public function logCommunication(Request $request, string $id): RedirectResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $data = $request->validate(['channel' => ['required', 'in:whatsapp,phone,visit,other'], 'note' => ['required', 'string', 'min:2', 'max:500'], 'schedule_id' => ['nullable', 'uuid']]);
+        $this->findOrFail($request, $id);
+        $this->insertCommunication($tenant, $id, $data['schedule_id'] ?? null, $data['channel'], $data['note']);
+
+        return redirect()->route('installments.show', $id)->with('success', 'Riwayat komunikasi dicatat.');
+    }
+
+    /**
+     * Pengingat lewat WhatsApp: membuka wa.me dengan pesan siap kirim dan mencatatnya di riwayat. Bukan pengiriman otomatis.
+     */
+    public function remind(Request $request, string $id, string $scheduleId): RedirectResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $contract = $this->findOrFail($request, $id);
+        $schedule = DB::table('installment_schedules')->where('tenant_id', $tenant->id)->where('contract_id', $id)->where('id', $scheduleId)->where('status', 'pending')->first();
+        abort_unless($schedule !== null, 404);
+        $customer = DB::table('customers')->where('id', $contract->customer_id)->first();
+        $phone = preg_replace('/\D+/', '', (string) $customer->phone);
+        if ($phone === '') {
+            throw ValidationException::withMessages(['phone' => 'Pelanggan belum punya nomor telepon.']);
+        }
+        $phone = str_starts_with($phone, '0') ? '62'.substr($phone, 1) : $phone;
+        $remaining = round((float) $schedule->amount - (float) $schedule->paid_amount, 2);
+        $late = $schedule->due_date < now($tenant->timezone)->toDateString();
+        $text = 'Assalamualaikum '.$customer->name.', pengingat cicilan '.$contract->contract_number.' ke-'.$schedule->sequence.' sebesar Rp '.number_format($remaining, 0, ',', '.')
+            .($late ? ' yang jatuh tempo '.Carbon::parse($schedule->due_date)->format('d/m/Y').'.' : ' jatuh tempo '.Carbon::parse($schedule->due_date)->format('d/m/Y').'.')
+            .' Jika ada kendala pembayaran, silakan hubungi kami untuk dibantu. Terima kasih. - '.$tenant->name;
+        $this->insertCommunication($tenant, $id, $scheduleId, 'whatsapp', 'Pengingat cicilan ke-'.$schedule->sequence.' dibuka via WhatsApp');
+
+        return redirect()->away('https://wa.me/'.$phone.'?text='.rawurlencode($text));
     }
 
     public function markLate(Request $request, string $id, string $scheduleId): RedirectResponse
@@ -306,8 +357,8 @@ class InstallmentController extends Controller
             $now = now($tenant->timezone);
             $pending = DB::table('installment_schedules')->where('contract_id', $id)->where('status', 'pending')->lockForUpdate()->get();
             abort_if($pending->isEmpty(), 422, 'Tidak ada cicilan tersisa.');
-            $principal = round((float) $pending->sum('principal_amount'), 2);
-            $margin = round((float) $pending->sum('margin_amount'), 2);
+            $principal = round((float) $pending->sum('principal_amount') - (float) $pending->sum('paid_principal'), 2);
+            $margin = round((float) $pending->sum('margin_amount') - (float) $pending->sum('paid_margin'), 2);
             $next = (int) DB::table('installment_schedules')->where('contract_id', $id)->max('sequence') + 1;
             DB::table('installment_schedules')->whereIn('id', $pending->pluck('id'))->update(['status' => 'replaced', 'updated_at' => $now]);
             $this->insertSchedule($tenant->id, $id, InstallmentMath::schedule($principal, $margin, (int) $data['new_months'], Carbon::parse($data['first_due_date'], $tenant->timezone), $next), $now);
@@ -330,12 +381,12 @@ class InstallmentController extends Controller
             $now = now($tenant->timezone);
             $pending = DB::table('installment_schedules')->where('contract_id', $id)->where('status', 'pending')->lockForUpdate()->get();
             abort_if($pending->isEmpty(), 422, 'Tidak ada cicilan tersisa.');
-            $principal = round((float) $pending->sum('principal_amount'), 2);
-            $margin = round((float) $pending->sum('margin_amount'), 2);
+            $principal = round((float) $pending->sum('principal_amount') - (float) $pending->sum('paid_principal'), 2);
+            $margin = round((float) $pending->sum('margin_amount') - (float) $pending->sum('paid_margin'), 2);
             $discount = round($margin * InstallmentMath::settings($tenant)['early_discount_percent'] / 100, 2);
             $cash = round($principal + $margin - $discount, 2);
             $this->receive($tenant, $outlet, $contract, $data['method'], 'settlement', null, $cash, round($principal + $margin, 2), $margin, round($margin - $discount, 2), 0.0, $principal, $discount, $now);
-            DB::table('installment_schedules')->whereIn('id', $pending->pluck('id'))->update(['status' => 'paid', 'paid_at' => $now, 'updated_at' => $now]);
+            DB::table('installment_schedules')->whereIn('id', $pending->pluck('id'))->update(['status' => 'paid', 'paid_at' => $now, 'paid_amount' => DB::raw('amount'), 'paid_principal' => DB::raw('principal_amount'), 'paid_margin' => DB::raw('margin_amount'), 'updated_at' => $now]);
             $this->completeIfDone($id, $now);
         });
 
@@ -434,6 +485,13 @@ class InstallmentController extends Controller
         DB::table('installment_payments')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'contract_id' => $contract->id, 'schedule_id' => $scheduleId, 'payment_id' => $paymentId, 'kind' => $kind,
             'receipt_number' => $receiptNumber, 'amount' => $cash, 'fine_amount' => $fine, 'margin_discount' => $marginDiscount, 'method' => $method, 'received_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
         $this->audit($tenant->id, $outlet->id, 'installment.payment_received', $contract->id, ['receipt' => $receiptNumber, 'kind' => $kind, 'amount' => $cash, 'fine' => $fine], $now);
+    }
+
+    private function insertCommunication(object $tenant, string $contractId, ?string $scheduleId, string $channel, string $note): void
+    {
+        $now = now($tenant->timezone);
+        DB::table('installment_communications')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'contract_id' => $contractId, 'schedule_id' => $scheduleId, 'user_id' => auth()->id(),
+            'channel' => $channel, 'note' => $note, 'occurred_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
     }
 
     private function completeIfDone(string $contractId, $now): void

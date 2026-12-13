@@ -173,6 +173,8 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/{id}/schedules/{scheduleId}/late', [InstallmentController::class, 'markLate'])->name('late');
         Route::post('/{id}/restructure', [InstallmentController::class, 'restructure'])->name('restructure');
         Route::post('/{id}/settle', [InstallmentController::class, 'settle'])->name('settle');
+        Route::post('/{id}/communications', [InstallmentController::class, 'logCommunication'])->name('communications');
+        Route::post('/{id}/schedules/{scheduleId}/remind', [InstallmentController::class, 'remind'])->name('remind');
     });
     Route::middleware('role:owner,manager')->prefix('rentals')->name('rentals.')->group(function () {
         Route::get('/', [RentalController::class, 'index'])->name('index');

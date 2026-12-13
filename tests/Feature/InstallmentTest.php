@@ -217,4 +217,95 @@ class InstallmentTest extends TestCase
         $this->assertSame('rejected', DB::table('installment_contracts')->where('id', $other)->value('status'));
         $this->post(route('installments.approve', $other))->assertStatus(422);
     }
+
+    public function test_partial_payments_split_margin_and_complete_the_installment(): void
+    {
+        $this->prepare();
+        $id = $this->active();
+
+        $this->post(route('installments.pay', $id), ['method' => 'cash', 'amount' => 400000])->assertSessionHasNoErrors();
+        $schedule = DB::table('installment_schedules')->where('sequence', 1)->first();
+        $this->assertSame('pending', $schedule->status);
+        $this->assertEquals(400000, (float) $schedule->paid_amount);
+        $this->assertEquals(round(400000 * 90000 / 990000, 2), (float) $schedule->paid_margin);
+        $this->assertEquals(round(400000 * 90000 / 990000, 2), $this->balance('4040', 'credit'));
+
+        $this->post(route('installments.pay', $id), ['method' => 'cash', 'amount' => 600000])->assertSessionHasErrors('amount');
+        $this->post(route('installments.pay', $id), ['method' => 'cash'])->assertSessionHasNoErrors();
+
+        $schedule = DB::table('installment_schedules')->where('sequence', 1)->first();
+        $this->assertSame('paid', $schedule->status);
+        $this->assertEquals(990000, (float) $schedule->paid_amount);
+        $this->assertEquals(90000, (float) $schedule->paid_margin);
+        $this->assertEquals(900000, (float) $schedule->paid_principal);
+        $this->assertEquals(90000, $this->balance('4040', 'credit'));
+        $this->assertEquals(1200000 + 900000, (float) DB::table('sales')->value('paid_total'));
+    }
+
+    public function test_settlement_after_a_partial_payment_only_charges_the_remainder(): void
+    {
+        $this->prepare();
+        $id = $this->active();
+        $this->post(route('installments.pay', $id), ['method' => 'cash', 'amount' => 495000])->assertSessionHasNoErrors();
+
+        $this->post(route('installments.settle', $id), ['method' => 'cash'])->assertSessionHasNoErrors();
+
+        $this->assertSame('completed', DB::table('installment_contracts')->where('id', $id)->value('status'));
+        $this->assertEquals(0, $this->balance('1200'));
+        $this->assertEquals(0, $this->balance('2160', 'credit'));
+        $this->assertEquals(12000000, (float) DB::table('sales')->value('paid_total'));
+    }
+
+    public function test_fine_is_charged_only_once_per_installment(): void
+    {
+        $this->prepare();
+        $id = $this->active();
+        $scheduleId = (string) DB::table('installment_schedules')->where('sequence', 1)->value('id');
+        DB::table('installment_schedules')->where('id', $scheduleId)->update(['due_date' => now()->subDays(5)->toDateString()]);
+        $this->post(route('installments.late', [$id, $scheduleId]), ['late_reason' => 'able']);
+
+        $this->post(route('installments.pay', $id), ['method' => 'cash', 'amount' => 100000, 'charge_fine' => 1])->assertSessionHasNoErrors();
+        $this->post(route('installments.pay', $id), ['method' => 'cash', 'amount' => 100000, 'charge_fine' => 1])->assertSessionHasErrors('charge_fine');
+
+        $this->assertEquals(25000, $this->balance('2170', 'credit'));
+    }
+
+    public function test_whatsapp_reminder_opens_a_prefilled_chat_and_is_logged(): void
+    {
+        $this->prepare();
+        $id = $this->active();
+        $scheduleId = (string) DB::table('installment_schedules')->where('sequence', 1)->value('id');
+
+        $this->post(route('installments.remind', [$id, $scheduleId]))->assertSessionHasErrors('phone');
+
+        DB::table('customers')->where('id', $this->customerId)->update(['phone' => '0812-3456-7890']);
+        $response = $this->post(route('installments.remind', [$id, $scheduleId]));
+        $response->assertRedirectContains('https://wa.me/6281234567890?text=');
+        $this->assertSame(1, DB::table('installment_communications')->where('channel', 'whatsapp')->count());
+    }
+
+    public function test_communication_history_is_recorded_and_shown(): void
+    {
+        $this->prepare();
+        $id = $this->active();
+
+        $this->post(route('installments.communications', $id), ['channel' => 'phone', 'note' => 'Janji bayar tanggal 20'])->assertSessionHasNoErrors();
+        $this->post(route('installments.communications', $id), ['channel' => 'telegram', 'note' => 'x'])->assertSessionHasErrors('channel');
+
+        $this->get(route('installments.show', $id))->assertOk()->assertSee('Janji bayar tanggal 20');
+    }
+
+    public function test_catalog_shows_the_installment_simulation_only_when_enabled(): void
+    {
+        $this->prepare();
+        $this->put(route('catalog.settings.update'), ['slug' => 'toko-uji', 'catalog_enabled' => 1, 'catalog_whatsapp' => '0812-3456-7890'])->assertSessionHasNoErrors();
+        $this->post(route('catalog.settings.products'), ['visible' => [(string) DB::table('products')->value('id')]])->assertSessionHasNoErrors();
+        $productId = (string) DB::table('products')->value('id');
+        $this->post('/logout');
+
+        $this->get(route('catalog.product', ['toko-uji', $productId]))->assertOk()->assertDontSee('Simulasi cicilan syariah');
+
+        DB::table('tenants')->update(['settings' => json_encode(['installment' => ['schemes' => [12 => 10], 'min_dp_percent' => 10, 'show_in_catalog' => true]] + (json_decode((string) DB::table('tenants')->value('settings'), true) ?: []))]);
+        $this->get(route('catalog.product', ['toko-uji', $productId]))->assertOk()->assertSee('Simulasi cicilan syariah')->assertSee('990.000');
+    }
 }

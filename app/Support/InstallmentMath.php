@@ -40,7 +40,7 @@ class InstallmentMath
     }
 
     /**
-     * @return array{schemes: array<int, float>, min_dp_percent: float, fine_enabled: bool, fine_amount: float, early_discount_percent: float}
+     * @return array{schemes: array<int, float>, min_dp_percent: float, fine_enabled: bool, fine_amount: float, early_discount_percent: float, show_in_catalog: bool}
      */
     public static function settings(object $tenant): array
     {
@@ -52,6 +52,6 @@ class InstallmentMath
         ksort($schemes);
 
         return ['schemes' => $schemes, 'min_dp_percent' => (float) ($stored['min_dp_percent'] ?? 0), 'fine_enabled' => (bool) ($stored['fine_enabled'] ?? false),
-            'fine_amount' => (float) ($stored['fine_amount'] ?? 0), 'early_discount_percent' => (float) ($stored['early_discount_percent'] ?? 0)];
+            'fine_amount' => (float) ($stored['fine_amount'] ?? 0), 'early_discount_percent' => (float) ($stored['early_discount_percent'] ?? 0), 'show_in_catalog' => (bool) ($stored['show_in_catalog'] ?? false)];
     }
 }

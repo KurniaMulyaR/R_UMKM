@@ -8,7 +8,7 @@
     <div><h3>Rincian</h3><div>Akad: {{ $contract->contract_number }}</div><div>Tanggal: {{ \Illuminate\Support\Carbon::parse($payment->received_at)->locale('id')->translatedFormat('d F Y H:i') }}</div><div>Metode: {{ $methods[$payment->method] ?? $payment->method }}</div></div>
 </section>
 <table><tbody>
-    <tr><td>@if($payment->kind === 'down_payment')Uang muka @elseif($payment->kind === 'settlement')Pelunasan dipercepat @else Cicilan ke-{{ $schedule->sequence ?? '' }} @endif</td><td class="num">{{ $rp($payment->amount) }}</td></tr>
+    <tr><td>@if($payment->kind === 'down_payment')Uang muka @elseif($payment->kind === 'settlement')Pelunasan dipercepat @else Cicilan ke-{{ $schedule->sequence ?? '' }}@if($schedule && (float) $schedule->paid_amount < (float) $schedule->amount - 0.004) (pembayaran sebagian)@endif @endif</td><td class="num">{{ $rp($payment->amount) }}</td></tr>
     @if((float) $payment->margin_discount > 0)<tr><td>Potongan margin pelunasan</td><td class="num">{{ $rp($payment->margin_discount) }}</td></tr>@endif
     @if((float) $payment->fine_amount > 0)<tr><td>Denda (dana sosial)</td><td class="num">{{ $rp($payment->fine_amount) }}</td></tr>@endif
 </tbody></table>

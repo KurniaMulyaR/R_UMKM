@@ -17,6 +17,7 @@
 <div class="form-grid">
 <label>Uang muka minimum (% dari harga)<input type="number" name="min_dp_percent" min="0" max="90" step="any" value="{{ old('min_dp_percent', $settings['min_dp_percent'] + 0) }}"></label>
 <label>Potongan margin pelunasan dipercepat (%)<input type="number" name="early_discount_percent" min="0" max="100" step="any" value="{{ old('early_discount_percent', $settings['early_discount_percent'] + 0) }}"></label>
+<label><span><input type="checkbox" name="show_in_catalog" value="1" @checked(old('show_in_catalog', $settings['show_in_catalog']))> Tampilkan simulasi cicilan di halaman produk toko online</span></label>
 <label><span><input type="checkbox" name="fine_enabled" value="1" @checked(old('fine_enabled', $settings['fine_enabled']))> Aktifkan denda keterlambatan</span></label>
 <label>Denda per cicilan terlambat (Rp)<input type="number" name="fine_amount" min="0" step="any" value="{{ old('fine_amount', $settings['fine_amount'] + 0) }}"></label>
 </div>
