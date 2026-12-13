@@ -25,6 +25,9 @@
         $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'PIN diskon', 'href' => route('approval-pin.edit'), 'icon' => 'check', 'active' => request()->routeIs('approval-pin.*')];
         $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'Kelompok harga', 'href' => route('price-groups.index'), 'icon' => 'wallet', 'active' => request()->routeIs('price-groups.*')];
         $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'Penawaran harga', 'href' => route('quotations.index'), 'icon' => 'receipt', 'active' => request()->routeIs('quotations.*')];
+        $sidebarLinks[] = ['group' => 'SEWA ALAT', 'label' => 'Transaksi sewa', 'href' => route('rentals.index'), 'icon' => 'receipt', 'active' => request()->routeIs('rentals.index', 'rentals.create', 'rentals.show')];
+        $sidebarLinks[] = ['group' => 'SEWA ALAT', 'label' => 'Daftar alat sewa', 'href' => route('rentals.items'), 'icon' => 'box', 'active' => request()->routeIs('rentals.items*', 'rentals.units.*')];
+        $sidebarLinks[] = ['group' => 'SEWA ALAT', 'label' => 'Laporan sewa', 'href' => route('rentals.report'), 'icon' => 'check', 'active' => request()->routeIs('rentals.report')];
         $sidebarLinks[] = ['group' => 'PENGATURAN', 'label' => 'Import & ekspor', 'href' => route('data-transfer.index'), 'icon' => 'box', 'active' => request()->routeIs('data-transfer.*')];
         $sidebarLinks[] = ['group' => 'MENU & KATALOG', 'label' => 'Toko online', 'href' => route('catalog.settings.edit'), 'icon' => 'home', 'active' => request()->routeIs('catalog.settings.*')];
         $sidebarLinks[] = ['group' => 'MENU & KATALOG', 'label' => 'Menu & resep', 'href' => route('recipes.index'), 'icon' => 'receipt', 'active' => request()->routeIs('recipes.*')];
