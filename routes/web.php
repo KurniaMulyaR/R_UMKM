@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AssetController;
+use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\PlatformController;
 use App\Http\Controllers\SerialController;
 use App\Http\Controllers\PromoController;
@@ -368,6 +369,27 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::put('/{id}', [EmployeeController::class, 'update'])->name('update');
         Route::post('/{id}/status/{status}', [EmployeeController::class, 'setStatus'])->name('status');
         Route::post('/{id}/reviews', [EmployeeController::class, 'storeReview'])->name('reviews.store');
+    });
+    Route::prefix('attendance')->name('attendance.')->group(function () {
+        Route::get('/clock', [AttendanceController::class, 'clock'])->name('clock');
+        Route::middleware('throttle:30,1')->group(function () {
+            Route::post('/clock-in', [AttendanceController::class, 'clockIn'])->name('clock-in');
+            Route::post('/clock-out', [AttendanceController::class, 'clockOut'])->name('clock-out');
+            Route::post('/leave', [AttendanceController::class, 'requestLeave'])->name('leave');
+            Route::post('/overtime', [AttendanceController::class, 'requestOvertime'])->name('overtime');
+        });
+        Route::middleware('role:owner,manager')->group(function () {
+            Route::get('/', [AttendanceController::class, 'index'])->name('index');
+            Route::post('/manual', [AttendanceController::class, 'manual'])->name('manual');
+            Route::get('/requests', [AttendanceController::class, 'requests'])->name('requests');
+            Route::post('/requests/{kind}/{id}', [AttendanceController::class, 'decide'])->name('decide');
+            Route::get('/recap', [AttendanceController::class, 'recap'])->name('recap');
+            Route::get('/settings', [AttendanceController::class, 'settings'])->name('settings');
+            Route::post('/settings', [AttendanceController::class, 'saveSettings'])->name('settings.save');
+            Route::post('/shifts', [AttendanceController::class, 'storeShift'])->name('shifts.store');
+            Route::post('/employees/{id}', [AttendanceController::class, 'assignEmployee'])->name('employees.assign');
+            Route::post('/payroll/{id}/fill', [AttendanceController::class, 'fillPayroll'])->name('payroll.fill');
+        });
     });
     Route::middleware('role:owner,manager')->prefix('payroll')->name('payroll.')->group(function () {
         Route::get('/', [PayrollController::class, 'index'])->name('index');

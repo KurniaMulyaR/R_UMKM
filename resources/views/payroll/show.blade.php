@@ -18,7 +18,8 @@
         </tbody></table></div>
     <div class="form-actions"><button class="btn btn-secondary">Simpan rincian</button></div>
 </form>
-<div style="display:flex;gap:8px;margin-top:12px">
+<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+    <form method="post" action="{{ route('attendance.payroll.fill', $run->id) }}" onsubmit="return confirm('Isi bonus dan potongan dari absensi? Isian bonus dan potongan yang ada akan ditimpa.')">@csrf<button class="btn btn-secondary">Isi dari absensi</button></form>
     @if($isOwner)<form method="post" action="{{ route('payroll.post', $run->id) }}" onsubmit="return confirm('Posting payroll ke jurnal? Rincian tidak bisa diubah lagi.')">@csrf<button class="btn btn-primary">Posting ke jurnal</button></form>@endif
     <form method="post" action="{{ route('payroll.destroy', $run->id) }}" onsubmit="return confirm('Hapus draft ini?')">@csrf @method('delete')<button class="btn btn-secondary">Hapus draft</button></form>
 </div>
