@@ -16,18 +16,11 @@ class LoyaltyController extends Controller
     public function index(Request $request): View
     {
         $tenant = $request->attributes->get('tenant');
-        $today = now($tenant->timezone)->toDateString();
-        $vouchers = DB::table('loyalty_vouchers')->where('tenant_id', $tenant->id)->orderByDesc('is_active')->orderByDesc('created_at')->get()->map(function ($voucher) use ($today) {
-            $voucher->state = ! $voucher->is_active ? 'Nonaktif' : ($voucher->ends_on && $voucher->ends_on < $today ? 'Berakhir' : ($voucher->starts_on && $voucher->starts_on > $today ? 'Terjadwal'
-                : ($voucher->usage_limit !== null && $voucher->used_count >= $voucher->usage_limit ? 'Habis' : 'Berlaku')));
-
-            return $voucher;
-        });
         $topCustomers = DB::table('customers')->where('tenant_id', $tenant->id)->where('loyalty_spend', '>', 0)->orderByDesc('loyalty_spend')->limit(10)->get(['id', 'name', 'loyalty_points', 'loyalty_spend']);
         $settings = LoyaltyEngine::settings($tenant);
         $outstandingPoints = (int) DB::table('customers')->where('tenant_id', $tenant->id)->sum('loyalty_points');
 
-        return view('loyalty.index', compact('settings', 'vouchers', 'topCustomers', 'outstandingPoints'));
+        return view('loyalty.index', compact('settings', 'topCustomers', 'outstandingPoints'));
     }
 
     public function updateSettings(Request $request): RedirectResponse
@@ -63,7 +56,7 @@ class LoyaltyController extends Controller
         DB::table('loyalty_vouchers')->insert($values + ['id' => $id, 'tenant_id' => $tenant->id, 'used_count' => 0, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
         $this->audit($request, 'loyalty.voucher_created', $id, ['code' => $values['code']]);
 
-        return back()->with('success', 'Voucher '.$values['code'].' dibuat.');
+        return redirect()->route('pricing.index', ['tab' => 'vouchers'])->with('success', 'Voucher '.$values['code'].' dibuat.');
     }
 
     public function toggleVoucher(Request $request, string $id): RedirectResponse
@@ -74,7 +67,7 @@ class LoyaltyController extends Controller
         DB::table('loyalty_vouchers')->where('id', $id)->update(['is_active' => ! $voucher->is_active, 'updated_at' => now()]);
         $this->audit($request, 'loyalty.voucher_toggled', $id, ['is_active' => ! $voucher->is_active]);
 
-        return back()->with('success', 'Status voucher diperbarui.');
+        return redirect()->route('pricing.index', ['tab' => 'vouchers'])->with('success', 'Status voucher diperbarui.');
     }
 
     /**

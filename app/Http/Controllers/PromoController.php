@@ -50,7 +50,7 @@ class PromoController extends Controller
         DB::table('promotions')->insert($values + ['id' => $id, 'tenant_id' => $tenant->id, 'is_active' => true, 'created_by_user_id' => auth()->id(), 'updated_by_user_id' => auth()->id(), 'created_at' => now(), 'updated_at' => now()]);
         $this->audit($request, 'promo.created', $id, [], ['name' => $values['name'], 'type' => $values['type']]);
 
-        return back()->with('success', 'Promo dibuat.'.$this->costWarning($tenant->id, $values));
+        return redirect()->route('pricing.index', ['tab' => 'promos'])->with('success', 'Promo dibuat.'.$this->costWarning($tenant->id, $values));
     }
 
     public function update(Request $request, string $id): RedirectResponse
@@ -62,7 +62,7 @@ class PromoController extends Controller
         DB::table('promotions')->where('id', $id)->update($values + ['updated_by_user_id' => auth()->id(), 'updated_at' => now()]);
         $this->audit($request, 'promo.updated', $id, ['name' => $promo->name, 'type' => $promo->type], ['name' => $values['name'], 'type' => $values['type']]);
 
-        return redirect()->route('promos.index')->with('success', 'Promo diperbarui.'.$this->costWarning($tenant->id, $values));
+        return redirect()->route('pricing.index', ['tab' => 'promos'])->with('success', 'Promo diperbarui.'.$this->costWarning($tenant->id, $values));
     }
 
     public function toggle(Request $request, string $id): RedirectResponse
@@ -73,7 +73,7 @@ class PromoController extends Controller
         DB::table('promotions')->where('id', $id)->update(['is_active' => ! $promo->is_active, 'updated_by_user_id' => auth()->id(), 'updated_at' => now()]);
         $this->audit($request, 'promo.toggled', $id, ['is_active' => (bool) $promo->is_active], ['is_active' => ! $promo->is_active]);
 
-        return back()->with('success', $promo->is_active ? 'Promo dinonaktifkan.' : 'Promo diaktifkan.');
+        return redirect()->route('pricing.index', ['tab' => 'promos'])->with('success', $promo->is_active ? 'Promo dinonaktifkan.' : 'Promo diaktifkan.');
     }
 
     /**
@@ -183,7 +183,7 @@ class PromoController extends Controller
         return $count > 0 ? " Peringatan: $count produk akan terjual di bawah HPP dengan promo ini." : '';
     }
 
-    private function summary(object $promo): string
+    public function summary(object $promo): string
     {
         $scope = match ($promo->scope_type) {
             'product' => 'produk: '.(DB::table('products')->where('id', $promo->scope_id)->value('name') ?? '-'),
@@ -206,7 +206,7 @@ class PromoController extends Controller
     /**
      * @return array{products: \Illuminate\Support\Collection, categories: \Illuminate\Support\Collection, types: array<string, string>, scopes: array<string, string>}
      */
-    private function formOptions(string $tenantId): array
+    public function formOptions(string $tenantId): array
     {
         return [
             'products' => DB::table('products')->where('tenant_id', $tenantId)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name']),

@@ -276,6 +276,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/serials/{serialId}/claims', [SerialController::class, 'storeClaim'])->name('serials.claims.store');
         Route::post('/serials/claims/{claimId}', [SerialController::class, 'updateClaim'])->name('serials.claims.update');
     });
+    Route::middleware('role:owner,manager')->get('/pricing', [\App\Http\Controllers\PricingController::class, 'index'])->name('pricing.index');
     Route::middleware('role:owner,manager')->prefix('promos')->name('promos.')->group(function () {
         Route::get('/', [PromoController::class, 'index'])->name('index');
         Route::post('/', [PromoController::class, 'store'])->name('store');

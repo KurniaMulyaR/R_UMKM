@@ -8,7 +8,7 @@
         ['group' => 'OPERASIONAL', 'label' => 'Shift kasir', 'href' => route('shifts.index'), 'icon' => 'clock', 'active' => request()->routeIs('shifts.*')],
         ['group' => 'PRODUK & STOK', 'label' => 'Produk & persediaan', 'href' => route('products.index'), 'icon' => 'box', 'active' => request()->routeIs('products.*', 'batches.*')],
         ['group' => 'PRODUK & STOK', 'label' => 'Nomor seri & garansi', 'href' => route('serials.index'), 'icon' => 'check', 'active' => request()->routeIs('serials.*')],
-        ['group' => 'ANGGOTA & HARGA', 'label' => 'Anggota', 'href' => route('customers.index'), 'icon' => 'users', 'active' => request()->routeIs('customers.*')],
+        ['group' => 'ANGGOTA & HARGA', 'label' => 'Anggota', 'href' => route('customers.index'), 'icon' => 'users', 'active' => request()->routeIs('customers.*') && ! request()->routeIs('customers.aging')],
     ];
     if ($isWarehouse) {
         $sidebarLinks = array_values(array_filter($sidebarLinks, fn ($link) => ! in_array($link['label'], ['Kasir', 'Shift kasir'], true)));
@@ -19,9 +19,8 @@
         $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'Umur piutang', 'href' => route('customers.aging'), 'icon' => 'clock', 'active' => request()->routeIs('customers.aging')];
         $sidebarLinks[] = ['group' => 'PRODUK & STOK', 'label' => 'Paket / kit', 'href' => route('kits.index'), 'icon' => 'box', 'active' => request()->routeIs('kits.*')];
         $sidebarLinks[] = ['group' => 'ASET & TIM', 'label' => 'Aset usaha', 'href' => route('assets.index'), 'icon' => 'wallet', 'active' => request()->routeIs('assets.*')];
-        $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'Promo & harga', 'href' => route('promos.index'), 'icon' => 'check', 'active' => request()->routeIs('promos.*')];
-        $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'Loyalitas & voucher', 'href' => route('loyalty.index'), 'icon' => 'check', 'active' => request()->routeIs('loyalty.*')];
-        $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'PIN diskon', 'href' => route('approval-pin.edit'), 'icon' => 'check', 'active' => request()->routeIs('approval-pin.*')];
+        $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'Harga & diskon', 'href' => route('pricing.index'), 'icon' => 'check', 'active' => request()->routeIs('pricing.*', 'promos.*', 'approval-pin.*', 'loyalty.vouchers.*')];
+        $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'Loyalitas', 'href' => route('loyalty.index'), 'icon' => 'users', 'active' => request()->routeIs('loyalty.*') && ! request()->routeIs('loyalty.vouchers.*')];
         $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'Kelompok harga', 'href' => route('price-groups.index'), 'icon' => 'wallet', 'active' => request()->routeIs('price-groups.*')];
         $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'Penawaran harga', 'href' => route('quotations.index'), 'icon' => 'receipt', 'active' => request()->routeIs('quotations.*')];
         $sidebarLinks[] = ['group' => 'CICILAN SYARIAH', 'label' => 'Akad cicilan', 'href' => route('installments.index'), 'icon' => 'receipt', 'active' => request()->routeIs('installments.index', 'installments.create', 'installments.show')];
