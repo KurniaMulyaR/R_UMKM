@@ -6,6 +6,7 @@
         ['group' => 'OPERASIONAL', 'label' => 'Kasir', 'href' => route('pos.index'), 'icon' => 'pos', 'active' => request()->routeIs('pos.*'), 'shortcut' => 'F2'],
         ['group' => 'OPERASIONAL', 'label' => 'Penjualan', 'href' => route('sales.index'), 'icon' => 'sales', 'active' => request()->routeIs('sales.*')],
         ['group' => 'OPERASIONAL', 'label' => 'Shift kasir', 'href' => route('shifts.index'), 'icon' => 'clock', 'active' => request()->routeIs('shifts.*')],
+        ['group' => 'OPERASIONAL', 'label' => 'Absen karyawan', 'href' => route('attendance.clock'), 'icon' => 'clock', 'active' => request()->routeIs('attendance.clock')],
         ['group' => 'PRODUK & STOK', 'label' => 'Produk & persediaan', 'href' => route('products.index'), 'icon' => 'box', 'active' => request()->routeIs('products.*', 'batches.*')],
         ['group' => 'PRODUK & STOK', 'label' => 'Nomor seri & garansi', 'href' => route('serials.index'), 'icon' => 'check', 'active' => request()->routeIs('serials.*')],
         ['group' => 'ANGGOTA & HARGA', 'label' => 'Anggota', 'href' => route('customers.index'), 'icon' => 'users', 'active' => request()->routeIs('customers.*') && ! request()->routeIs('customers.aging')],
@@ -34,6 +35,10 @@
         $sidebarLinks[] = ['group' => 'MENU & KATALOG', 'label' => 'Menu & resep', 'href' => route('recipes.index'), 'icon' => 'receipt', 'active' => request()->routeIs('recipes.*')];
         $sidebarLinks[] = ['group' => 'ASET & TIM', 'label' => 'Karyawan', 'href' => route('employees.index'), 'icon' => 'team', 'active' => request()->routeIs('employees.*')];
         $sidebarLinks[] = ['group' => 'ASET & TIM', 'label' => 'Payroll', 'href' => route('payroll.index'), 'icon' => 'wallet', 'active' => request()->routeIs('payroll.*')];
+        $sidebarLinks[] = ['group' => 'ASET & TIM', 'label' => 'Absensi harian', 'href' => route('attendance.index'), 'icon' => 'clock', 'active' => request()->routeIs('attendance.index')];
+        $sidebarLinks[] = ['group' => 'ASET & TIM', 'label' => 'Cuti & lembur', 'href' => route('attendance.requests'), 'icon' => 'check', 'active' => request()->routeIs('attendance.requests')];
+        $sidebarLinks[] = ['group' => 'ASET & TIM', 'label' => 'Rekap absensi', 'href' => route('attendance.recap'), 'icon' => 'receipt', 'active' => request()->routeIs('attendance.recap')];
+        $sidebarLinks[] = ['group' => 'ASET & TIM', 'label' => 'Pengaturan absensi', 'href' => route('attendance.settings'), 'icon' => 'team', 'active' => request()->routeIs('attendance.settings')];
         if (($currentRole->key ?? '') === 'owner') {
             $sidebarLinks[] = ['group' => 'PENGATURAN', 'label' => 'Pengaturan usaha', 'href' => route('settings.edit'), 'icon' => 'grid', 'active' => request()->routeIs('settings.*')];
             $sidebarLinks[] = ['group' => 'PENGATURAN', 'label' => 'Audit log', 'href' => route('audit-logs.index'), 'icon' => 'check', 'active' => request()->routeIs('audit-logs.*')];
