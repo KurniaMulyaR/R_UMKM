@@ -38,16 +38,18 @@
 @foreach($schedules as $row)
 @php $isLate = $row->status === 'pending' && $row->due_date < $today; @endphp
 <tr><td>{{ $row->sequence }}</td><td>{{ $d($row->due_date) }}</td><td>{{ $rp($row->principal_amount) }}</td><td>{{ $rp($row->margin_amount) }}</td><td>{{ $rp($row->amount) }}</td>
-<td>@if($row->status === 'paid')Lunas {{ $d($row->paid_at) }}@elseif($isLate)<b style="color:#b42318">Terlambat</b>@if($row->late_reason) · {{ $row->late_reason === 'able' ? 'mampu, menunda' : 'tidak mampu' }}@endif @else Belum jatuh tempo @endif</td>
-<td>@if($isLate && $contract->status === 'active')<form method="post" action="{{ route('installments.late', [$contract->id, $row->id]) }}" style="display:flex;gap:6px">@csrf<select name="late_reason"><option value="able" @selected($row->late_reason === 'able')>Mampu, menunda</option><option value="unable" @selected($row->late_reason === 'unable')>Tidak mampu</option></select><input name="late_note" placeholder="catatan komunikasi" maxlength="255" value="{{ $row->late_note }}"><button class="btn btn-secondary">Tandai</button></form>@endif</td></tr>
+<td>@if($row->status === 'paid')Lunas {{ $d($row->paid_at) }}@elseif($row->paid_amount > 0)Dibayar sebagian {{ $rp($row->paid_amount) }}, sisa {{ $rp($row->amount - $row->paid_amount) }} @if($isLate)<b style="color:#b42318">· terlambat</b>@endif @elseif($isLate)<b style="color:#b42318">Terlambat</b>@if($row->late_reason) · {{ $row->late_reason === 'able' ? 'mampu, menunda' : 'tidak mampu' }}@endif @else Belum jatuh tempo @endif</td>
+<td>@if($row->status === 'pending' && $contract->status === 'active')<form method="post" action="{{ route('installments.remind', [$contract->id, $row->id]) }}" target="_blank" style="display:inline">@csrf<button class="btn btn-secondary">Ingatkan via WA</button></form>@endif
+@if($isLate && $contract->status === 'active')<form method="post" action="{{ route('installments.late', [$contract->id, $row->id]) }}" style="display:flex;gap:6px">@csrf<select name="late_reason"><option value="able" @selected($row->late_reason === 'able')>Mampu, menunda</option><option value="unable" @selected($row->late_reason === 'unable')>Tidak mampu</option></select><input name="late_note" placeholder="catatan komunikasi" maxlength="255" value="{{ $row->late_note }}"><button class="btn btn-secondary">Tandai</button></form>@endif</td></tr>
 @endforeach
 </tbody></table></div></div>
 @endif
 
 @if($contract->status === 'active' && $nextPending)
-<div class="card form-card" style="margin-top:12px"><h2>Terima cicilan ke-{{ $nextPending->sequence }} ({{ $rp($nextPending->amount) }})</h2>
-<form method="post" action="{{ route('installments.pay', $contract->id) }}" class="form-grid" style="grid-template-columns:1fr 1fr auto;align-items:end">@csrf
+<div class="card form-card" style="margin-top:12px"><h2>Terima cicilan ke-{{ $nextPending->sequence }} (sisa {{ $rp($nextPending->amount - $nextPending->paid_amount) }})</h2>
+<form method="post" action="{{ route('installments.pay', $contract->id) }}" class="form-grid" style="grid-template-columns:1fr 1fr 1fr auto;align-items:end">@csrf
 <label>Metode<select name="method">{!! $methodSelect() !!}</select></label>
+<label>Nominal <span class="optional">kosong = lunas cicilan ini</span><input type="number" name="amount" min="1" step="any" max="{{ $nextPending->amount - $nextPending->paid_amount }}"></label>
 <label><span><input type="checkbox" name="charge_fine" value="1" @disabled(! $settings['fine_enabled'])> Kenakan denda {{ $rp($settings['fine_amount']) }} @unless($settings['fine_enabled'])<span class="muted">(belum diaktifkan)</span>@endunless</span></label>
 <button class="btn btn-primary">Terima pembayaran</button></form>
 <p class="muted">Tidak ada margin tambahan karena terlambat. Denda hanya untuk cicilan lewat jatuh tempo yang ditandai "mampu tetapi menunda".</p></div>
@@ -55,6 +57,17 @@
 <form method="post" action="{{ route('installments.settle', $contract->id) }}" class="form-grid" style="grid-template-columns:1fr auto;align-items:end" onsubmit="return confirm('Lunasi seluruh sisa cicilan sekarang?')">@csrf<label>Metode<select name="method">{!! $methodSelect() !!}</select></label><button class="btn btn-secondary">Lunasi sekarang</button></form></div>
 <div class="card form-card" style="margin-top:12px"><h2>Jadwalkan ulang (pelanggan kesulitan bayar)</h2><p class="muted">Sisa pokok dan margin dibagi ulang ke jumlah bulan baru. Tidak ada margin atau denda tambahan.</p>
 <form method="post" action="{{ route('installments.restructure', $contract->id) }}" class="form-grid" style="grid-template-columns:1fr 1fr auto;align-items:end" onsubmit="return confirm('Jadwalkan ulang sisa cicilan?')">@csrf<label>Jumlah bulan baru<input type="number" name="new_months" min="1" max="60" required></label><label>Cicilan pertama jatuh tempo<input type="date" name="first_due_date" required></label><button class="btn btn-secondary">Jadwalkan ulang</button></form></div>
+@endif
+
+@if(in_array($contract->status, ['active', 'completed'], true))
+<h2 style="margin-top:20px">Riwayat komunikasi</h2>
+<div class="card form-card"><form method="post" action="{{ route('installments.communications', $contract->id) }}" class="form-grid" style="grid-template-columns:1fr 3fr auto;align-items:end">@csrf
+<label>Saluran<select name="channel"><option value="whatsapp">WhatsApp</option><option value="phone">Telepon</option><option value="visit">Kunjungan</option><option value="other">Lainnya</option></select></label>
+<label>Catatan<input name="note" required maxlength="500" placeholder="Contoh: janji bayar tanggal 20"></label><button class="btn btn-secondary">Catat</button></form></div>
+<div class="card section-card" style="margin-top:8px"><div class="table-wrap"><table><thead><tr><th>WAKTU</th><th>SALURAN</th><th>CATATAN</th><th>OLEH</th></tr></thead><tbody>
+@forelse($communications as $log)<tr><td>{{ \Illuminate\Support\Carbon::parse($log->occurred_at)->format('d/m/Y H:i') }}</td><td>{{ ['whatsapp' => 'WhatsApp', 'phone' => 'Telepon', 'visit' => 'Kunjungan', 'other' => 'Lainnya'][$log->channel] ?? $log->channel }}</td><td>{{ $log->note }}</td><td>{{ $log->user_name ?: '-' }}</td></tr>
+@empty<tr><td colspan="4" class="muted">Belum ada catatan.</td></tr>@endforelse
+</tbody></table></div></div>
 @endif
 
 @if($payments->isNotEmpty())
