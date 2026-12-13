@@ -193,7 +193,19 @@ class StockBatches
         if (! self::tracked($tenantId, $variantId)) {
             return;
         }
-        $consumed = $originMovementId ? DB::table('stock_batch_movements')->where('tenant_id', $tenantId)->where('stock_movement_id', $originMovementId)->where('quantity_delta', '<', 0)->orderBy('created_at')->orderBy('id')->get() : collect();
+        // Restore in the same FEFO order as consume(). Timestamps are often identical
+        // during a checkout, so sorting by random UUIDs can return stock to the wrong batch.
+        $consumed = $originMovementId ? DB::table('stock_batch_movements')
+            ->join('stock_batches', 'stock_batches.id', '=', 'stock_batch_movements.stock_batch_id')
+            ->where('stock_batch_movements.tenant_id', $tenantId)
+            ->where('stock_batch_movements.stock_movement_id', $originMovementId)
+            ->where('stock_batch_movements.quantity_delta', '<', 0)
+            ->orderByRaw('stock_batches.expires_on is null')
+            ->orderBy('stock_batches.expires_on')
+            ->orderBy('stock_batches.created_at')
+            ->orderBy('stock_batches.id')
+            ->select('stock_batch_movements.*')
+            ->get() : collect();
         $restored = $originMovementId ? DB::table('stock_batch_movements')->where('tenant_id', $tenantId)->where('origin_movement_id', $originMovementId)->selectRaw('stock_batch_id, SUM(quantity_delta) as qty')->groupBy('stock_batch_id')->pluck('qty', 'stock_batch_id') : collect();
         $original = $originMovementId ? DB::table('stock_movements')->where('id', $originMovementId)->first() : null;
         $target = $quantity ?? ($original ? abs((float) $original->quantity_delta) : (float) (DB::table('stock_movements')->where('id', $newMovementId)->value('quantity_delta')));

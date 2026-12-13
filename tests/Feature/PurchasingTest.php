@@ -50,7 +50,7 @@ class PurchasingTest extends TestCase
         $item = DB::table('purchase_order_items')->first();
 
         $this->post(route('purchasing.receive', $order->id), ['quantities' => [$item->id => 4]])
-            ->assertRedirect(route('purchasing.show', $order->id));
+            ->assertRedirect(route('purchasing.index'));
 
         $this->assertSame('partially_received', DB::table('purchase_orders')->value('status'));
         $balance = DB::table('stock_balances')->first();

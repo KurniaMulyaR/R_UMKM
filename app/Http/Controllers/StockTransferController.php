@@ -12,13 +12,9 @@ use Illuminate\View\View;
 
 class StockTransferController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): RedirectResponse
     {
-        $tenant = $request->attributes->get('tenant');
-        $outlet = $request->attributes->get('outlet');
-        $transfers = DB::table('stock_transfers')->join('outlets as origin', 'origin.id', '=', 'stock_transfers.from_outlet_id')->join('outlets as destination', 'destination.id', '=', 'stock_transfers.to_outlet_id')->where('stock_transfers.tenant_id', $tenant->id)->where(fn ($query) => $query->where('from_outlet_id', $outlet->id)->orWhere('to_outlet_id', $outlet->id))->orderByDesc('stock_transfers.created_at')->limit(50)->select('stock_transfers.*', 'origin.name as from_name', 'destination.name as to_name')->get();
-
-        return view('stock-transfers.index', ['transfers' => $transfers, 'outlet' => $outlet]);
+        return redirect()->route('stock-counts.index', ['tab' => 'transfers']);
     }
 
     public function create(Request $request): View

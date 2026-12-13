@@ -18,7 +18,6 @@
         $sidebarLinks[] = ['group' => 'OPERASIONAL', 'label' => 'Rekonsiliasi', 'href' => route('reconciliations.index'), 'icon' => 'check', 'active' => request()->routeIs('reconciliations.*')];
         $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'Umur piutang', 'href' => route('customers.aging'), 'icon' => 'clock', 'active' => request()->routeIs('customers.aging')];
         $sidebarLinks[] = ['group' => 'PRODUK & STOK', 'label' => 'Paket / kit', 'href' => route('kits.index'), 'icon' => 'box', 'active' => request()->routeIs('kits.*')];
-        $sidebarLinks[] = ['group' => 'PRODUK & STOK', 'label' => 'Opname stok', 'href' => route('stock-counts.index'), 'icon' => 'box', 'active' => request()->routeIs('stock-counts.*')];
         $sidebarLinks[] = ['group' => 'ASET & TIM', 'label' => 'Aset usaha', 'href' => route('assets.index'), 'icon' => 'wallet', 'active' => request()->routeIs('assets.*')];
         $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'Promo & harga', 'href' => route('promos.index'), 'icon' => 'check', 'active' => request()->routeIs('promos.*')];
         $sidebarLinks[] = ['group' => 'ANGGOTA & HARGA', 'label' => 'Loyalitas & voucher', 'href' => route('loyalty.index'), 'icon' => 'check', 'active' => request()->routeIs('loyalty.*')];
@@ -45,7 +44,7 @@
         $sidebarLinks[] = ['group' => 'ASET & TIM', 'label' => 'Tim usaha', 'href' => route('staff.index'), 'icon' => 'team', 'active' => request()->routeIs('staff.*')];
     }
     if (in_array($currentRole->key ?? '', ['owner', 'manager', 'warehouse'], true)) {
-        $sidebarLinks[] = ['group' => 'PRODUK & STOK', 'label' => 'Transfer stok', 'href' => route('stock-transfers.index'), 'icon' => 'box', 'active' => request()->routeIs('stock-transfers.*')];
+        $sidebarLinks[] = ['group' => 'PRODUK & STOK', 'label' => 'Opname & transfer stok', 'href' => route('stock-counts.index'), 'icon' => 'box', 'active' => request()->routeIs('stock-counts.*', 'stock-transfers.*')];
         $sidebarLinks[] = ['group' => 'PEMBELIAN', 'label' => 'Pesanan beli', 'href' => route('purchasing.index'), 'icon' => 'receipt', 'active' => request()->routeIs('purchasing.index', 'purchasing.create', 'purchasing.show')];
         if (in_array($currentRole->key ?? '', ['owner', 'manager'], true)) {
             $sidebarLinks[] = ['group' => 'PEMBELIAN', 'label' => 'Umur hutang', 'href' => route('purchasing.aging'), 'icon' => 'clock', 'active' => request()->routeIs('purchasing.aging')];

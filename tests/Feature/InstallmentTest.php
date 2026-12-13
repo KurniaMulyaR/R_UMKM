@@ -42,9 +42,10 @@ class InstallmentTest extends TestCase
 
     private function contract(array $overrides = []): string
     {
+        $existingIds = DB::table('installment_contracts')->pluck('id');
         $this->post(route('installments.store'), $this->payload($overrides))->assertSessionHasNoErrors();
 
-        return (string) DB::table('installment_contracts')->orderByDesc('created_at')->value('id');
+        return (string) DB::table('installment_contracts')->when($existingIds->isNotEmpty(), fn ($query) => $query->whereNotIn('id', $existingIds))->value('id');
     }
 
     private function active(): string

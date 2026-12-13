@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class PurchaseReturnAndReportTest extends TestCase
@@ -57,9 +59,10 @@ class PurchaseReturnAndReportTest extends TestCase
 
     public function test_return_on_paid_bill_creates_refund_that_can_be_received(): void
     {
+        Storage::fake('local');
         $bill = $this->receivedBill();
         $item = DB::table('supplier_bill_items')->first();
-        $this->post(route('purchasing.pay', $bill->id), ['method' => 'bank_transfer', 'amount' => 120000]);
+        $this->post(route('purchasing.pay', $bill->id), ['method' => 'bank_transfer', 'amount' => 120000, 'payment_proof' => UploadedFile::fake()->image('bukti-transfer.jpg')])->assertSessionHasNoErrors();
         $this->assertSame('paid', DB::table('supplier_bills')->value('status'));
 
         $this->post(route('purchasing.return.store', $bill->id), ['quantities' => [$item->id => 5], 'reason' => 'Rusak'])->assertRedirect();
