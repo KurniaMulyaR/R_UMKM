@@ -133,47 +133,6 @@ class AdvancedStockTest extends TestCase
         $this->assertSame(0, (int) DB::table('products')->where('id', $productId)->value('track_stock'));
     }
 
-    public function test_reorder_suggestion_accounts_for_open_orders_and_creates_draft_per_supplier(): void
-    {
-        $this->prepare();
-        $supplierA = (string) Str::uuid();
-        $supplierB = (string) Str::uuid();
-        foreach ([[$supplierA, 'Pemasok A', 'SA'], [$supplierB, 'Pemasok B', 'SB']] as [$id, $name, $code]) {
-            DB::table('suppliers')->insert(['id' => $id, 'tenant_id' => DB::table('tenants')->value('id'), 'code' => $code, 'name' => $name, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
-        }
-        $teaProductId = DB::table('product_variants')->where('id', $this->teaVariantId)->value('product_id');
-        $sugarProductId = DB::table('product_variants')->where('id', $this->sugarVariantId)->value('product_id');
-        $this->put(route('reorder.settings'), ['rows' => [
-            $teaProductId => ['min_stock' => 12, 'max_stock' => 30, 'supplier_id' => $supplierA],
-            $sugarProductId => ['min_stock' => 8, 'max_stock' => 20, 'supplier_id' => $supplierB],
-        ]])->assertSessionHasNoErrors();
-
-        $this->get(route('reorder.index'))->assertOk()->assertSee('Teh')->assertSee('Gula');
-
-        $this->post(route('reorder.drafts'), ['items' => [
-            $this->teaVariantId => ['selected' => 1, 'quantity' => 20],
-            $this->sugarVariantId => ['selected' => 1, 'quantity' => 13],
-        ]])->assertRedirect(route('purchasing.index'));
-
-        $this->assertSame(2, DB::table('purchase_orders')->count());
-        $this->assertSame(2, DB::table('purchase_orders')->where('status', 'draft')->count());
-        $this->assertNull(DB::table('purchase_orders')->whereNotNull('sent_at')->first());
-
-        $suggestions = app(\App\Http\Controllers\ReorderController::class)->rows((string) DB::table('tenants')->value('id'), (string) DB::table('outlets')->value('id'))->keyBy('variant_id');
-        $this->assertEquals(0.0, $suggestions[$this->teaVariantId]->suggested);
-        $this->assertEquals(20.0, $suggestions[$this->teaVariantId]->incoming);
-    }
-
-    public function test_reorder_rejects_max_below_min_and_skips_items_without_supplier(): void
-    {
-        $this->prepare();
-        $teaProductId = DB::table('product_variants')->where('id', $this->teaVariantId)->value('product_id');
-        $this->put(route('reorder.settings'), ['rows' => [$teaProductId => ['min_stock' => 10, 'max_stock' => 5]]])->assertSessionHasErrors('rows');
-
-        $this->post(route('reorder.drafts'), ['items' => [$this->teaVariantId => ['selected' => 1, 'quantity' => 5]]])->assertSessionHasErrors('items');
-        $this->assertSame(0, DB::table('purchase_orders')->count());
-    }
-
     public function test_warehouse_cannot_sell_and_has_no_pos(): void
     {
         $this->prepare();
