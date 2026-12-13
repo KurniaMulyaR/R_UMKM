@@ -42,8 +42,30 @@ class PosController extends Controller
             ->leftJoin('product_categories', 'product_categories.id', '=', 'products.category_id')
             ->where('products.tenant_id', $tenant->id)->where('products.is_active', true)->where('product_variants.is_active', true)
             ->whereNull('products.deleted_at')->select('product_variants.id as variant_id', 'products.id as product_id', 'products.name', 'products.sku',
-                'products.track_stock', 'products.track_serial', 'products.base_unit_id', 'product_variants.name as variant_name', 'units.symbol as unit_symbol', 'product_categories.name as category_name', 'product_variants.cost_price')->orderBy('products.name')->orderBy('product_variants.created_at')->get();
+                'products.product_type', 'products.track_stock', 'products.track_serial', 'products.base_unit_id', 'product_variants.name as variant_name', 'units.symbol as unit_symbol', 'product_categories.name as category_name', 'product_variants.cost_price')->orderBy('products.name')->orderBy('product_variants.created_at')->get();
         $variantIds = $variants->pluck('variant_id')->all();
+        $kitVariantIds = $variants->where('product_type', 'kit')->pluck('variant_id')->all();
+        $kitComponents = collect();
+        if ($kitVariantIds !== []) {
+            $kitComponents = DB::table('recipes')->join('recipe_ingredients', 'recipe_ingredients.recipe_id', '=', 'recipes.id')
+                ->join('product_variants as component_variants', 'component_variants.id', '=', 'recipe_ingredients.ingredient_variant_id')
+                ->join('products as component_products', 'component_products.id', '=', 'component_variants.product_id')
+                ->join('units as component_units', 'component_units.id', '=', 'component_products.base_unit_id')
+                ->leftJoin('stock_balances as component_stocks', function ($join) use ($tenant, $outlet) {
+                    $join->on('component_stocks.product_variant_id', '=', 'component_variants.id')
+                        ->where('component_stocks.tenant_id', $tenant->id)->where('component_stocks.outlet_id', $outlet->id);
+                })
+                ->where('recipes.tenant_id', $tenant->id)->where('recipe_ingredients.tenant_id', $tenant->id)
+                ->where('component_products.tenant_id', $tenant->id)->whereIn('recipes.product_variant_id', $kitVariantIds)
+                ->orderBy('component_products.name')
+                ->get(['recipes.product_variant_id as kit_variant_id', 'recipe_ingredients.quantity', 'component_products.name', 'component_units.symbol as unit_symbol', 'component_stocks.quantity_on_hand'])
+                ->map(function ($component) {
+                    $component->quantity = (float) $component->quantity;
+                    $component->on_hand = (float) ($component->quantity_on_hand ?? 0);
+
+                    return $component;
+                })->groupBy('kit_variant_id');
+        }
         $now = now($tenant->timezone);
         $prices = DB::table('product_prices')->where('tenant_id', $tenant->id)->whereIn('product_variant_id', $variantIds)
             ->where('price_type', 'retail')->where('is_active', true)
@@ -62,9 +84,17 @@ class PosController extends Controller
             $displayName = $row->name.($row->variant_name !== 'Default' ? ' — '.$row->variant_name : '');
             $basePrice = (float) ($prices[$row->variant_id.'|'.$row->base_unit_id]->price ?? 0);
             $stock = (float) ($stocks[$row->variant_id] ?? 0);
+            $isKit = $row->product_type === 'kit';
+            $kitLines = collect($kitComponents[$row->variant_id] ?? []);
+            $kitAvailable = $isKit && $kitLines->isNotEmpty()
+                ? (int) floor($kitLines->map(fn ($line) => $line->quantity > 0 ? $line->on_hand / $line->quantity : 0)->min() + 0.00001)
+                : 0;
+            $kitContents = $kitLines->map(fn ($line) => ['name' => $line->name, 'quantity' => $line->quantity, 'unit_symbol' => $line->unit_symbol])->values()->all();
             $catalog->push((object) [
                 'cart_key' => $row->variant_id.':', 'variant_id' => $row->variant_id, 'unit_id' => null, 'factor' => 1, 'product_id' => $row->product_id, 'name' => $displayName,
-                'sku' => $row->sku, 'track_stock' => (bool) $row->track_stock, 'track_serial' => (bool) ($row->track_serial ?? false), 'unit_symbol' => $row->unit_symbol, 'category_name' => $row->category_name,
+                'sku' => $row->sku, 'product_type' => $row->product_type, 'is_kit' => $isKit, 'is_menu' => $row->product_type === 'menu',
+                'available_quantity' => $isKit ? $kitAvailable : null, 'kit_components' => $kitContents,
+                'track_stock' => (bool) $row->track_stock, 'track_serial' => (bool) ($row->track_serial ?? false), 'unit_symbol' => $row->unit_symbol, 'category_name' => $row->category_name,
                 'price' => $basePrice, 'stock' => $stock, 'barcode' => $barcodes[$row->variant_id] ?? null,
             ]);
             foreach ($conversions[$row->product_id] ?? [] as $conversion) {
@@ -72,7 +102,10 @@ class PosController extends Controller
                 $factor = (float) $conversion->base_quantity;
                 $catalog->push((object) [
                     'cart_key' => $row->variant_id.':'.$conversion->unit_id, 'variant_id' => $row->variant_id, 'unit_id' => $conversion->unit_id, 'factor' => $factor, 'product_id' => $row->product_id,
-                    'name' => $displayName.' ('.$conversion->unit_name.')', 'sku' => $row->sku, 'track_stock' => (bool) $row->track_stock, 'track_serial' => (bool) ($row->track_serial ?? false), 'unit_symbol' => $conversion->symbol, 'category_name' => $row->category_name,
+                    'name' => $displayName.' ('.$conversion->unit_name.')', 'sku' => $row->sku, 'product_type' => $row->product_type, 'is_kit' => $isKit, 'is_menu' => $row->product_type === 'menu',
+                    'available_quantity' => $isKit ? (int) floor($kitAvailable / max($factor, 0.0001)) : null,
+                    'kit_components' => $isKit ? collect($kitContents)->map(fn ($line) => [...$line, 'quantity' => $line['quantity'] * $factor])->all() : [],
+                    'track_stock' => (bool) $row->track_stock, 'track_serial' => (bool) ($row->track_serial ?? false), 'unit_symbol' => $conversion->symbol, 'category_name' => $row->category_name,
                     'price' => $unitPrice, 'stock' => floor($stock / $factor * 10000) / 10000, 'barcode' => null,
                 ]);
             }

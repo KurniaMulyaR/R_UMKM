@@ -126,6 +126,10 @@ function formatRupiah(value) {
     return `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Math.round(Number(value) || 0))}`;
 }
 
+function formatQuantity(value) {
+    return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 4 }).format(Number(value) || 0);
+}
+
 async function openShift() {
     if (openingShiftBusy.value) return;
     openingShiftBusy.value = true;
@@ -234,8 +238,9 @@ function addProduct(product) {
         message.value = `${product.name} sudah ada di keranjang dengan satuan lain. Hapus barisnya dulu.`;
         return;
     }
-    if (product.track_stock && (Number(current?.quantity || 0) + 1) > Number(product.stock || 0)) {
-        message.value = `Stok ${product.name} tersisa ${product.stock}.`;
+    const available = product.is_kit ? Number(product.available_quantity || 0) : Number(product.stock || 0);
+    if ((product.is_kit || product.track_stock) && (Number(current?.quantity || 0) + 1) > available) {
+        message.value = `${product.is_kit ? 'Paket tersedia' : 'Stok'} ${product.name} tersisa ${available}.`;
         return;
     }
     if (current) {
@@ -252,8 +257,9 @@ function setQuantity(item, value) {
         removeItem(item.variant_id);
         return;
     }
-    if (item.track_stock && quantity > Number(item.stock || 0)) {
-        message.value = `Stok ${item.name} hanya ${item.stock}.`;
+    const available = item.is_kit ? Number(item.available_quantity || 0) : Number(item.stock || 0);
+    if ((item.is_kit || item.track_stock) && quantity > available) {
+        message.value = `${item.is_kit ? 'Paket tersedia' : 'Stok'} ${item.name} hanya ${available}.`;
         return;
     }
     message.value = '';
@@ -628,11 +634,12 @@ onBeforeUnmount(stopQrisTimer);
                 <button v-for="category in categories" :key="category" type="button" class="pill" :class="{ active: activeCategory === category }" @click="activeCategory = category">{{ category }}</button>
             </div>
             <div class="product-grid coop-product-grid">
-                <button v-for="product in filteredProducts" :key="product.cart_key" type="button" class="product-tile coop-product-tile" :disabled="!shiftIsOpen || (product.track_stock && Number(product.stock) <= 0)" @click="addProduct(product)">
+                <button v-for="product in filteredProducts" :key="product.cart_key" type="button" class="product-tile coop-product-tile" :disabled="!shiftIsOpen || (product.is_kit ? Number(product.available_quantity) <= 0 : (product.track_stock && Number(product.stock) <= 0))" @click="addProduct(product)">
                     <span class="product-color">{{ product.name.slice(0, 1).toLocaleUpperCase('id-ID') }}</span>
                     <span class="product-name">{{ product.name }}</span>
                     <span class="product-meta">{{ product.sku }} · {{ product.category_name || 'Umum' }}</span>
-                    <span class="product-bottom"><b>{{ formatRupiah(product.price) }}</b><small>{{ product.track_stock ? `${new Intl.NumberFormat('id-ID').format(product.stock)} ${product.unit_symbol}` : 'Jasa' }}</small></span>
+                    <div v-if="product.is_kit && product.kit_components?.length" class="product-kit-contents"><small>Isi paket</small><span v-for="(component, componentIndex) in product.kit_components" :key="componentIndex">{{ formatQuantity(component.quantity) }} {{ component.unit_symbol }} {{ component.name }}</span></div>
+                    <span class="product-bottom"><b>{{ formatRupiah(product.price) }}</b><small>{{ product.is_kit ? `${product.available_quantity} paket` : (product.is_menu ? 'Menu' : (product.track_stock ? `${new Intl.NumberFormat('id-ID').format(product.stock)} ${product.unit_symbol}` : 'Jasa')) }}</small></span>
                 </button>
                 <div v-if="!filteredProducts.length" class="card empty-state catalog-empty"><div class="empty-icon">⌕</div><b>{{ catalog.length ? 'Produk belum ditemukan' : 'Belum ada produk untuk dijual' }}</b><span>{{ catalog.length ? 'Coba kata kunci atau kategori yang lain.' : 'Tambahkan produk dan harga jual terlebih dahulu.' }}</span><a v-if="!catalog.length" class="btn btn-primary" :href="productsUrl">Kelola produk</a></div>
             </div>
@@ -644,7 +651,7 @@ onBeforeUnmount(stopQrisTimer);
             <div class="cart-lines">
                 <div v-for="item in cart" :key="item.variant_id" class="cart-line coop-cart-line">
                     <div class="cart-item-info"><b>{{ item.name }}</b><small>{{ formatRupiah(item.price) }} / {{ item.unit_symbol }}</small><strong>{{ formatRupiah(item.price * item.quantity) }}</strong></div>
-                    <input class="qty-input" type="number" min="0.0001" step="0.0001" :max="item.track_stock ? item.stock : undefined" :value="item.quantity" :aria-label="`Jumlah ${item.name}`" @change="setQuantity(item, $event.target.value)">
+                    <input class="qty-input" type="number" :min="item.is_kit ? 1 : 0.0001" :step="item.is_kit ? 1 : 0.0001" :max="item.is_kit ? item.available_quantity : (item.track_stock ? item.stock : undefined)" :value="item.quantity" :aria-label="`Jumlah ${item.name}`" @change="setQuantity(item, $event.target.value)">
                     <button class="remove-line" type="button" :aria-label="`Hapus ${item.name}`" @click="removeItem(item.variant_id)">×</button>
                     <textarea v-if="item.track_serial" v-model="item.serial_text" class="serial-input" rows="2" :placeholder="`Nomor seri, satu per baris (${Math.round(Number(item.quantity))} unit)`"></textarea>
                 </div>
