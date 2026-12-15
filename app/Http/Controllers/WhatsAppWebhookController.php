@@ -2,16 +2,14 @@
 
 namespace App\Http\Controllers;
 
-use App\Support\InboxPhone;
+use App\Support\InboxIngest;
 use App\Support\InboxSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use Throwable;
 
 class WhatsAppWebhookController extends Controller
 {
@@ -80,66 +78,15 @@ class WhatsAppWebhookController extends Controller
         if ($externalId === '' || $from === '') {
             return;
         }
-        if (DB::table('inbox_messages')->where('tenant_id', $tenant->id)->where('external_id', $externalId)->exists()) {
-            return;
-        }
         [$type, $body] = $this->describe($message);
-        $at = isset($message['timestamp']) && is_numeric($message['timestamp']) ? now()->setTimestamp((int) $message['timestamp']) : now();
+        $media = in_array($type, ['image', 'video', 'audio', 'document', 'sticker'], true) && isset($message[$type]['id'])
+            ? ['id' => (string) $message[$type]['id'], 'mime' => $message[$type]['mime_type'] ?? null, 'name' => $message[$type]['filename'] ?? null]
+            : null;
 
-        $conversationId = DB::transaction(function () use ($tenant, $from, $names, $externalId, $type, $body, $at): string {
-            $conversation = DB::table('inbox_conversations')->where('tenant_id', $tenant->id)->where('channel', 'whatsapp')->where('contact_id', $from)->first();
-            $name = $names[$from] ?? null;
-            $customerId = $conversation->customer_id ?? $this->customerFor($tenant->id, $from, $name);
-            $preview = Str::limit($body, 150, '…');
-            if ($conversation) {
-                DB::table('inbox_conversations')->where('id', $conversation->id)->update([
-                    'contact_name' => $name ?: $conversation->contact_name, 'customer_id' => $customerId, 'status' => 'open',
-                    'last_message_at' => $at, 'last_inbound_at' => $at,
-                    'awaiting_reply_since' => $conversation->awaiting_reply_since ?? $at,
-                    'unread_count' => $conversation->unread_count + 1, 'last_message_preview' => $preview, 'updated_at' => now(),
-                ]);
-                $id = $conversation->id;
-            } else {
-                $id = (string) Str::uuid();
-                DB::table('inbox_conversations')->insert([
-                    'id' => $id, 'tenant_id' => $tenant->id, 'channel' => 'whatsapp', 'contact_id' => $from, 'contact_name' => $name,
-                    'customer_id' => $customerId, 'status' => 'open', 'last_message_at' => $at, 'last_inbound_at' => $at,
-                    'awaiting_reply_since' => $at, 'unread_count' => 1, 'last_message_preview' => $preview, 'created_at' => now(), 'updated_at' => now(),
-                ]);
-            }
-            DB::table('inbox_messages')->insert([
-                'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'conversation_id' => $id, 'direction' => 'in', 'type' => $type,
-                'body' => $body, 'external_id' => $externalId, 'status' => 'received', 'created_at' => $at, 'updated_at' => now(),
-            ]);
-
-            return $id;
-        });
-
-        $this->autoReplyIfClosed($tenant, $setting, $conversationId, $from);
-    }
-
-    /** Sends the out-of-hours auto reply at most once every 12 hours per conversation. */
-    private function autoReplyIfClosed(object $tenant, object $setting, string $conversationId, string $to): void
-    {
-        if (! $setting->auto_reply_enabled || ! $setting->auto_reply_text || InboxSettings::isOpen($setting, now($tenant->timezone))) {
-            return;
-        }
-        $conversation = DB::table('inbox_conversations')->where('id', $conversationId)->first();
-        if ($conversation->last_auto_reply_at && now()->subHours(12)->lessThan($conversation->last_auto_reply_at)) {
-            return;
-        }
-        try {
-            $externalId = InboxSettings::client($setting)->sendText($to, $setting->auto_reply_text);
-        } catch (Throwable $exception) {
-            Log::warning('Balasan otomatis WhatsApp gagal: '.$exception->getMessage());
-
-            return;
-        }
-        DB::table('inbox_messages')->insert([
-            'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'conversation_id' => $conversationId, 'direction' => 'out', 'type' => 'text',
-            'body' => $setting->auto_reply_text, 'external_id' => $externalId, 'status' => 'sent', 'is_auto' => true, 'created_at' => now(), 'updated_at' => now(),
+        InboxIngest::store($tenant, $setting, [
+            'channel' => 'whatsapp', 'contact_id' => $from, 'contact_name' => $names[$from] ?? null, 'external_id' => $externalId, 'type' => $type, 'body' => $body,
+            'at' => isset($message['timestamp']) && is_numeric($message['timestamp']) ? now()->setTimestamp((int) $message['timestamp']) : now(), 'media' => $media,
         ]);
-        DB::table('inbox_conversations')->where('id', $conversationId)->update(['last_auto_reply_at' => now(), 'updated_at' => now()]);
     }
 
     /** @param  array<string, mixed>  $status */
@@ -184,21 +131,5 @@ class WhatsAppWebhookController extends Controller
             'interactive' => ['text', (string) ($message['interactive']['button_reply']['title'] ?? $message['interactive']['list_reply']['title'] ?? '[Pilihan]')],
             default => [$type, '[Pesan '.$type.' belum didukung]'],
         };
-    }
-
-    /** Finds the customer by phone, or creates a contact for a first-time chatter. */
-    private function customerFor(string $tenantId, string $waId, ?string $profileName): string
-    {
-        $existing = DB::table('customers')->where('tenant_id', $tenantId)->whereNull('deleted_at')->whereIn('phone', InboxPhone::variants($waId))->orderBy('created_at')->value('id');
-        if ($existing) {
-            return (string) $existing;
-        }
-        $id = (string) Str::uuid();
-        DB::table('customers')->insert([
-            'id' => $id, 'tenant_id' => $tenantId, 'name' => $profileName ?: '+'.$waId, 'phone' => InboxPhone::local($waId),
-            'notes' => 'Dibuat otomatis dari WhatsApp', 'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
-        ]);
-
-        return $id;
     }
 }

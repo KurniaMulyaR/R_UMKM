@@ -42,6 +42,53 @@ class WhatsAppClient
         return $this->send(['messaging_product' => 'whatsapp', 'to' => $to, 'type' => 'template', 'template' => $template]);
     }
 
+    /** Upload a file to WhatsApp and return its media id. */
+    public function uploadMedia(string $contents, string $mime, string $filename): string
+    {
+        try {
+            $response = Http::withToken($this->accessToken)->acceptJson()->timeout(30)->attach('file', $contents, $filename, ['Content-Type' => $mime])
+                ->post($this->baseUrl.'/'.$this->phoneNumberId.'/media', ['messaging_product' => 'whatsapp', 'type' => $mime])->throw()->json();
+        } catch (RequestException $exception) {
+            throw new RuntimeException('WhatsApp menolak berkas: '.($exception->response->json('error.message') ?? $exception->response->status()), previous: $exception);
+        }
+        if (empty($response['id'])) {
+            throw new RuntimeException('Respons WhatsApp tidak berisi ID media.');
+        }
+
+        return (string) $response['id'];
+    }
+
+    /** Send an uploaded image or document ($kind is "image" or "document"). */
+    public function sendMedia(string $to, string $kind, string $mediaId, ?string $caption, ?string $filename = null): string
+    {
+        $media = ['id' => $mediaId];
+        if ($caption) {
+            $media['caption'] = $caption;
+        }
+        if ($kind === 'document' && $filename) {
+            $media['filename'] = $filename;
+        }
+
+        return $this->send(['messaging_product' => 'whatsapp', 'to' => $to, 'type' => $kind, $kind => $media]);
+    }
+
+    /**
+     * Download an inbound media file by id.
+     *
+     * @return array{body: string, mime: string}
+     */
+    public function downloadMedia(string $mediaId): array
+    {
+        try {
+            $meta = Http::withToken($this->accessToken)->acceptJson()->timeout(15)->get($this->baseUrl.'/'.$mediaId)->throw()->json();
+            $file = Http::withToken($this->accessToken)->timeout(30)->get((string) ($meta['url'] ?? ''))->throw();
+        } catch (RequestException $exception) {
+            throw new RuntimeException('Media tidak bisa diambil dari WhatsApp.', previous: $exception);
+        }
+
+        return ['body' => $file->body(), 'mime' => (string) ($meta['mime_type'] ?? $file->header('Content-Type') ?: 'application/octet-stream')];
+    }
+
     /** @param  array<string, mixed>  $payload */
     private function send(array $payload): string
     {

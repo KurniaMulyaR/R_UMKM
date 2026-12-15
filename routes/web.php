@@ -40,6 +40,7 @@ use App\Http\Controllers\SaleReturnController;
 use App\Http\Controllers\XenditWebhookController;
 use App\Http\Controllers\WhatsAppWebhookController;
 use App\Http\Controllers\InboxController;
+use App\Http\Controllers\MetaWebhookController;
 use App\Http\Controllers\StockCountController;
 use App\Http\Controllers\TenantSettingsController;
 use App\Http\Controllers\AccessMatrixController;
@@ -70,6 +71,8 @@ Route::post('/setup', [SetupController::class, 'store'])->middleware(['guest', '
 Route::post('/webhooks/xendit/{tenantId}', XenditWebhookController::class)->middleware('throttle:120,1')->name('webhooks.xendit');
 Route::get('/webhooks/whatsapp/{tenantId}', [WhatsAppWebhookController::class, 'verify'])->middleware('throttle:60,1')->name('webhooks.whatsapp.verify');
 Route::post('/webhooks/whatsapp/{tenantId}', [WhatsAppWebhookController::class, 'receive'])->middleware('throttle:300,1')->name('webhooks.whatsapp');
+Route::get('/webhooks/meta/{tenantId}', [MetaWebhookController::class, 'verify'])->middleware('throttle:60,1')->name('webhooks.meta.verify');
+Route::post('/webhooks/meta/{tenantId}', [MetaWebhookController::class, 'receive'])->middleware('throttle:300,1')->name('webhooks.meta');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
@@ -399,6 +402,8 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::middleware('role:owner,manager,cashier')->prefix('inbox')->name('inbox.')->group(function () {
         Route::get('/', [InboxController::class, 'index'])->name('index');
         Route::get('/poll', [InboxController::class, 'poll'])->middleware('throttle:120,1')->name('poll');
+        Route::get('/products', [InboxController::class, 'products'])->middleware('throttle:120,1')->name('products');
+        Route::get('/media/{messageId}', [InboxController::class, 'media'])->name('media');
         Route::middleware('role:owner')->group(function () {
             Route::get('/settings', [InboxController::class, 'settings'])->name('settings');
             Route::post('/settings', [InboxController::class, 'saveSettings'])->name('settings.save');
@@ -408,6 +413,9 @@ Route::middleware(['auth', 'tenant'])->group(function () {
             Route::delete('/quick-replies/{id}', [InboxController::class, 'destroyQuickReply'])->name('quick-replies.destroy');
         });
         Route::post('/{id}/send', [InboxController::class, 'send'])->middleware('throttle:60,1')->name('send');
+        Route::post('/{id}/file', [InboxController::class, 'sendFile'])->middleware('throttle:30,1')->name('file');
+        Route::post('/{id}/private-reply', [InboxController::class, 'privateReply'])->middleware('throttle:30,1')->name('private-reply');
+        Route::post('/{id}/suggest', [InboxController::class, 'suggest'])->middleware('throttle:20,1')->name('suggest');
         Route::post('/{id}/template', [InboxController::class, 'sendTemplate'])->middleware('throttle:30,1')->name('template');
         Route::post('/{id}/assign', [InboxController::class, 'assign'])->name('assign');
         Route::post('/{id}/label', [InboxController::class, 'label'])->name('label');

@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('loyalty:expire')->dailyAt('01:30');
+Schedule::command('inbox:digest')->hourly();

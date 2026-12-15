@@ -18,12 +18,36 @@
         <div style="display:flex;gap:10px;flex-wrap:wrap">@foreach($days as $number => $name)<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" name="open_days[]" value="{{ $number }}" @checked(in_array($number, old('open_days', $openDays)))> {{ $name }}</label>@endforeach</div>
         <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="auto_reply_enabled" value="1" @checked(old('auto_reply_enabled', $setting->auto_reply_enabled ?? false))> Balas otomatis di luar jam buka (maksimal sekali per 12 jam per chat)</label>
         <label>Teks balasan otomatis<textarea name="auto_reply_text" rows="3" maxlength="1000">{{ old('auto_reply_text', $setting->auto_reply_text ?? '') }}</textarea></label>
+        <hr>
+        <h3>Notifikasi ke pemilik</h3>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="owner_notify_enabled" value="1" @checked(old('owner_notify_enabled', $setting->owner_notify_enabled ?? false))> Kabari pemilik lewat WhatsApp saat ada pesan baru</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><label>Nomor pemilik/staf<input name="owner_notify_phone" value="{{ old('owner_notify_phone', $setting->owner_notify_phone ?? '') }}" placeholder="08123456789"></label>
+        <label>Nama template utility<input name="owner_notify_template" value="{{ old('owner_notify_template', $setting->owner_notify_template ?? '') }}" placeholder="pesan_baru_masuk"></label>
+        <label>Bahasa<input name="owner_notify_language" value="{{ old('owner_notify_language', $setting->owner_notify_language ?? 'id') }}" size="6"></label></div>
+        <label>Hanya jika pesan mengandung kata <span class="optional">pisahkan koma, kosongkan untuk semua pesan</span><input name="owner_notify_keywords" value="{{ old('owner_notify_keywords', $setting->owner_notify_keywords ?? '') }}" placeholder="harga, stok, order"></label>
+        <label>Jeda minimal antar notifikasi (menit)<input type="number" name="owner_notify_interval_minutes" min="1" max="1440" value="{{ old('owner_notify_interval_minutes', $setting->owner_notify_interval_minutes ?? 30) }}"></label>
+        <p class="muted">Buat template kategori Utility di Meta dengan satu variabel di isi pesan, misalnya "Pesan baru dari pelanggan: {{ '{{1}}' }}". Setiap notifikasi dikenai biaya per pesan dari Meta.</p>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="digest_enabled" value="1" @checked(old('digest_enabled', $setting->digest_enabled ?? false))> Kirim email ringkasan tiap jam jika ada chat belum dibaca atau terlambat</label>
+        <label>Email ringkasan<input type="email" name="digest_email" value="{{ old('digest_email', $setting->digest_email ?? '') }}"></label>
+        <hr>
+        <h3>Instagram dan Facebook</h3>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="meta_enabled" value="1" @checked(old('meta_enabled', $setting->meta_enabled ?? false))> Aktifkan DM dan komentar Instagram/Facebook</label>
+        <label>Page access token <span class="optional">{{ $hasPageToken ? 'tersimpan, kosongkan jika tidak diganti' : 'wajib' }}</span><input type="password" name="page_access_token" autocomplete="off"></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><label>Facebook Page ID<input name="fb_page_id" value="{{ old('fb_page_id', $setting->fb_page_id ?? '') }}" inputmode="numeric"></label>
+        <label>Instagram account ID<input name="ig_account_id" value="{{ old('ig_account_id', $setting->ig_account_id ?? '') }}" inputmode="numeric"></label></div>
+        <p class="muted">Memakai app Meta dan App secret yang sama dengan WhatsApp. Butuh izin pesan dan komentar yang lolos App Review.</p>
+        <hr>
+        <h3>Saran balasan AI</h3>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="ai_enabled" value="1" @checked(old('ai_enabled', $setting->ai_enabled ?? false))> Aktifkan tombol "Saran balasan AI" di chat</label>
+        <label>Claude API key <span class="optional">{{ $hasAiKey ? 'tersimpan, kosongkan jika tidak diganti' : 'dari console.anthropic.com' }}</span><input type="password" name="ai_api_key" autocomplete="off"></label>
+        <p class="muted">Draf hanya mengisi kotak balasan; staf harus membaca dan mengirimnya sendiri. Isi percakapan terakhir dikirim ke Anthropic memakai kunci Anda, dan biayanya masuk tagihan akun Anthropic Anda.</p>
         <button class="btn btn-primary">Simpan</button>
     </form>
     <div>
         <div class="card section-card"><div class="section-title"><h2>Cara menghubungkan</h2></div>
-            <p class="muted">1. Di Meta for Developers buat app tipe Business dan tambahkan produk WhatsApp.<br>2. Salin Phone number ID, buat access token permanen (System User), dan salin App secret.<br>3. Di WhatsApp &gt; Configuration isi Callback URL dan Verify token di bawah, lalu subscribe ke field <b>messages</b>.<br>4. Uji dengan nomor tes sebelum memakai nomor asli.</p>
+            <p class="muted">1. Di Meta for Developers buat app tipe Business dan tambahkan produk WhatsApp.<br>2. Salin Phone number ID, buat access token permanen (System User), dan salin App secret.<br>3. Di WhatsApp &gt; Configuration isi Callback URL dan Verify token di bawah, lalu subscribe ke field <b>messages</b>. Untuk Instagram/Facebook pakai Callback URL khusus di bawah, subscribe ke messages dan comments (Instagram) atau messages dan feed (Page).<br>4. Uji dengan nomor tes sebelum memakai nomor asli.</p>
             <label>Callback URL<input readonly value="{{ $webhookUrl }}" onclick="this.select()"></label>
+            <label>Callback URL Instagram &amp; Facebook<input readonly value="{{ $metaWebhookUrl }}" onclick="this.select()"></label>
             <label>Verify token<input readonly value="{{ $verifyToken ?? 'Muncul setelah pengaturan disimpan pertama kali' }}" onclick="this.select()"></label>
             <p class="muted" style="margin-top:10px">Kunci disimpan terenkripsi. Balasan bebas hanya boleh dalam 24 jam sejak pesan terakhir pelanggan; di luar itu wajib template yang disetujui Meta. Nomor yang dipakai di API tidak bisa sekaligus dipakai di aplikasi WhatsApp Business biasa, kecuali memakai mode koeksistensi Meta.</p>
         </div>

@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Services\ClaudeClient;
+use App\Services\MetaClient;
 use App\Services\WhatsAppClient;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
@@ -13,6 +15,13 @@ class InboxSettings
 
     /** Free-form replies are only allowed this many hours after the customer's last message. */
     public const WINDOW_HOURS = 24;
+
+    /** Instagram and Messenger allow a human agent to answer up to this many days after the customer's last message. */
+    public const HUMAN_AGENT_DAYS = 7;
+
+    public const CHANNELS = ['whatsapp' => 'WhatsApp', 'instagram' => 'Instagram', 'facebook' => 'Facebook', 'ig_comment' => 'Komentar IG', 'fb_comment' => 'Komentar FB'];
+
+    public const COMMENT_CHANNELS = ['ig_comment', 'fb_comment'];
 
     public static function find(string $tenantId): ?object
     {
@@ -41,15 +50,6 @@ class InboxSettings
         return $time >= $setting->open_time && $time < $setting->close_time;
     }
 
-    public static function windowOpen(?string $lastInboundAt, ?Carbon $now = null): bool
-    {
-        if (! $lastInboundAt) {
-            return false;
-        }
-
-        return Carbon::parse($lastInboundAt)->addHours(self::WINDOW_HOURS)->greaterThan($now ?? now());
-    }
-
     /** Count of conversations that need attention: unread, or waiting longer than the SLA. */
     public static function attentionCounts(string $tenantId): array
     {
@@ -62,5 +62,59 @@ class InboxSettings
             ->whereNotNull('awaiting_reply_since')->where('awaiting_reply_since', '<=', now()->subMinutes((int) $setting->sla_minutes))->count();
 
         return ['unread' => $unread, 'overdue' => $overdue];
+    }
+
+    public static function meta(object $setting): MetaClient
+    {
+        return new MetaClient(Crypt::decryptString($setting->page_access_token));
+    }
+
+    public static function claude(object $setting): ClaudeClient
+    {
+        return new ClaudeClient(Crypt::decryptString($setting->ai_api_key));
+    }
+
+    public static function aiReady(?object $setting): bool
+    {
+        return $setting !== null && $setting->ai_enabled && $setting->ai_api_key;
+    }
+
+    /** Whether the credentials needed to reply on this channel are complete. */
+    public static function channelReady(?object $setting, string $channel): bool
+    {
+        if ($setting === null) {
+            return false;
+        }
+        if ($channel === 'whatsapp') {
+            return self::isReady($setting);
+        }
+        $metaReady = $setting->meta_enabled && $setting->page_access_token && $setting->app_secret;
+
+        return match ($channel) {
+            'instagram', 'ig_comment' => $metaReady && $setting->ig_account_id,
+            'facebook', 'fb_comment' => $metaReady && $setting->fb_page_id,
+            default => false,
+        };
+    }
+
+    /**
+     * How a free-form reply may be sent right now: free, human_agent (Meta tag, up to 7 days),
+     * template (WhatsApp only, outside 24 hours) or closed.
+     */
+    public static function sendMode(object $conversation, ?Carbon $now = null): string
+    {
+        if (in_array($conversation->channel, self::COMMENT_CHANNELS, true)) {
+            return 'free';
+        }
+        $now ??= now();
+        $inbound = $conversation->last_inbound_at ? Carbon::parse($conversation->last_inbound_at) : null;
+        if ($inbound && $inbound->copy()->addHours(self::WINDOW_HOURS)->greaterThan($now)) {
+            return 'free';
+        }
+        if ($conversation->channel === 'whatsapp') {
+            return 'template';
+        }
+
+        return $inbound && $inbound->copy()->addDays(self::HUMAN_AGENT_DAYS)->greaterThan($now) ? 'human_agent' : 'closed';
     }
 }
