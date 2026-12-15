@@ -38,6 +38,8 @@ use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SaleReturnController;
 use App\Http\Controllers\XenditWebhookController;
+use App\Http\Controllers\WhatsAppWebhookController;
+use App\Http\Controllers\InboxController;
 use App\Http\Controllers\StockCountController;
 use App\Http\Controllers\TenantSettingsController;
 use App\Http\Controllers\AccessMatrixController;
@@ -66,6 +68,8 @@ Route::get('/setup', [SetupController::class, 'create'])->name('setup');
 Route::post('/setup', [SetupController::class, 'store'])->middleware(['guest', 'throttle:5,1'])->name('setup.store');
 
 Route::post('/webhooks/xendit/{tenantId}', XenditWebhookController::class)->middleware('throttle:120,1')->name('webhooks.xendit');
+Route::get('/webhooks/whatsapp/{tenantId}', [WhatsAppWebhookController::class, 'verify'])->middleware('throttle:60,1')->name('webhooks.whatsapp.verify');
+Route::post('/webhooks/whatsapp/{tenantId}', [WhatsAppWebhookController::class, 'receive'])->middleware('throttle:300,1')->name('webhooks.whatsapp');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
@@ -391,6 +395,24 @@ Route::middleware(['auth', 'tenant'])->group(function () {
             Route::post('/employees/{id}', [AttendanceController::class, 'assignEmployee'])->name('employees.assign');
             Route::post('/payroll/{id}/fill', [AttendanceController::class, 'fillPayroll'])->name('payroll.fill');
         });
+    });
+    Route::middleware('role:owner,manager,cashier')->prefix('inbox')->name('inbox.')->group(function () {
+        Route::get('/', [InboxController::class, 'index'])->name('index');
+        Route::get('/poll', [InboxController::class, 'poll'])->middleware('throttle:120,1')->name('poll');
+        Route::middleware('role:owner')->group(function () {
+            Route::get('/settings', [InboxController::class, 'settings'])->name('settings');
+            Route::post('/settings', [InboxController::class, 'saveSettings'])->name('settings.save');
+        });
+        Route::middleware('role:owner,manager')->group(function () {
+            Route::post('/quick-replies', [InboxController::class, 'storeQuickReply'])->name('quick-replies.store');
+            Route::delete('/quick-replies/{id}', [InboxController::class, 'destroyQuickReply'])->name('quick-replies.destroy');
+        });
+        Route::post('/{id}/send', [InboxController::class, 'send'])->middleware('throttle:60,1')->name('send');
+        Route::post('/{id}/template', [InboxController::class, 'sendTemplate'])->middleware('throttle:30,1')->name('template');
+        Route::post('/{id}/assign', [InboxController::class, 'assign'])->name('assign');
+        Route::post('/{id}/label', [InboxController::class, 'label'])->name('label');
+        Route::post('/{id}/resolve', [InboxController::class, 'resolve'])->name('resolve');
+        Route::post('/{id}/reopen', [InboxController::class, 'reopen'])->name('reopen');
     });
     Route::middleware('role:owner,manager')->prefix('payroll')->name('payroll.')->group(function () {
         Route::get('/', [PayrollController::class, 'index'])->name('index');

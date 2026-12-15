@@ -77,6 +77,11 @@
             ['key' => 'orders', 'label' => 'Pesanan beli', 'route' => 'purchasing.index'],
             ['key' => 'suppliers', 'label' => 'Supplier', 'route' => 'purchasing.suppliers'],
         ]),
+        'inbox' => array_merge([
+            ['key' => 'chats', 'label' => 'Chat pelanggan', 'route' => 'inbox.index'],
+        ], ($currentRole->key ?? '') === 'owner' ? [
+            ['key' => 'settings', 'label' => 'Pengaturan WhatsApp', 'route' => 'inbox.settings'],
+        ] : []),
         'rentals' => [
             ['key' => 'transactions', 'label' => 'Transaksi sewa', 'route' => 'rentals.index'],
             ['key' => 'items', 'label' => 'Daftar alat', 'route' => 'rentals.items'],

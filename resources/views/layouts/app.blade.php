@@ -11,6 +11,10 @@
         $sidebarLinks[] = ['group' => 'OPERASIONAL', 'label' => 'Shift kasir', 'href' => route('shifts.index'), 'icon' => 'clock', 'active' => false, 'searchOnly' => true];
     }
     $sidebarLinks[] = ['group' => 'OPERASIONAL', 'label' => 'Produk & stok', 'href' => route('products.index'), 'icon' => 'box', 'active' => request()->routeIs('products.*', 'batches.*', 'kits.*', 'serials.*', 'stock-counts.*', 'stock-transfers.*')];
+    if (! $isWarehouse && in_array($currentRole->key ?? '', ['owner', 'manager', 'cashier'], true) && isset($currentTenant->id)) {
+        $inboxAttention = \App\Support\InboxSettings::attentionCounts($currentTenant->id);
+        $sidebarLinks[] = ['group' => 'PELANGGAN & HARGA', 'label' => 'Kotak masuk'.($inboxAttention['unread'] > 0 ? ' ('.$inboxAttention['unread'].')' : ''), 'href' => route('inbox.index'), 'icon' => 'users', 'active' => request()->routeIs('inbox.*')];
+    }
     if ($isOwnerOrManager) {
         $sidebarLinks[] = ['group' => 'PELANGGAN & HARGA', 'label' => 'Anggota & harga', 'href' => route('customers.index'), 'icon' => 'users', 'active' => request()->routeIs('customers.*', 'pricing.*', 'promos.*', 'approval-pin.*', 'loyalty.*', 'price-groups.*', 'quotations.*')];
         $sidebarLinks[] = ['group' => 'KEUANGAN', 'label' => 'Keuangan & pembukuan', 'href' => route('reports.profit-loss'), 'icon' => 'wallet', 'active' => request()->routeIs('expenses.*', 'reconciliations.*', 'assets.*', 'reports.*', 'ledger.*', 'journals.*', 'accounts.*')];
@@ -111,6 +115,9 @@
     } elseif (request()->routeIs('purchasing.*')) {
         $moduleKey = 'purchasing'; $moduleLabel = 'Pembelian';
         $moduleActive = request()->routeIs('purchasing.aging') ? 'aging' : (request()->routeIs('purchasing.suppliers*') ? 'suppliers' : 'orders');
+    } elseif (request()->routeIs('inbox.*')) {
+        $moduleKey = 'inbox'; $moduleLabel = 'Kotak masuk';
+        $moduleActive = request()->routeIs('inbox.settings*') ? 'settings' : 'chats';
     } elseif (request()->routeIs('rentals.*') && ! request()->routeIs('rentals.print')) {
         $moduleKey = 'rentals'; $moduleLabel = 'Sewa alat';
         $moduleActive = request()->routeIs('rentals.items*', 'rentals.units.*') ? 'items' : (request()->routeIs('rentals.report') ? 'report' : 'transactions');
