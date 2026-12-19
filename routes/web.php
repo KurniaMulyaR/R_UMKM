@@ -154,6 +154,19 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::get('/sales/{id}', [SalesController::class, 'show'])->name('sales.show');
     Route::post('/sales/{id}/portal-link', [\App\Http\Controllers\PortalLinkController::class, 'store'])->middleware('role:owner,manager,cashier')->name('sales.portal-link.store');
     Route::delete('/sales/{id}/portal-link', [\App\Http\Controllers\PortalLinkController::class, 'revoke'])->middleware('role:owner,manager')->name('sales.portal-link.revoke');
+    Route::prefix('marketplace')->name('marketplace.')->middleware('role:owner,manager')->group(function () {
+        $c = \App\Http\Controllers\MarketplaceController::class;
+        Route::get('/', [$c, 'index'])->name('index');
+        Route::post('/', [$c, 'store'])->name('store');
+        Route::get('/{id}', [$c, 'show'])->name('show');
+        Route::put('/{id}', [$c, 'update'])->name('update');
+        Route::post('/{id}/auto-map', [$c, 'autoMap'])->name('auto-map');
+        Route::post('/{id}/listings', [$c, 'storeListing'])->name('listings.store');
+        Route::delete('/{id}/listings/{listingId}', [$c, 'destroyListing'])->name('listings.destroy');
+        Route::post('/{id}/export', [$c, 'export'])->name('export');
+        Route::post('/{id}/orders/import', [$c, 'importOrders'])->middleware('throttle:10,1')->name('orders.import');
+        Route::post('/{id}/orders/{orderId}/settle', [$c, 'settle'])->name('orders.settle');
+    });
     Route::get('/settings/api-tokens', [\App\Http\Controllers\ApiTokenController::class, 'index'])->middleware('role:owner')->name('api-tokens.index');
     Route::post('/settings/api-tokens', [\App\Http\Controllers\ApiTokenController::class, 'store'])->middleware('role:owner')->name('api-tokens.store');
     Route::delete('/settings/api-tokens/{id}', [\App\Http\Controllers\ApiTokenController::class, 'revoke'])->middleware('role:owner')->name('api-tokens.revoke');

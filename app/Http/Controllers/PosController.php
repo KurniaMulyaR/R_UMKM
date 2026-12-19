@@ -340,6 +340,7 @@ class PosController extends Controller
                 if (! $shift) throw ValidationException::withMessages(['shift' => 'Buka shift sebelum memulai transaksi.']);
 
                 $offline = filter_var($data['offline_sync'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                $oversell = ! empty($data['channel_oversell']);
                 $soldAt = null;
                 if ($offline && ! empty($data['offline_sold_at'])) {
                     $current = now($tenant->timezone);
@@ -401,7 +402,7 @@ class PosController extends Controller
                         ->where('product_variant_id', $row->id)->lockForUpdate()->first();
                     $soldQuantity = (float) $item['quantity'];
                     $quantity = round($soldQuantity * $factor, 4);
-                    if ($row->track_stock && ! $row->allow_negative_stock && ! $offline && (float) ($balance->quantity_on_hand ?? 0) < $quantity) {
+                    if ($row->track_stock && ! $row->allow_negative_stock && ! $offline && ! $oversell && (float) ($balance->quantity_on_hand ?? 0) < $quantity) {
                         throw ValidationException::withMessages(['items' => 'Stok '.$row->product_name.' tidak cukup. Tersedia '.number_format((float) ($balance->quantity_on_hand ?? 0), 2, ',', '.').'.']);
                     }
                     $unitCost = $row->track_stock && $balance ? (float) $balance->average_cost : (float) ($row->cost_price ?? 0);
@@ -447,7 +448,7 @@ class PosController extends Controller
                 }
                 foreach ($recipeUsage as $ingredientId => $need) {
                     $onHand = (float) DB::table('stock_balances')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('product_variant_id', $ingredientId)->value('quantity_on_hand');
-                    if (! $need['allow_negative'] && ! $offline && $onHand + 0.00001 < $need['quantity']) {
+                    if (! $need['allow_negative'] && ! $offline && ! $oversell && $onHand + 0.00001 < $need['quantity']) {
                         throw ValidationException::withMessages(['items' => 'Bahan '.$need['name'].' tidak cukup untuk resep. Tersedia '.number_format($onHand, 2, ',', '.').'.']);
                     }
                 }
@@ -501,7 +502,7 @@ class PosController extends Controller
                 DB::table('sales')->insert([
                     'id' => $saleId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'cash_shift_id' => $shift->id,
                     'customer_id' => $data['customer_id'] ?? null, 'cashier_user_id' => auth()->id(), 'sale_number' => $saleNumber,
-                    'client_transaction_id' => $data['client_transaction_id'], 'status' => 'completed', 'channel' => 'pos', 'sold_at' => $now,
+                    'client_transaction_id' => $data['client_transaction_id'], 'status' => 'completed', 'channel' => $data['sale_channel'] ?? 'pos', 'sold_at' => $now,
                     'currency' => $tenant->currency, 'subtotal' => $subtotal, 'discount_total' => $discount, 'promo_total' => $promoTotal, 'loyalty_points_redeemed' => $loyalty['points'], 'loyalty_redeem_amount' => $loyalty['points_amount'],
                     'voucher_amount' => $loyalty['voucher_amount'], 'voucher_code' => $loyalty['voucher']->code ?? null, 'discount_approved_by_user_id' => $approvedBy, 'price_group_name' => $groupPricing['name'] ?? null, 'fee_total' => 0,
                     'tax_total' => $taxTotal, 'tax_mode' => $taxTotal > 0 ? $taxSettings['mode'] : null, 'tax_rate' => $taxTotal > 0 ? $taxSettings['rate'] : null, 'grand_total' => $total, 'paid_total' => $paidTotal,
