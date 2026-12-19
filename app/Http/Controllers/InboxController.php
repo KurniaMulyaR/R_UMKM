@@ -325,7 +325,7 @@ class InboxController extends Controller
         return view('inbox.settings', [
             'setting' => $setting, 'verifyToken' => $setting->verify_token ?? null, 'webhookUrl' => route('webhooks.whatsapp', $tenant->id),
             'hasCredentials' => $setting && $setting->access_token && $setting->app_secret, 'hasPageToken' => $setting && $setting->page_access_token,
-            'hasAiKey' => $setting && $setting->ai_api_key, 'metaWebhookUrl' => route('webhooks.meta', $tenant->id),
+            'hasAiKey' => $setting && $setting->ai_api_key, 'metaWebhookUrl' => route('webhooks.meta', $tenant->id), 'templateTexts' => \App\Support\WhatsAppReminder::TEMPLATE_TEXTS,
             'quickReplies' => DB::table('inbox_quick_replies')->where('tenant_id', $tenant->id)->orderBy('title')->get(),
         ]);
     }
@@ -343,10 +343,14 @@ class InboxController extends Controller
             'owner_notify_keywords' => ['nullable', 'string', 'max:255'], 'owner_notify_interval_minutes' => ['nullable', 'integer', 'between:1,1440'],
             'digest_enabled' => ['nullable', 'boolean'], 'digest_email' => ['nullable', 'email', 'max:190'],
             'ai_enabled' => ['nullable', 'boolean'], 'ai_api_key' => ['nullable', 'string', 'max:300'],
+            'reminder_enabled' => ['nullable', 'boolean'], 'reminder_installment_template' => ['nullable', 'string', 'max:512', 'regex:/^[a-z0-9_]+$/'],
+            'reminder_rental_template' => ['nullable', 'string', 'max:512', 'regex:/^[a-z0-9_]+$/'], 'reminder_language' => ['nullable', 'string', 'max:10', 'regex:/^[a-z]{2}(_[A-Z]{2})?$/'],
+            'reminder_installment_days_before' => ['nullable', 'integer', 'between:0,14'], 'reminder_rental_days_before' => ['nullable', 'integer', 'between:0,14'], 'reminder_send_hour' => ['nullable', 'integer', 'between:0,23'],
             'meta_enabled' => ['nullable', 'boolean'], 'page_access_token' => ['nullable', 'string', 'max:1000'],
             'fb_page_id' => ['nullable', 'string', 'max:64', 'regex:/^\d+$/'], 'ig_account_id' => ['nullable', 'string', 'max:64', 'regex:/^\d+$/'],
         ], [
             'phone_number_id.regex' => 'Phone number ID hanya berisi angka.', 'close_time.after' => 'Jam tutup harus setelah jam buka.',
+            'reminder_installment_template.regex' => 'Nama template pengingat hanya huruf kecil, angka, dan garis bawah.', 'reminder_rental_template.regex' => 'Nama template pengingat hanya huruf kecil, angka, dan garis bawah.',
             'owner_notify_template.regex' => 'Nama template hanya huruf kecil, angka, dan garis bawah, persis seperti di Meta.',
             'fb_page_id.regex' => 'Page ID hanya berisi angka.', 'ig_account_id.regex' => 'Instagram account ID hanya berisi angka.',
         ]);
@@ -375,6 +379,10 @@ class InboxController extends Controller
             'owner_notify_interval_minutes' => (int) ($data['owner_notify_interval_minutes'] ?? 30) ?: 30,
             'digest_enabled' => ! empty($data['digest_enabled']) && ! empty($data['digest_email']), 'digest_email' => $data['digest_email'] ?? null,
             'ai_enabled' => ! empty($data['ai_enabled']) && $aiKey, 'ai_api_key' => $aiKey,
+            'reminder_enabled' => ! empty($data['reminder_enabled']) && $ready, 'reminder_installment_template' => $data['reminder_installment_template'] ?? 'pengingat_cicilan',
+            'reminder_rental_template' => $data['reminder_rental_template'] ?? 'pengingat_sewa', 'reminder_language' => ($data['reminder_language'] ?? null) ?: 'id',
+            'reminder_installment_days_before' => (int) ($data['reminder_installment_days_before'] ?? 2), 'reminder_rental_days_before' => (int) ($data['reminder_rental_days_before'] ?? 1),
+            'reminder_send_hour' => (int) ($data['reminder_send_hour'] ?? 8),
             'meta_enabled' => ! empty($data['meta_enabled']) && $metaReady, 'page_access_token' => $pageToken, 'fb_page_id' => $fbPageId, 'ig_account_id' => $igAccountId,
             'created_at' => $existing->created_at ?? $now, 'updated_at' => $now,
         ]);

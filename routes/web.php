@@ -183,6 +183,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/{id}/settle', [InstallmentController::class, 'settle'])->name('settle');
         Route::post('/{id}/communications', [InstallmentController::class, 'logCommunication'])->name('communications');
         Route::post('/{id}/schedules/{scheduleId}/remind', [InstallmentController::class, 'remind'])->name('remind');
+        Route::post('/{id}/schedules/{scheduleId}/remind-whatsapp', [InstallmentController::class, 'remindWhatsapp'])->middleware('throttle:30,1')->name('remind-whatsapp');
     });
     Route::middleware('role:owner,manager')->prefix('rentals')->name('rentals.')->group(function () {
         Route::get('/', [RentalController::class, 'index'])->name('index');
@@ -196,6 +197,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::patch('/units/{id}/status', [RentalItemController::class, 'setUnitStatus'])->name('units.status');
         Route::get('/{id}', [RentalController::class, 'show'])->name('show');
         Route::get('/{id}/print', [RentalController::class, 'print'])->name('print');
+        Route::post('/{id}/remind', [RentalController::class, 'remind'])->middleware('throttle:30,1')->name('remind');
         Route::post('/{id}/pickup', [RentalController::class, 'pickup'])->name('pickup');
         Route::post('/{id}/extend', [RentalController::class, 'extend'])->name('extend');
         Route::post('/{id}/cancel', [RentalController::class, 'cancel'])->name('cancel');

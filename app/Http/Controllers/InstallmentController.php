@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\AccountingPeriod;
 use App\Services\Terbilang;
+use App\Support\InboxSettings;
 use App\Support\InstallmentMath;
+use App\Support\WhatsAppReminder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -12,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use RuntimeException;
 
 /**
  * Cicilan syariah (akad murabahah): margin tetap dikunci di akad, tanpa bunga berjalan.
@@ -183,7 +186,7 @@ class InstallmentController extends Controller
             'schedules' => $schedules, 'payments' => DB::table('installment_payments')->where('contract_id', $id)->orderBy('received_at')->get(), 'labels' => self::STATUS_LABELS, 'methods' => self::METHODS, 'settings' => $settings, 'today' => $today,
             'remainingPrincipal' => round((float) $pending->sum('principal_amount') - (float) $pending->sum('paid_principal'), 2),
             'communications' => DB::table('installment_communications')->leftJoin('users', 'users.id', '=', 'installment_communications.user_id')->where('installment_communications.contract_id', $id)->orderByDesc('installment_communications.occurred_at')->limit(50)->get(['installment_communications.*', 'users.name as user_name']), 'remainingMargin' => $remainingMargin,
-            'earlyDiscount' => round($remainingMargin * $settings['early_discount_percent'] / 100, 2), 'sale' => $contract->sale_id ? DB::table('sales')->where('id', $contract->sale_id)->first() : null,
+            'whatsappReady' => InboxSettings::isReady(InboxSettings::find($tenant->id)), 'earlyDiscount' => round($remainingMargin * $settings['early_discount_percent'] / 100, 2), 'sale' => $contract->sale_id ? DB::table('sales')->where('id', $contract->sale_id)->first() : null,
         ]);
     }
 
@@ -329,6 +332,29 @@ class InstallmentController extends Controller
         $this->insertCommunication($tenant, $id, $scheduleId, 'whatsapp', 'Pengingat cicilan ke-'.$schedule->sequence.' dibuka via WhatsApp');
 
         return redirect()->away('https://wa.me/'.$phone.'?text='.rawurlencode($text));
+    }
+
+    /** Sends the reminder through the official WhatsApp API (approved template) and logs it in history and inbox. */
+    public function remindWhatsapp(Request $request, string $id, string $scheduleId): RedirectResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $contract = $this->findOrFail($request, $id);
+        $schedule = DB::table('installment_schedules')->where('tenant_id', $tenant->id)->where('contract_id', $id)->where('id', $scheduleId)->where('status', 'pending')->first();
+        abort_unless($schedule !== null, 404);
+        $customer = DB::table('customers')->where('id', $contract->customer_id)->first();
+        $setting = InboxSettings::find($tenant->id);
+        try {
+            if ($setting === null) {
+                throw new RuntimeException('WhatsApp resmi belum diatur di Pengaturan WhatsApp.');
+            }
+            WhatsAppReminder::send($setting, $tenant->id, $customer->id, $customer->name, (string) $customer->phone, $setting->reminder_installment_template,
+                WhatsAppReminder::installmentParams($tenant, $customer, $contract, $schedule, now($tenant->timezone)->startOfDay()), $request->user()->id);
+        } catch (RuntimeException $exception) {
+            return redirect()->route('installments.show', $id)->withErrors(['phone' => $exception->getMessage()]);
+        }
+        $this->insertCommunication($tenant, $id, $scheduleId, 'whatsapp', 'Pengingat cicilan ke-'.$schedule->sequence.' terkirim lewat WhatsApp resmi');
+
+        return redirect()->route('installments.show', $id)->with('success', 'Pengingat terkirim ke '.$customer->name.' lewat WhatsApp.');
     }
 
     public function markLate(Request $request, string $id, string $scheduleId): RedirectResponse

@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\AccountingPeriod;
+use App\Support\InboxSettings;
 use App\Support\RentalPricing;
+use App\Support\WhatsAppReminder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -11,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use RuntimeException;
 
 /**
  * Transaksi sewa alat: pesan (booking), serah terima, perpanjangan, pengembalian, dan penyelesaian deposit.
@@ -144,7 +147,7 @@ class RentalController extends Controller
             'rental' => $rental, 'lines' => $lines, 'conditions' => self::CONDITIONS, 'labels' => self::STATUS_LABELS, 'lateMinutes' => $lateMinutes, 'projectedLate' => $projectedLate,
             'customers' => $rental->customer_id ? collect() : DB::table('customers')->where('tenant_id', $tenant->id)->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'priorLate' => $history->where('late_fee', '>', 0)->count(), 'priorDamaged' => $history->where('condition_charges', '>', 0)->count(), 'priorTotal' => $history->count(),
-            'now' => $now->format('Y-m-d\TH:i'),
+            'now' => $now->format('Y-m-d\TH:i'), 'whatsappReady' => InboxSettings::isReady(InboxSettings::find($tenant->id)),
         ]);
     }
 
@@ -157,6 +160,28 @@ class RentalController extends Controller
         $lines = DB::table('rental_lines')->where('tenant_id', $tenant->id)->where('rental_id', $id)->orderBy('item_name')->orderBy('unit_code')->get();
 
         return view('documents.rental', ['tenant' => $tenant, 'outlet' => $outlet, 'rental' => $rental, 'lines' => $lines, 'number' => $rental->rental_number, 'backUrl' => route('rentals.show', $id), 'conditions' => self::CONDITIONS]);
+    }
+
+    /** Sends the return reminder through the official WhatsApp API (approved template). */
+    public function remind(Request $request, string $id): RedirectResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $rental = $this->findOrFail($request, $id);
+        abort_unless(in_array($rental->status, ['booked', 'active'], true), 404);
+        $customer = $rental->customer_id ? DB::table('customers')->where('id', $rental->customer_id)->first() : null;
+        $phone = $rental->renter_phone ?: ($customer->phone ?? '');
+        $setting = InboxSettings::find($tenant->id);
+        try {
+            if ($setting === null) {
+                throw new RuntimeException('WhatsApp resmi belum diatur di Pengaturan WhatsApp.');
+            }
+            WhatsAppReminder::send($setting, $tenant->id, $customer->id ?? null, $rental->renter_name, (string) $phone, $setting->reminder_rental_template,
+                WhatsAppReminder::rentalParams($tenant, $rental, WhatsAppReminder::rentalItemsSummary($tenant->id, $id), now($tenant->timezone)), $request->user()->id);
+        } catch (RuntimeException $exception) {
+            return redirect()->route('rentals.show', $id)->withErrors(['phone' => $exception->getMessage()]);
+        }
+
+        return redirect()->route('rentals.show', $id)->with('success', 'Pengingat terkirim ke '.$rental->renter_name.' lewat WhatsApp.');
     }
 
     public function pickup(Request $request, string $id): RedirectResponse

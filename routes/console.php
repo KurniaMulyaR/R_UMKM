@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 Schedule::command('loyalty:expire')->dailyAt('01:30');
 Schedule::command('inbox:digest')->hourly();
+Schedule::command('reminders:send')->hourly();

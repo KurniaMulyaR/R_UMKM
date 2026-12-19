@@ -54,6 +54,9 @@ class InboxIngest
             return $id;
         });
 
+        if ($channel === 'whatsapp' && self::handleReminderKeyword($tenant, $setting, $conversationId, $message['body'])) {
+            return $conversationId;
+        }
         if (! in_array($channel, InboxSettings::COMMENT_CHANNELS, true)) {
             self::autoReplyIfClosed($tenant, $setting, $conversationId);
         }
@@ -61,6 +64,39 @@ class InboxIngest
         InboxNotifier::inbound($setting, (string) $label, $message['body'], $message['contact_id']);
 
         return $conversationId;
+    }
+
+    /**
+     * "STOP" / "MULAI" switch automatic reminders off and on for that customer. Returns true when the message was such a keyword,
+     * in which case it is answered and closed without notifying the owner.
+     */
+    private static function handleReminderKeyword(object $tenant, object $setting, string $conversationId, string $body): bool
+    {
+        $word = mb_strtolower(trim($body));
+        $optOut = in_array($word, ['stop', 'berhenti', 'berhenti kirim'], true);
+        if (! $optOut && $word !== 'mulai') {
+            return false;
+        }
+        $conversation = DB::table('inbox_conversations')->where('id', $conversationId)->first();
+        if (! $conversation->customer_id) {
+            return false;
+        }
+        DB::table('customers')->where('id', $conversation->customer_id)->update(['reminders_opt_out' => $optOut, 'updated_at' => now()]);
+        $reply = $optOut
+            ? 'Baik, Anda tidak akan menerima pengingat otomatis lagi dari '.$tenant->name.'. Balas MULAI jika ingin menerimanya kembali.'
+            : 'Terima kasih, pengingat dari '.$tenant->name.' akan dikirim lagi sesuai jadwal.';
+        try {
+            $externalId = InboxSender::sendText($setting, $conversation, $reply);
+            DB::table('inbox_messages')->insert([
+                'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'conversation_id' => $conversationId, 'direction' => 'out', 'type' => 'text', 'body' => $reply,
+                'external_id' => $externalId, 'status' => 'sent', 'is_auto' => true, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        } catch (Throwable $exception) {
+            Log::warning('Konfirmasi berhenti pengingat gagal: '.$exception->getMessage());
+        }
+        DB::table('inbox_conversations')->where('id', $conversationId)->update(['status' => 'resolved', 'awaiting_reply_since' => null, 'unread_count' => 0, 'updated_at' => now()]);
+
+        return true;
     }
 
     /** Sends the out-of-hours auto reply at most once every 12 hours per conversation. */

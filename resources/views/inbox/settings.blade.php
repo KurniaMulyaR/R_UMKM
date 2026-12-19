@@ -30,6 +30,16 @@
         <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="digest_enabled" value="1" @checked(old('digest_enabled', $setting->digest_enabled ?? false))> Kirim email ringkasan tiap jam jika ada chat belum dibaca atau terlambat</label>
         <label>Email ringkasan<input type="email" name="digest_email" value="{{ old('digest_email', $setting->digest_email ?? '') }}"></label>
         <hr>
+        <h3>Pengingat cicilan dan sewa</h3>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="reminder_enabled" value="1" @checked(old('reminder_enabled', $setting->reminder_enabled ?? false))> Kirim pengingat otomatis lewat WhatsApp resmi (sekali per jadwal)</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><label>Template cicilan<input name="reminder_installment_template" value="{{ old('reminder_installment_template', $setting->reminder_installment_template ?? 'pengingat_cicilan') }}"></label>
+        <label>Template sewa<input name="reminder_rental_template" value="{{ old('reminder_rental_template', $setting->reminder_rental_template ?? 'pengingat_sewa') }}"></label>
+        <label>Bahasa<input name="reminder_language" value="{{ old('reminder_language', $setting->reminder_language ?? 'id') }}" size="6"></label></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><label>Cicilan: ingatkan H- (hari)<input type="number" name="reminder_installment_days_before" min="0" max="14" value="{{ old('reminder_installment_days_before', $setting->reminder_installment_days_before ?? 2) }}"></label>
+        <label>Sewa: ingatkan H- (hari)<input type="number" name="reminder_rental_days_before" min="0" max="14" value="{{ old('reminder_rental_days_before', $setting->reminder_rental_days_before ?? 1) }}"></label>
+        <label>Kirim mulai jam<input type="number" name="reminder_send_hour" min="0" max="23" value="{{ old('reminder_send_hour', $setting->reminder_send_hour ?? 8) }}"></label></div>
+        <p class="muted">Pengingat dikirim menjelang jatuh tempo, di hari jatuh tempo, dan sekali lagi bila terlambat (cicilan: 3 hari, sewa: 1 hari). Cicilan yang ditandai "tidak mampu bayar" tidak diingatkan otomatis. Pelanggan yang membalas STOP tidak akan dikirimi lagi (balas MULAI untuk mengaktifkan kembali). Pastikan pelanggan sudah setuju dihubungi lewat WhatsApp.</p>
+        <hr>
         <h3>Instagram dan Facebook</h3>
         <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="meta_enabled" value="1" @checked(old('meta_enabled', $setting->meta_enabled ?? false))> Aktifkan DM dan komentar Instagram/Facebook</label>
         <label>Page access token <span class="optional">{{ $hasPageToken ? 'tersimpan, kosongkan jika tidak diganti' : 'wajib' }}</span><input type="password" name="page_access_token" autocomplete="off"></label>
@@ -50,6 +60,13 @@
             <label>Callback URL Instagram &amp; Facebook<input readonly value="{{ $metaWebhookUrl }}" onclick="this.select()"></label>
             <label>Verify token<input readonly value="{{ $verifyToken ?? 'Muncul setelah pengaturan disimpan pertama kali' }}" onclick="this.select()"></label>
             <p class="muted" style="margin-top:10px">Kunci disimpan terenkripsi. Balasan bebas hanya boleh dalam 24 jam sejak pesan terakhir pelanggan; di luar itu wajib template yang disetujui Meta. Nomor yang dipakai di API tidak bisa sekaligus dipakai di aplikasi WhatsApp Business biasa, kecuali memakai mode koeksistensi Meta.</p>
+        </div>
+        <div class="card section-card" style="margin-top:12px"><div class="section-title"><h2>Template untuk didaftarkan ke Meta</h2></div>
+            <p class="muted">Daftarkan di WhatsApp Manager &gt; Message templates, kategori <b>Utility</b>, bahasa Indonesia, dengan nama dan isi persis seperti ini. Persetujuan biasanya beberapa menit sampai 24 jam.</p>
+            @foreach($templateTexts as $templateName => $templateText)
+                <label>{{ $templateName }}<textarea readonly rows="4" onclick="this.select()">{{ $templateText }}</textarea></label>
+            @endforeach
+            <p class="muted">Variabel cicilan: nama, nama toko, angsuran ke, nomor akad, jumlah, keterangan jatuh tempo. Variabel sewa: nama, nama toko, alat, nomor sewa, keterangan batas kembali.</p>
         </div>
         <div class="card section-card" style="margin-top:12px"><div class="section-title"><h2>Balasan cepat</h2></div>
             @forelse($quickReplies as $reply)

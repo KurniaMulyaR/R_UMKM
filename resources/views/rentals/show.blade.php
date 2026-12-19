@@ -8,7 +8,7 @@
     $lateWords = $lateMinutes > 0 ? (intdiv($lateMinutes, 1440) > 0 ? intdiv($lateMinutes, 1440).' hari ' : '').(intdiv($lateMinutes % 1440, 60)).' jam' : '';
 @endphp
 <div class="page-heading"><div><div class="eyebrow">SEWA ALAT</div><h1>{{ $rental->rental_number }}</h1><p>{{ $labels[$rental->status] }} · {{ $rental->renter_name }}@if($rental->renter_phone) · {{ $rental->renter_phone }}@endif</p></div>
-<div style="display:flex;gap:8px;flex-wrap:wrap">@if($rental->status !== 'cancelled')<a class="btn btn-secondary" target="_blank" href="{{ route('rentals.print', $rental->id) }}">Cetak bukti</a>@endif<a class="btn btn-secondary" href="{{ route('rentals.index') }}">← Kembali</a></div></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap">@if($whatsappReady && in_array($rental->status, ['booked', 'active'], true) && ($rental->renter_phone || $rental->customer_id))<form method="post" action="{{ route('rentals.remind', $rental->id) }}" onsubmit="return confirm('Kirim pengingat lewat WhatsApp resmi? Tiap pesan template dikenai biaya Meta.')">@csrf<button class="btn btn-secondary">Ingatkan via WhatsApp</button></form>@endif@if($rental->status !== 'cancelled')<a class="btn btn-secondary" target="_blank" href="{{ route('rentals.print', $rental->id) }}">Cetak bukti</a>@endif<a class="btn btn-secondary" href="{{ route('rentals.index') }}">← Kembali</a></div></div>
 @if($errors->any())<p class="field-error" style="margin-bottom:12px">{{ $errors->first() }}</p>@endif
 @if($priorTotal > 0 && ($priorLate > 0 || $priorDamaged > 0))
 <div class="alert" style="margin-bottom:12px">Catatan peminjam: dari {{ $priorTotal }} sewa selesai sebelumnya, {{ $priorLate }} kali terlambat dan {{ $priorDamaged }} kali ada biaya kerusakan atau kekurangan.</div>
