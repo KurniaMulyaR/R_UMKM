@@ -1,0 +1,4 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Tiket {{ $ticket->ticket_number }}</title>
+<style>body{font-family:monospace;width:72mm;margin:0 auto;padding:6px;font-size:14px}h1{font-size:18px;margin:0}hr{border:0;border-top:1px dashed #000}li{margin:6px 0;list-style:none}small{display:block}@media print{@page{margin:0}}</style></head>
+<body onload="window.print()"><h1>{{ $station }}</h1><div>{{ $ticket->ticket_number }} · {{ $ticket->table_label }}</div><div>{{ \Illuminate\Support\Carbon::parse($ticket->sent_at)->format('d/m/Y H:i') }}</div><hr>
+<ul style="padding:0">@foreach($items as $item)<li><b>{{ (float) $item->quantity }}×</b> {{ $item->name }}@foreach($item->modifier_list as $mod)<small>+ {{ $mod['name'] }}</small>@endforeach @if($item->note)<small>** {{ $item->note }}</small>@endif</li>@endforeach</ul><hr></body></html>

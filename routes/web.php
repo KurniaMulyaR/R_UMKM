@@ -440,6 +440,38 @@ Route::middleware(['auth', 'tenant'])->group(function () {
             Route::post('/{id}/pay', [PayrollController::class, 'pay'])->name('pay');
         });
     });
+    Route::middleware('role:owner,manager,cashier')->prefix('dine-in')->name('dinein.')->group(function () {
+        $c = \App\Http\Controllers\DineInController::class;
+        Route::get('/', [$c, 'tables'])->name('tables');
+        Route::post('/tables/{tableId}/open', [$c, 'open'])->name('open');
+        Route::post('/orders', [$c, 'openLoose'])->name('open-loose');
+        Route::get('/orders/{id}', [$c, 'order'])->name('order');
+        Route::post('/orders/{id}/items', [$c, 'addItem'])->name('items.add');
+        Route::put('/orders/{id}/items/{itemId}', [$c, 'updateItem'])->name('items.update');
+        Route::delete('/orders/{id}/items/{itemId}', [$c, 'removeDraft'])->name('items.remove');
+        Route::post('/orders/{id}/items/{itemId}/cancel', [$c, 'cancelItem'])->name('items.cancel');
+        Route::post('/orders/{id}/send', [$c, 'send'])->name('send');
+        Route::post('/orders/{id}/bill-request', [$c, 'requestBill'])->name('bill-request');
+        Route::post('/orders/{id}/move', [$c, 'move'])->name('move');
+        Route::post('/orders/{id}/merge', [$c, 'merge'])->name('merge');
+        Route::post('/orders/{id}/close', [$c, 'close'])->name('close');
+        Route::post('/orders/{id}/pay', [$c, 'pay'])->middleware('throttle:30,1')->name('pay');
+        Route::get('/kitchen', [$c, 'kitchen'])->name('kitchen');
+        Route::post('/tickets/{ticketId}/status', [$c, 'ticketStatus'])->name('ticket.status');
+        Route::get('/tickets/{ticketId}/print', [$c, 'ticketPrint'])->name('ticket.print');
+        Route::middleware('role:owner,manager')->prefix('setup')->group(function () {
+            $s = \App\Http\Controllers\DineInSetupController::class;
+            Route::get('/', [$s, 'index'])->name('setup');
+            Route::post('/areas', [$s, 'storeArea'])->name('setup.areas');
+            Route::post('/tables', [$s, 'storeTables'])->name('setup.tables');
+            Route::post('/stations', [$s, 'storeStation'])->name('setup.stations');
+            Route::post('/categories/{categoryId}/station', [$s, 'categoryStation'])->name('setup.category-station');
+            Route::post('/groups', [$s, 'storeGroup'])->name('setup.groups');
+            Route::post('/groups/{groupId}/modifiers', [$s, 'storeModifier'])->name('setup.modifiers');
+            Route::post('/attach', [$s, 'attachGroups'])->name('setup.attach');
+            Route::delete('/{type}/{id}', [$s, 'deactivate'])->name('setup.deactivate');
+        });
+    });
     Route::middleware('role:owner,manager')->prefix('advances')->name('advances.')->group(function () {
         Route::get('/', [\App\Http\Controllers\AdvanceController::class, 'index'])->name('index');
         Route::post('/', [\App\Http\Controllers\AdvanceController::class, 'store'])->name('store');

@@ -415,12 +415,30 @@ class PosController extends Controller
                             ];
                         }
                     }
+                    if ($allowPriceOverride && ! empty($item['extra_usage'])) {
+                        $extraCost = 0.0;
+                        foreach ($item['extra_usage'] as $extra) {
+                            $ingredient = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')->where('product_variants.tenant_id', $tenant->id)
+                                ->where('product_variants.id', $extra['variant_id'])->first(['product_variants.id', 'products.name', 'products.allow_negative_stock', 'products.cost_price']);
+                            if (! $ingredient) continue;
+                            $extraQuantity = round($soldQuantity * (float) $extra['quantity'], 4);
+                            $ingredientBalance = DB::table('stock_balances')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('product_variant_id', $ingredient->id)->lockForUpdate()->first();
+                            $average = $ingredientBalance && (float) $ingredientBalance->average_cost > 0 ? (float) $ingredientBalance->average_cost : (float) ($ingredient->cost_price ?? 0);
+                            $recipeUsage[$ingredient->id] = [
+                                'name' => $ingredient->name, 'allow_negative' => (bool) $ingredient->allow_negative_stock, 'average_cost' => $average,
+                                'quantity' => round(($recipeUsage[$ingredient->id]['quantity'] ?? 0) + $extraQuantity, 4),
+                            ];
+                            $extraCost += $extraQuantity * $average;
+                        }
+                        if ($quantity > 0) $unitCost = round($unitCost + $extraCost / $quantity, 2);
+                    }
                     $unitPrice = $allowPriceOverride && array_key_exists('unit_price', $item)
                         ? round((float) $item['unit_price'], 2)
                         : GroupPricing::apply($groupPricing, $row->id, $sellUnitId === $row->unit_id ? null : $sellUnitId, (float) $price->price);
                     $lineTotal = round($soldQuantity * $unitPrice, 2);
                     $subtotal += $lineTotal;
                     $lineNote = $factor != 1.0 ? rtrim(rtrim(number_format($soldQuantity, 4, ',', '.'), '0'), ',').' '.$unitSymbol.' @ Rp '.number_format($unitPrice, 0, ',', '.').' (1 '.$unitSymbol.' = '.rtrim(rtrim(number_format($factor, 4, ',', '.'), '0'), ',').' '.$row->unit_symbol.')' : null;
+                    if ($allowPriceOverride && ! empty($item['line_note'])) $lineNote = trim(($lineNote ? $lineNote.' · ' : '').$item['line_note']);
                     $serialIds = $row->track_serial
                         ? SerialController::claimable($tenant->id, $outlet->id, $row->id, (array) ($item['serials'] ?? []), $quantity, $row->product_name)
                         : [];
