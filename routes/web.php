@@ -396,6 +396,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
             Route::get('/requests', [AttendanceController::class, 'requests'])->name('requests');
             Route::post('/requests/{kind}/{id}', [AttendanceController::class, 'decide'])->name('decide');
             Route::get('/recap', [AttendanceController::class, 'recap'])->name('recap');
+            Route::get('/photo/{id}/{kind}', [AttendanceController::class, 'photo'])->name('photo');
             Route::get('/settings', [AttendanceController::class, 'settings'])->name('settings');
             Route::post('/settings', [AttendanceController::class, 'saveSettings'])->name('settings.save');
             Route::post('/shifts', [AttendanceController::class, 'storeShift'])->name('shifts.store');
@@ -437,6 +438,13 @@ Route::middleware(['auth', 'tenant'])->group(function () {
             Route::post('/{id}/post', [PayrollController::class, 'post'])->name('post');
             Route::post('/{id}/pay', [PayrollController::class, 'pay'])->name('pay');
         });
+    });
+    Route::middleware('role:owner,manager')->prefix('advances')->name('advances.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\AdvanceController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\AdvanceController::class, 'store'])->name('store');
+        Route::get('/{id}', [\App\Http\Controllers\AdvanceController::class, 'show'])->name('show');
+        Route::post('/{id}/repay', [\App\Http\Controllers\AdvanceController::class, 'repay'])->name('repay');
+        Route::post('/{id}/cancel', [\App\Http\Controllers\AdvanceController::class, 'cancel'])->middleware('role:owner')->name('cancel');
     });
     Route::middleware('role:owner,manager')->prefix('assets')->name('assets.')->group(function () {
         Route::get('/', [AssetController::class, 'index'])->name('index');

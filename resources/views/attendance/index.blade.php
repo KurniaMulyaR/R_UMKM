@@ -6,10 +6,11 @@
 <div class="page-heading"><div><div class="eyebrow">ABSENSI</div><h1>Absensi harian</h1><p>@if($pending > 0)<b>{{ $pending }} pengajuan cuti atau lembur</b> menunggu keputusan. <a href="{{ route('attendance.requests') }}">Lihat</a>@else Tidak ada pengajuan yang menunggu.@endif</p></div></div>
 @if($errors->any())<p class="field-error" style="margin-bottom:12px">{{ $errors->first() }}</p>@endif
 <form method="get" class="card form-card" style="margin-bottom:12px"><label>Tanggal<input type="date" name="date" value="{{ $date }}" onchange="this.form.submit()"></label></form>
-<div class="card section-card"><div class="table-wrap"><table><thead><tr><th>KARYAWAN</th><th>MASUK</th><th>PULANG</th><th>TERLAMBAT</th><th>KETERANGAN</th></tr></thead><tbody>
+<div class="card section-card"><div class="table-wrap"><table><thead><tr><th>KARYAWAN</th><th>MASUK</th><th>PULANG</th><th>TERLAMBAT</th><th>FOTO</th><th>KETERANGAN</th></tr></thead><tbody>
 @foreach($employees as $employee)@php $rec = $records[$employee->id] ?? null; @endphp
 <tr><td>{{ $employee->name }}<span class="td-sub">{{ $employee->position }}</span></td><td>{{ $rec ? $tzTime($rec->clock_in_at) : '-' }}</td><td>{{ $rec ? $tzTime($rec->clock_out_at) : '-' }}</td>
 <td>{{ $rec && $rec->late_minutes > 0 ? $rec->late_minutes.' menit' : '-' }}</td>
+<td>@if($rec && $rec->in_photo_path)<a href="{{ route('attendance.photo', [$rec->id, 'in']) }}" target="_blank" rel="noopener"><img src="{{ route('attendance.photo', [$rec->id, 'in']) }}" alt="Foto masuk" loading="lazy" style="width:36px;height:36px;object-fit:cover;border-radius:6px"></a>@endif @if($rec && $rec->out_photo_path)<a href="{{ route('attendance.photo', [$rec->id, 'out']) }}" target="_blank" rel="noopener"><img src="{{ route('attendance.photo', [$rec->id, 'out']) }}" alt="Foto pulang" loading="lazy" style="width:36px;height:36px;object-fit:cover;border-radius:6px"></a>@endif @if(! $rec || (! $rec->in_photo_path && ! $rec->out_photo_path))-@endif</td>
 <td>@if($rec){{ $rec->source === 'manual' ? 'Dicatat manual' : 'Absen sendiri' }}{{ $rec->note ? ' · '.$rec->note : '' }}@elseif(isset($onLeave[$employee->id])){{ $leaveTypes[$onLeave[$employee->id]] }} (disetujui)@else Belum absen @endif</td></tr>
 @endforeach
 </tbody></table></div></div>

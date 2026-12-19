@@ -14,14 +14,15 @@ class AttendanceRecap
     public const DEFAULT_WORKDAYS = [1, 2, 3, 4, 5, 6];
 
     /**
-     * @return array{late_deduction_per_minute: float, overtime_rate_per_hour: float, meal_allowance_per_day: float, deduct_absent: bool}
+     * @return array{late_deduction_per_minute: float, overtime_rate_per_hour: float, meal_allowance_per_day: float, deduct_absent: bool, photo_mode: string}
      */
     public static function settings(object $tenant): array
     {
         $stored = (json_decode((string) $tenant->settings, true) ?: [])['attendance'] ?? [];
 
         return ['late_deduction_per_minute' => (float) ($stored['late_deduction_per_minute'] ?? 0), 'overtime_rate_per_hour' => (float) ($stored['overtime_rate_per_hour'] ?? 0),
-            'meal_allowance_per_day' => (float) ($stored['meal_allowance_per_day'] ?? 0), 'deduct_absent' => (bool) ($stored['deduct_absent'] ?? false)];
+            'meal_allowance_per_day' => (float) ($stored['meal_allowance_per_day'] ?? 0), 'deduct_absent' => (bool) ($stored['deduct_absent'] ?? false),
+            'photo_mode' => in_array($stored['photo_mode'] ?? 'off', ['off', 'optional', 'required'], true) ? $stored['photo_mode'] : 'off'];
     }
 
     /**

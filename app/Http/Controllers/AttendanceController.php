@@ -9,6 +9,8 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -30,7 +32,7 @@ class AttendanceController extends Controller
         $employees = $this->activeEmployees($tenant->id);
         $records = DB::table('attendance_records')->where('tenant_id', $tenant->id)->where('work_date', $today)->get()->keyBy('employee_id');
 
-        return view('attendance.clock', ['employees' => $employees, 'records' => $records, 'leaveTypes' => self::LEAVE_TYPES, 'today' => $today, 'now' => now($tenant->timezone)]);
+        return view('attendance.clock', ['employees' => $employees, 'records' => $records, 'leaveTypes' => self::LEAVE_TYPES, 'today' => $today, 'now' => now($tenant->timezone), 'photoMode' => AttendanceRecap::settings($tenant)['photo_mode']]);
     }
 
     public function clockIn(Request $request): RedirectResponse
@@ -42,17 +44,22 @@ class AttendanceController extends Controller
         $now = now($tenant->timezone);
         $date = $now->toDateString();
         $late = $this->lateMinutes($tenant, $employee, $now);
+        $photo = $this->uploadedPhoto($request, $tenant);
 
-        DB::transaction(function () use ($tenant, $outlet, $employee, $now, $date, $late, $data) {
+        DB::transaction(function () use ($request, $tenant, $outlet, $employee, $now, $date, $late, $data, $photo) {
             $record = DB::table('attendance_records')->where('employee_id', $employee->id)->where('work_date', $date)->lockForUpdate()->first();
             if ($record && $record->clock_in_at) {
                 throw ValidationException::withMessages(['employee_id' => $employee->name.' sudah absen masuk hari ini.']);
             }
+            $recordId = $record->id ?? (string) Str::uuid();
             $values = ['clock_in_at' => $now, 'late_minutes' => $late, 'in_latitude' => $data['latitude'] ?? null, 'in_longitude' => $data['longitude'] ?? null, 'updated_at' => $now];
+            if ($photo) {
+                $values['in_photo_path'] = $this->storePhoto($photo, $tenant->id, $recordId, 'in');
+            }
             if ($record) {
                 DB::table('attendance_records')->where('id', $record->id)->update($values);
             } else {
-                DB::table('attendance_records')->insert($values + ['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'employee_id' => $employee->id, 'work_date' => $date, 'source' => 'self', 'created_at' => $now]);
+                DB::table('attendance_records')->insert($values + ['id' => $recordId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'employee_id' => $employee->id, 'work_date' => $date, 'source' => 'self', 'created_at' => $now]);
             }
         });
 
@@ -65,8 +72,9 @@ class AttendanceController extends Controller
         $data = $this->validatedClock($request);
         $employee = $this->authenticateEmployee($tenant->id, $data['employee_id'], $data['pin']);
         $now = now($tenant->timezone);
+        $photo = $this->uploadedPhoto($request, $tenant);
 
-        DB::transaction(function () use ($employee, $now, $data) {
+        DB::transaction(function () use ($tenant, $employee, $now, $data, $photo) {
             $record = DB::table('attendance_records')->where('employee_id', $employee->id)->where('work_date', $now->toDateString())->lockForUpdate()->first();
             if (! $record || ! $record->clock_in_at) {
                 throw ValidationException::withMessages(['employee_id' => $employee->name.' belum absen masuk hari ini.']);
@@ -74,7 +82,11 @@ class AttendanceController extends Controller
             if ($record->clock_out_at) {
                 throw ValidationException::withMessages(['employee_id' => $employee->name.' sudah absen pulang hari ini.']);
             }
-            DB::table('attendance_records')->where('id', $record->id)->update(['clock_out_at' => $now, 'out_latitude' => $data['latitude'] ?? null, 'out_longitude' => $data['longitude'] ?? null, 'updated_at' => $now]);
+            $values = ['clock_out_at' => $now, 'out_latitude' => $data['latitude'] ?? null, 'out_longitude' => $data['longitude'] ?? null, 'updated_at' => $now];
+            if ($photo) {
+                $values['out_photo_path'] = $this->storePhoto($photo, $tenant->id, $record->id, 'out');
+            }
+            DB::table('attendance_records')->where('id', $record->id)->update($values);
         });
 
         return back()->with('success', $employee->name.' absen pulang '.$now->format('H:i').'.');
@@ -240,10 +252,10 @@ class AttendanceController extends Controller
     {
         $tenant = $request->attributes->get('tenant');
         $data = $request->validate(['late_deduction_per_minute' => ['nullable', 'numeric', 'min:0', 'max:10000000'], 'overtime_rate_per_hour' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
-            'meal_allowance_per_day' => ['nullable', 'numeric', 'min:0', 'max:100000000'], 'deduct_absent' => ['nullable', 'boolean']]);
+            'meal_allowance_per_day' => ['nullable', 'numeric', 'min:0', 'max:100000000'], 'deduct_absent' => ['nullable', 'boolean'], 'photo_mode' => ['nullable', 'in:off,optional,required']]);
         $settings = json_decode((string) $tenant->settings, true) ?: [];
         $settings['attendance'] = ['late_deduction_per_minute' => (float) ($data['late_deduction_per_minute'] ?? 0), 'overtime_rate_per_hour' => (float) ($data['overtime_rate_per_hour'] ?? 0),
-            'meal_allowance_per_day' => (float) ($data['meal_allowance_per_day'] ?? 0), 'deduct_absent' => $request->boolean('deduct_absent')];
+            'meal_allowance_per_day' => (float) ($data['meal_allowance_per_day'] ?? 0), 'deduct_absent' => $request->boolean('deduct_absent'), 'photo_mode' => $data['photo_mode'] ?? 'off'];
         DB::table('tenants')->where('id', $tenant->id)->update(['settings' => json_encode($settings), 'updated_at' => now()]);
 
         return back()->with('success', 'Aturan absensi untuk payroll disimpan.');
@@ -271,8 +283,9 @@ class AttendanceController extends Controller
                 $dailyRate = $r['month_workdays'] > 0 ? (float) $item->base_salary / $r['month_workdays'] : 0.0;
                 $deduction = round($r['late_minutes'] * $settings['late_deduction_per_minute'] + ($settings['deduct_absent'] ? $r['absent_days'] * $dailyRate : 0), 2);
                 $gross = (float) $item->base_salary + (float) $item->allowance + $bonus;
-                $deduction = min($deduction, $gross);
-                $net = round($gross - $deduction, 2);
+                $advance = min((float) $item->advance_deduction, $gross);
+                $deduction = min($deduction, $gross - $advance);
+                $net = round($gross - $deduction - $advance, 2);
                 $total += $net;
                 $note = 'Absensi: hadir '.$r['present'].', telat '.$r['late_minutes'].' mnt, alpa '.$r['absent_days'].' hari, lembur '.rtrim(rtrim(number_format($r['overtime_hours'], 2, '.', ''), '0'), '.').' jam';
                 DB::table('payroll_items')->where('id', $item->id)->update(['bonus' => $bonus, 'deduction' => $deduction, 'net_pay' => $net, 'notes' => $note, 'updated_at' => now()]);
@@ -281,6 +294,38 @@ class AttendanceController extends Controller
         });
 
         return redirect()->route('payroll.show', $id)->with('success', 'Bonus dan potongan diisi dari absensi. Periksa lalu simpan atau ubah seperlunya.');
+    }
+
+    public function photo(Request $request, string $id, string $kind): StreamedResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        abort_unless(in_array($kind, ['in', 'out'], true), 404);
+        $record = DB::table('attendance_records')->where('tenant_id', $tenant->id)->where('id', $id)->first();
+        $path = $record ? $record->{$kind.'_photo_path'} : null;
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->response($path, null, ['Cache-Control' => 'private, max-age=3600', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    private function uploadedPhoto(Request $request, object $tenant): ?\Illuminate\Http\UploadedFile
+    {
+        $mode = AttendanceRecap::settings($tenant)['photo_mode'];
+        if ($mode === 'off') {
+            return null;
+        }
+        $request->validate(['photo' => [$mode === 'required' ? 'required' : 'nullable', 'image', 'mimes:jpeg,png,webp', 'max:6144']], ['photo.required' => 'Foto selfie wajib diambil untuk absen.', 'photo.image' => 'Berkas harus berupa foto.', 'photo.max' => 'Foto terlalu besar (maksimal 6 MB).']);
+
+        return $request->file('photo');
+    }
+
+    /**
+     * Foto disimpan privat (tidak bisa diakses lewat URL publik) dan hanya dibuka lewat route berotorisasi.
+     */
+    private function storePhoto(\Illuminate\Http\UploadedFile $file, string $tenantId, string $recordId, string $kind): string
+    {
+        $extension = strtolower($file->guessExtension() ?: 'jpg');
+
+        return $file->storeAs('attendance/'.$tenantId, $recordId.'-'.$kind.'.'.$extension, 'local');
     }
 
     /**

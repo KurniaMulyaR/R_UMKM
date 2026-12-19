@@ -18,7 +18,7 @@
     if ($isOwnerOrManager) {
         $sidebarLinks[] = ['group' => 'PELANGGAN & HARGA', 'label' => 'Anggota & harga', 'href' => route('customers.index'), 'icon' => 'users', 'active' => request()->routeIs('customers.*', 'pricing.*', 'promos.*', 'approval-pin.*', 'loyalty.*', 'price-groups.*', 'quotations.*')];
         $sidebarLinks[] = ['group' => 'KEUANGAN', 'label' => 'Keuangan & pembukuan', 'href' => route('reports.profit-loss'), 'icon' => 'wallet', 'active' => request()->routeIs('expenses.*', 'reconciliations.*', 'assets.*', 'reports.*', 'ledger.*', 'journals.*', 'accounts.*')];
-        $sidebarLinks[] = ['group' => 'SDM', 'label' => 'Karyawan & payroll', 'href' => route('employees.index'), 'icon' => 'team', 'active' => request()->routeIs('employees.*', 'attendance.*', 'payroll.*')];
+        $sidebarLinks[] = ['group' => 'SDM', 'label' => 'Karyawan & payroll', 'href' => route('employees.index'), 'icon' => 'team', 'active' => request()->routeIs('employees.*', 'attendance.*', 'payroll.*', 'advances.*')];
         $sidebarLinks[] = ['group' => 'OPERASIONAL', 'label' => 'Pembelian', 'href' => route('purchasing.index'), 'icon' => 'receipt', 'active' => request()->routeIs('purchasing.*')];
         $sidebarLinks[] = ['group' => 'LAYANAN USAHA', 'label' => 'Cicilan syariah', 'href' => route('installments.index'), 'icon' => 'receipt', 'active' => request()->routeIs('installments.*')];
         $sidebarLinks[] = ['group' => 'LAYANAN USAHA', 'label' => 'Sewa alat', 'href' => route('rentals.index'), 'icon' => 'receipt', 'active' => request()->routeIs('rentals.*')];
@@ -110,9 +110,9 @@
     } elseif (request()->routeIs('installments.*') && ! request()->routeIs('installments.contract', 'installments.receipt')) {
         $moduleKey = 'installments'; $moduleLabel = 'Cicilan syariah';
         $moduleActive = request()->routeIs('installments.simulate') ? 'simulation' : (request()->routeIs('installments.settings*') ? 'settings' : 'contracts');
-    } elseif (request()->routeIs('employees.*', 'attendance.*', 'payroll.*') && ! request()->routeIs('payroll.slip')) {
+    } elseif (request()->routeIs('employees.*', 'attendance.*', 'payroll.*', 'advances.*') && ! request()->routeIs('payroll.slip')) {
         $moduleKey = 'people'; $moduleLabel = 'Karyawan & payroll';
-        $moduleActive = request()->routeIs('employees.*') ? 'employees' : (request()->routeIs('attendance.clock', 'attendance.clock-in', 'attendance.clock-out') ? 'clock' : (request()->routeIs('attendance.requests', 'attendance.decide') ? 'requests' : (request()->routeIs('attendance.recap') ? 'recap' : (request()->routeIs('attendance.settings*') ? 'settings' : (request()->routeIs('payroll.*') ? 'payroll' : 'attendance')))));
+        $moduleActive = request()->routeIs('employees.*') ? 'employees' : (request()->routeIs('attendance.clock', 'attendance.clock-in', 'attendance.clock-out') ? 'clock' : (request()->routeIs('attendance.requests', 'attendance.decide') ? 'requests' : (request()->routeIs('attendance.recap') ? 'recap' : (request()->routeIs('attendance.settings*') ? 'settings' : (request()->routeIs('payroll.*') ? 'payroll' : (request()->routeIs('advances.*') ? 'advances' : 'attendance'))))));
     } elseif (request()->routeIs('purchasing.*')) {
         $moduleKey = 'purchasing'; $moduleLabel = 'Pembelian';
         $moduleActive = request()->routeIs('purchasing.aging') ? 'aging' : (request()->routeIs('purchasing.suppliers*') ? 'suppliers' : 'orders');

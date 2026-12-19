@@ -12,6 +12,7 @@
     <tr><td>Tunjangan</td><td>{{ $rp($item->allowance) }}</td></tr>
     <tr><td>Bonus</td><td>{{ $rp($item->bonus) }}</td></tr>
     <tr><td>Potongan</td><td>-{{ $rp($item->deduction) }}</td></tr>
+    @if((float) $item->advance_deduction > 0)<tr><td>Cicilan kasbon</td><td>-{{ $rp($item->advance_deduction) }}</td></tr>@endif
     <tr class="tot"><td>Gaji bersih</td><td>{{ $rp($item->net_pay) }}</td></tr>
 </table>
 @if($item->notes)<p>Catatan: {{ $item->notes }}</p>@endif

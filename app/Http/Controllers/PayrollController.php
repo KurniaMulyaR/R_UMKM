@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AccountingPeriod;
+use App\Support\AdvanceLedger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -41,9 +42,11 @@ class PayrollController extends Controller
             $total = 0.0;
             DB::table('payroll_runs')->insert(['id' => $runId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'period_key' => $data['period'], 'status' => 'draft', 'total_net' => 0,                'created_by_user_id' => auth()->id(), 'created_at' => now(), 'updated_at' => now()]);
             foreach ($employees as $employee) {
-                $net = round((float) $employee->base_salary + (float) $employee->fixed_allowance, 2);
+                $gross = round((float) $employee->base_salary + (float) $employee->fixed_allowance, 2);
+                $advance = AdvanceLedger::suggestedDeduction($tenant->id, $employee->id, $gross);
+                $net = round($gross - $advance, 2);
                 $total += $net;
-                DB::table('payroll_items')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'payroll_run_id' => $runId, 'employee_id' => $employee->id, 'employee_name' => $employee->name,                    'position' => $employee->position, 'base_salary' => $employee->base_salary, 'allowance' => $employee->fixed_allowance, 'bonus' => 0, 'deduction' => 0,                    'net_pay' => $net, 'created_at' => now(), 'updated_at' => now()]);
+                DB::table('payroll_items')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'payroll_run_id' => $runId, 'employee_id' => $employee->id, 'employee_name' => $employee->name,                    'position' => $employee->position, 'base_salary' => $employee->base_salary, 'allowance' => $employee->fixed_allowance, 'bonus' => 0, 'deduction' => 0, 'advance_deduction' => $advance,                    'net_pay' => $net, 'created_at' => now(), 'updated_at' => now()]);
             }            DB::table('payroll_runs')->where('id', $runId)->update(['total_net' => round($total, 2)]);
         });
 
@@ -56,7 +59,14 @@ class PayrollController extends Controller
         $run = $this->findRun($tenant->id, $id);
         $items = DB::table('payroll_items')->where('payroll_run_id', $id)->orderBy('employee_name')->get();
 
-        return view('payroll.show', compact('run', 'items'));
+        $outstanding = [];
+        if ($run->status === 'draft') {
+            foreach ($items as $item) {
+                $outstanding[$item->employee_id] = AdvanceLedger::outstanding($tenant->id, $item->employee_id);
+            }
+        }
+
+        return view('payroll.show', compact('run', 'items', 'outstanding'));
     }
 
     public function updateItems(Request $request, string $id): RedirectResponse
@@ -64,19 +74,23 @@ class PayrollController extends Controller
         $tenant = $request->attributes->get('tenant');
         $run = $this->findRun($tenant->id, $id);
         $this->assertStatus($run, 'draft', 'Payroll yang sudah diposting tidak bisa diubah.');
-        $data = $request->validate(['items' => ['required', 'array'], 'items.*.bonus' => ['nullable', 'numeric', 'min:0', 'max:99999999999999'],            'items.*.deduction' => ['nullable', 'numeric', 'min:0', 'max:99999999999999'], 'items.*.notes' => ['nullable', 'string', 'max:255']]);
-        DB::transaction(function () use ($id, $data) {
+        $data = $request->validate(['items' => ['required', 'array'], 'items.*.bonus' => ['nullable', 'numeric', 'min:0', 'max:99999999999999'],            'items.*.deduction' => ['nullable', 'numeric', 'min:0', 'max:99999999999999'], 'items.*.advance' => ['nullable', 'numeric', 'min:0', 'max:99999999999999'], 'items.*.notes' => ['nullable', 'string', 'max:255']]);
+        DB::transaction(function () use ($tenant, $id, $data) {
             $total = 0.0;
             foreach (DB::table('payroll_items')->where('payroll_run_id', $id)->get() as $item) {
                 $row = $data['items'][$item->id] ?? [];
                 $bonus = round((float) ($row['bonus'] ?? 0), 2);
                 $deduction = round((float) ($row['deduction'] ?? 0), 2);
                 $gross = (float) $item->base_salary + (float) $item->allowance + $bonus;
-                if ($deduction > $gross) {
+                $advance = round((float) ($row['advance'] ?? 0), 2);
+                if ($advance > AdvanceLedger::outstanding($tenant->id, $item->employee_id)) {
+                    throw ValidationException::withMessages(['items' => 'Potongan kasbon '.$item->employee_name.' melebihi sisa kasbonnya.']);
+                }
+                if ($deduction + $advance > $gross) {
                     throw ValidationException::withMessages(['items' => 'Potongan '.$item->employee_name.' melebihi penghasilan.']);
-                }                $net = round($gross - $deduction, 2);
+                }                $net = round($gross - $deduction - $advance, 2);
                 $total += $net;
-                DB::table('payroll_items')->where('id', $item->id)->update(['bonus' => $bonus, 'deduction' => $deduction, 'net_pay' => $net, 'notes' => $row['notes'] ?? null, 'updated_at' => now()]);
+                DB::table('payroll_items')->where('id', $item->id)->update(['bonus' => $bonus, 'deduction' => $deduction, 'advance_deduction' => $advance, 'net_pay' => $net, 'notes' => $row['notes'] ?? null, 'updated_at' => now()]);
             }            DB::table('payroll_runs')->where('id', $id)->update(['total_net' => round($total, 2), 'updated_at' => now()]);
         });
 
@@ -93,7 +107,7 @@ class PayrollController extends Controller
         return redirect()->route('payroll.index')->with('success', 'Draft payroll dihapus.');
     }
 
-    /**     * Posting: Dr Gaji & upah (6010) / Cr Hutang Gaji (2020), sebesar gaji bersih.     */
+    /**     * Posting: Dr Gaji & upah (6010) sebesar gaji kotor setelah bonus; Cr Hutang Gaji (2020) sebesar gaji bersih dan Cr Piutang Karyawan (1250) sebesar potongan kasbon.     */
     public function post(Request $request, string $id): RedirectResponse
     {
         $tenant = $request->attributes->get('tenant');
@@ -102,15 +116,33 @@ class PayrollController extends Controller
             $run = DB::table('payroll_runs')->where('tenant_id', $tenant->id)->where('id', $id)->lockForUpdate()->first();
             abort_unless($run !== null, 404);
             $this->assertStatus($run, 'draft', 'Payroll ini sudah diposting.');
-            $total = round((float) DB::table('payroll_items')->where('payroll_run_id', $id)->sum('net_pay'), 2);
+            $items = DB::table('payroll_items')->where('payroll_run_id', $id)->get();
+            $total = round((float) $items->sum('net_pay'), 2);
+            $advanceTotal = round((float) $items->sum('advance_deduction'), 2);
             if ($total <= 0) {
                 throw ValidationException::withMessages(['payroll' => 'Total gaji bersih nol; tidak ada yang diposting.']);
-            }            $now = now($tenant->timezone);
+            }
+            foreach ($items->where('advance_deduction', '>', 0) as $item) {
+                if ((float) $item->advance_deduction > AdvanceLedger::outstanding($tenant->id, $item->employee_id) + 0.001) {
+                    throw ValidationException::withMessages(['payroll' => 'Potongan kasbon '.$item->employee_name.' melebihi sisa kasbonnya. Simpan ulang rincian payroll.']);
+                }
+            }
+            $now = now($tenant->timezone);
             $entryDate = Carbon::createFromFormat('Y-m-d', $run->period_key.'-01', $tenant->timezone)->endOfMonth()->min($now)->toDateString();
             AccountingPeriod::assertOpen($tenant->id, $entryDate);
             $expense = $this->systemAccount($tenant->id, '6010', 'Gaji & upah', 'expense', 'debit', $now);
             $payable = $this->systemAccount($tenant->id, '2020', 'Hutang Gaji', 'liability', 'credit', $now);
-            $entryId = $this->journal($tenant->id, $outlet->id, 'PAY-'.$run->period_key, $entryDate, 'Gaji karyawan '.$run->period_key, 'payroll', $id, 'payroll:'.$id, null, [[$expense->id, $total, 0], [$payable->id, 0, $total]], $now);
+            $lines = [[$expense->id, round($total + $advanceTotal, 2), 0]];
+            if ($total > 0) {
+                $lines[] = [$payable->id, 0, $total];
+            }
+            if ($advanceTotal > 0) {
+                $lines[] = [$this->systemAccount($tenant->id, AdvanceLedger::RECEIVABLE_CODE, 'Piutang Karyawan (Kasbon)', 'asset', 'debit', $now)->id, 0, $advanceTotal];
+            }
+            $entryId = $this->journal($tenant->id, $outlet->id, 'PAY-'.$run->period_key, $entryDate, 'Gaji karyawan '.$run->period_key, 'payroll', $id, 'payroll:'.$id, null, $lines, $now);
+            foreach ($items->where('advance_deduction', '>', 0) as $item) {
+                AdvanceLedger::allocateFromPayroll($tenant->id, $item->employee_id, (float) $item->advance_deduction, $item->id, $entryDate, $entryId);
+            }
             DB::table('payroll_runs')->where('id', $id)->update(['status' => 'posted', 'total_net' => $total, 'posted_at' => $now, 'journal_entry_id' => $entryId, 'updated_at' => $now]);
         });
 

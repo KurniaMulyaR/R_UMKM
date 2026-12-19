@@ -26,6 +26,7 @@
 <label>Potongan terlambat per menit (Rp)<input type="number" name="late_deduction_per_minute" min="0" step="any" value="{{ $rp($settings['late_deduction_per_minute']) }}"></label>
 <label>Tarif lembur per jam (Rp)<input type="number" name="overtime_rate_per_hour" min="0" step="any" value="{{ $rp($settings['overtime_rate_per_hour']) }}"></label>
 <label>Uang makan per hari hadir (Rp)<input type="number" name="meal_allowance_per_day" min="0" step="any" value="{{ $rp($settings['meal_allowance_per_day']) }}"></label>
+<label>Foto selfie saat absen<select name="photo_mode"><option value="off" @selected($settings['photo_mode'] === 'off')>Tidak dipakai</option><option value="optional" @selected($settings['photo_mode'] === 'optional')>Opsional</option><option value="required" @selected($settings['photo_mode'] === 'required')>Wajib</option></select></label>
 <label><span><input type="checkbox" name="deduct_absent" value="1" @checked($settings['deduct_absent'])> Potong gaji untuk hari alpa (gaji pokok ÷ hari kerja sebulan)</span></label></div>
 <p class="muted">Dipakai tombol "Isi dari absensi" di draft payroll. Cek aturan ketenagakerjaan atau konsultan HR sebelum memotong gaji.</p>
 <div class="form-actions"><button class="btn btn-primary">Simpan aturan</button></div></form></div>

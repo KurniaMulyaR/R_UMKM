@@ -65,6 +65,7 @@
             ['key' => 'requests', 'label' => 'Cuti & lembur', 'route' => 'attendance.requests'],
             ['key' => 'recap', 'label' => 'Rekap absensi', 'route' => 'attendance.recap'],
             ['key' => 'payroll', 'label' => 'Payroll', 'route' => 'payroll.index'],
+            ['key' => 'advances', 'label' => 'Kasbon', 'route' => 'advances.index'],
             ['key' => 'settings', 'label' => 'Pengaturan absensi', 'route' => 'attendance.settings'],
         ] : [], [
             ['key' => 'clock', 'label' => 'Absen karyawan', 'route' => 'attendance.clock'],

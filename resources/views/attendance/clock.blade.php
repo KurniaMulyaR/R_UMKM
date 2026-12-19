@@ -5,11 +5,12 @@
 <div class="page-heading"><div><div class="eyebrow">ABSENSI</div><h1>Absen karyawan</h1><p>Pilih nama, masukkan PIN, lalu absen masuk atau pulang. {{ $now->locale('id')->translatedFormat('l, d F Y') }}.</p></div></div>
 @if($errors->any())<p class="field-error" style="margin-bottom:12px">{{ $errors->first() }}</p>@endif
 <div class="card form-card">
-<form method="post" id="clock-form" class="form-grid" style="grid-template-columns:2fr 1fr auto auto;align-items:end">@csrf
+<form method="post" id="clock-form" enctype="multipart/form-data" class="form-grid" style="grid-template-columns:2fr 1fr auto auto;align-items:end">@csrf
 <label>Karyawan<select name="employee_id" required><option value="">Pilih karyawan</option>@foreach($employees as $employee)@php $rec = $records[$employee->id] ?? null; @endphp<option value="{{ $employee->id }}">{{ $employee->name }}@if($rec && $rec->clock_in_at) · masuk {{ \Illuminate\Support\Carbon::parse($rec->clock_in_at)->setTimezone($now->getTimezone())->format('H:i') }}@endif @if($rec && $rec->clock_out_at) · pulang {{ \Illuminate\Support\Carbon::parse($rec->clock_out_at)->setTimezone($now->getTimezone())->format('H:i') }}@endif</option>@endforeach</select></label>
 <label>PIN<input type="password" name="pin" inputmode="numeric" maxlength="12" autocomplete="off" required></label>
 <button class="btn btn-primary" formaction="{{ route('attendance.clock-in') }}">Absen masuk</button>
 <button class="btn btn-secondary" formaction="{{ route('attendance.clock-out') }}">Absen pulang</button>
+@if($photoMode !== 'off')<label style="grid-column:1/-1">Foto selfie @if($photoMode === 'required')<span class="optional">wajib</span>@else<span class="optional">opsional</span>@endif<input type="file" name="photo" accept="image/*" capture="user" @required($photoMode === 'required')></label>@endif
 <input type="hidden" name="latitude" id="lat"><input type="hidden" name="longitude" id="lng">
 </form><p class="muted">Lokasi perangkat disimpan bila diizinkan browser. PIN diatur pemilik atau manajer di Pengaturan absensi.</p></div>
 <div class="card form-card" style="margin-top:12px"><h2>Ajukan cuti, izin, atau sakit</h2>

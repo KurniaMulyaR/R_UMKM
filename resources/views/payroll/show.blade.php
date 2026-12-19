@@ -8,11 +8,12 @@
 @if($run->status === 'draft')
 <form method="post" action="{{ route('payroll.items.update', $run->id) }}" class="card section-card">@csrf @method('put')
     <div class="table-wrap"><table>
-        <thead><tr><th>KARYAWAN</th><th class="text-right">POKOK</th><th class="text-right">TUNJANGAN</th><th>BONUS</th><th>POTONGAN</th><th>CATATAN</th><th class="text-right">BERSIH</th></tr></thead><tbody>
+        <thead><tr><th>KARYAWAN</th><th class="text-right">POKOK</th><th class="text-right">TUNJANGAN</th><th>BONUS</th><th>POTONGAN</th><th>KASBON</th><th>CATATAN</th><th class="text-right">BERSIH</th></tr></thead><tbody>
         @foreach($items as $i)
             <tr><td class="td-main">{{ $i->employee_name }}<span class="td-sub">{{ $i->position }}</span></td><td class="money text-right">{{ $rp($i->base_salary) }}</td><td class="money text-right">{{ $rp($i->allowance) }}</td>
                 <td><input type="number" min="0" step="1" name="items[{{ $i->id }}][bonus]" value="{{ (int) $i->bonus }}" style="width:110px"></td>
                 <td><input type="number" min="0" step="1" name="items[{{ $i->id }}][deduction]" value="{{ (int) $i->deduction }}" style="width:110px"></td>
+                <td><input type="number" min="0" step="1" name="items[{{ $i->id }}][advance]" value="{{ (int) $i->advance_deduction }}" style="width:110px" @disabled(($outstanding[$i->employee_id] ?? 0) <= 0)>@if(($outstanding[$i->employee_id] ?? 0) > 0)<span class="td-sub">Sisa {{ $rp($outstanding[$i->employee_id]) }}</span>@endif</td>
                 <td><input name="items[{{ $i->id }}][notes]" maxlength="255" value="{{ $i->notes }}"></td><td class="money text-right">{{ $rp($i->net_pay) }}</td></tr>
         @endforeach
         </tbody></table></div>
@@ -25,10 +26,10 @@
 </div>
 @else
 <div class="card section-card"><div class="table-wrap"><table>
-    <thead><tr><th>KARYAWAN</th><th class="text-right">POKOK</th><th class="text-right">TUNJANGAN</th><th class="text-right">BONUS</th><th class="text-right">POTONGAN</th><th class="text-right">BERSIH</th><th></th></tr></thead><tbody>
+    <thead><tr><th>KARYAWAN</th><th class="text-right">POKOK</th><th class="text-right">TUNJANGAN</th><th class="text-right">BONUS</th><th class="text-right">POTONGAN</th><th class="text-right">KASBON</th><th class="text-right">BERSIH</th><th></th></tr></thead><tbody>
     @foreach($items as $i)
         <tr><td class="td-main">{{ $i->employee_name }}</td><td class="money text-right">{{ $rp($i->base_salary) }}</td><td class="money text-right">{{ $rp($i->allowance) }}</td><td class="money text-right">{{ $rp($i->bonus) }}</td>
-            <td class="money text-right">{{ $rp($i->deduction) }}</td><td class="money text-right">{{ $rp($i->net_pay) }}</td><td><a href="{{ route('payroll.slip', [$run->id, $i->id]) }}" target="_blank">Slip</a></td></tr>
+            <td class="money text-right">{{ $rp($i->deduction) }}</td><td class="money text-right">{{ $rp($i->advance_deduction) }}</td><td class="money text-right">{{ $rp($i->net_pay) }}</td><td><a href="{{ route('payroll.slip', [$run->id, $i->id]) }}" target="_blank">Slip</a></td></tr>
     @endforeach
     </tbody></table></div></div>
 @if($run->status === 'posted' && $isOwner)
