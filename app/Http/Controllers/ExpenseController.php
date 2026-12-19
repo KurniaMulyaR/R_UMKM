@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\StarterPacks;
 use App\Models\AccountingPeriod;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -80,7 +81,7 @@ class ExpenseController extends Controller
             'supplierPaymentsTotal' => $supplierPaymentsTotal, 'cashOutflowTotal' => $total + $supplierPaymentsTotal,
             'purchasesReceivedTotal' => (float) $purchaseBills->sum('total'),
             'byCategory' => $byCategory, 'total' => $total, 'month' => $month,
-            'monthLabel' => $start->locale('id')->translatedFormat('F Y'), 'categories' => self::CATEGORIES,
+            'monthLabel' => $start->locale('id')->translatedFormat('F Y'), 'categories' => $this->categoriesFor($tenant->id),
             'sales' => $sales, 'grossProfit' => $grossProfit, 'netProfit' => $grossProfit - $total,
         ]);
     }
@@ -89,14 +90,15 @@ class ExpenseController extends Controller
     {
         $tenant = $request->attributes->get('tenant');
         $outlet = $request->attributes->get('outlet');
+        $categories = $this->categoriesFor($tenant->id);
         $data = $request->validate([
-            'category' => ['required', 'in:'.implode(',', array_keys(self::CATEGORIES))],
+            'category' => ['required', 'in:'.implode(',', array_keys($categories))],
             'amount' => ['required', 'numeric', 'gt:0', 'max:99999999999999'], 'method' => ['required', 'in:cash,bank_transfer'],
             'spent_at' => ['required', 'date', 'before_or_equal:today'], 'payee' => ['nullable', 'string', 'max:160'],
             'description' => ['nullable', 'string', 'max:500'],
         ]);
 
-        DB::transaction(function () use ($tenant, $outlet, $data) {
+        DB::transaction(function () use ($tenant, $outlet, $data, $categories) {
             $now = now($tenant->timezone);
             $cashAccount = DB::table('cash_accounts')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)
                 ->where('type', $data['method'] === 'cash' ? 'cash' : 'bank')->where('is_active', true)->first();
@@ -113,7 +115,7 @@ class ExpenseController extends Controller
             $entryId = (string) Str::uuid();
             DB::table('journal_entries')->insert([
                 'id' => $entryId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'entry_number' => 'JV-'.$number,
-                'entry_date' => $spentAt->toDateString(), 'status' => 'posted', 'description' => 'Biaya '.self::CATEGORIES[$data['category']].' '.$number,
+                'entry_date' => $spentAt->toDateString(), 'status' => 'posted', 'description' => 'Biaya '.$categories[$data['category']].' '.$number,
                 'source_type' => 'expense', 'source_id' => $expenseId, 'idempotency_key' => 'expense:'.$expenseId.':journal',
                 'posted_at' => $now, 'posted_by_user_id' => auth()->id(), 'created_by_user_id' => auth()->id(), 'created_at' => $now, 'updated_at' => $now,
             ]);
@@ -177,6 +179,18 @@ class ExpenseController extends Controller
         }, attempts: 3);
 
         return back()->with('success', 'Pengeluaran dibatalkan dan jurnalnya dibalik.');
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function categoriesFor(string $tenantId): array
+    {
+        $custom = DB::table('chart_of_accounts')->where('tenant_id', $tenantId)->where('account_type', 'expense')->where('is_active', true)
+            ->whereBetween('code', [(string) StarterPacks::EXPENSE_CODE_MIN, (string) StarterPacks::EXPENSE_CODE_MAX])
+            ->orderBy('code')->pluck('name', 'code')->all();
+
+        return self::CATEGORIES + $custom;
     }
 
     private function expenseAccount(string $tenantId, string $code, $now): object

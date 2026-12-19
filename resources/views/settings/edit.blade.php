@@ -24,4 +24,5 @@
     </div>
     <div class="form-actions"><button class="btn btn-primary">Simpan</button></div>
 </form>
+<p class="muted" style="margin-top:14px">Mulai dari nol? <a href="{{ route('settings.starter-pack') }}">Pasang paket awal sesuai jenis usaha</a> (satuan, kategori, akun biaya, balasan cepat).</p>
 @endsection

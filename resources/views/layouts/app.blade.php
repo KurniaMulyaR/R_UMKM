@@ -24,6 +24,7 @@
         $sidebarLinks[] = ['group' => 'LAYANAN USAHA', 'label' => 'Sewa alat', 'href' => route('rentals.index'), 'icon' => 'receipt', 'active' => request()->routeIs('rentals.*')];
         $sidebarLinks[] = ['group' => 'LAYANAN USAHA', 'label' => 'Menu & katalog', 'href' => route('recipes.index'), 'icon' => 'grid', 'active' => request()->routeIs('recipes.*', 'catalog.settings.*')];
         $sidebarLinks[] = ['group' => 'PENGATURAN', 'label' => 'Pengaturan & bantuan', 'href' => route(($currentRole->key ?? '') === 'owner' ? 'settings.edit' : 'staff.index'), 'icon' => 'grid', 'active' => request()->routeIs('settings.*', 'staff.*', 'outlets.*', 'payment-gateway.*', 'audit-logs.*', 'data-transfer.*', 'support.*', 'features.*')];
+        $sidebarLinks[] = ['group' => 'PENGATURAN', 'label' => 'Paket awal usaha', 'href' => route('settings.starter-pack'), 'icon' => 'grid', 'active' => false, 'searchOnly' => true];
         $sidebarLinks[] = ['group' => 'PENGATURAN', 'label' => 'Import & ekspor', 'href' => route('data-transfer.index'), 'icon' => 'box', 'active' => false, 'searchOnly' => true];
         $sidebarLinks[] = ['group' => 'LAYANAN USAHA', 'label' => 'Toko online', 'href' => route('catalog.settings.edit'), 'icon' => 'home', 'active' => false, 'searchOnly' => true];
         $sidebarLinks[] = ['group' => 'LAYANAN USAHA', 'label' => 'Menu & resep', 'href' => route('recipes.index'), 'icon' => 'receipt', 'active' => false, 'searchOnly' => true];

@@ -134,6 +134,8 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::get('/access', [AccessMatrixController::class, 'index'])->middleware('role:owner,manager')->name('access.matrix');
     Route::get('/settings', [TenantSettingsController::class, 'edit'])->middleware('role:owner')->name('settings.edit');
     Route::put('/settings', [TenantSettingsController::class, 'update'])->middleware('role:owner')->name('settings.update');
+    Route::get('/settings/starter-pack', [\App\Http\Controllers\StarterPackController::class, 'index'])->middleware('role:owner')->name('settings.starter-pack');
+    Route::post('/settings/starter-pack', [\App\Http\Controllers\StarterPackController::class, 'apply'])->middleware('role:owner')->name('settings.starter-pack.apply');
     Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
     Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
     Route::put('/customers/{id}', [CustomerController::class, 'update'])->middleware('role:owner,manager')->name('customers.update');

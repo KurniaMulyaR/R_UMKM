@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Support\StarterPacks;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -34,7 +35,8 @@ class SetupController extends Controller
         $data = $request->validate([
             'owner_name' => ['required', 'string', 'max:120'],
             'business_name' => ['required', 'string', 'max:160'],
-            'business_type' => ['required', 'in:grocery,food,electronics,other'],
+            'business_type' => ['required', 'in:grocery,food,electronics,phone,building,catering,workshop,other'],
+            'starter_pack' => ['nullable', 'boolean'],
             'phone' => ['required', 'string', 'max:32', 'unique:users,phone'],
             'email' => ['nullable', 'email', 'max:190', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
@@ -123,6 +125,10 @@ class SetupController extends Controller
                     'prefix' => strtoupper(substr($type, 0, 3)), 'next_number' => 1, 'padding' => 5,
                     'created_at' => $now, 'updated_at' => $now,
                 ]);
+            }
+
+            if ($request->boolean('starter_pack')) {
+                StarterPacks::apply($tenantId, $data['business_type']);
             }
 
             return $user;
