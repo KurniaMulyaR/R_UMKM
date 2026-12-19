@@ -68,6 +68,12 @@ Route::middleware('throttle:60,1')->prefix('toko')->name('catalog.')->group(func
 Route::get('/setup', [SetupController::class, 'create'])->name('setup');
 Route::post('/setup', [SetupController::class, 'store'])->middleware(['guest', 'throttle:5,1'])->name('setup.store');
 
+Route::middleware('throttle:60,1')->prefix('portal')->name('portal.')->group(function () {
+    Route::get('/{token}', [\App\Http\Controllers\PortalController::class, 'show'])->name('show');
+    Route::post('/{token}/qris', [\App\Http\Controllers\PortalController::class, 'charge'])->middleware('throttle:10,1')->name('charge');
+    Route::get('/{token}/qris/{chargeId}', [\App\Http\Controllers\PortalController::class, 'status'])->middleware('throttle:60,1')->name('charge.status');
+});
+
 Route::post('/webhooks/xendit/{tenantId}', XenditWebhookController::class)->middleware('throttle:120,1')->name('webhooks.xendit');
 Route::get('/webhooks/whatsapp/{tenantId}', [WhatsAppWebhookController::class, 'verify'])->middleware('throttle:60,1')->name('webhooks.whatsapp.verify');
 Route::post('/webhooks/whatsapp/{tenantId}', [WhatsAppWebhookController::class, 'receive'])->middleware('throttle:300,1')->name('webhooks.whatsapp');
@@ -146,6 +152,11 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::post('/shifts/close', [ShiftController::class, 'close'])->name('shifts.close');
     Route::get('/sales', [SalesController::class, 'index'])->name('sales.index');
     Route::get('/sales/{id}', [SalesController::class, 'show'])->name('sales.show');
+    Route::post('/sales/{id}/portal-link', [\App\Http\Controllers\PortalLinkController::class, 'store'])->middleware('role:owner,manager,cashier')->name('sales.portal-link.store');
+    Route::delete('/sales/{id}/portal-link', [\App\Http\Controllers\PortalLinkController::class, 'revoke'])->middleware('role:owner,manager')->name('sales.portal-link.revoke');
+    Route::get('/settings/api-tokens', [\App\Http\Controllers\ApiTokenController::class, 'index'])->middleware('role:owner')->name('api-tokens.index');
+    Route::post('/settings/api-tokens', [\App\Http\Controllers\ApiTokenController::class, 'store'])->middleware('role:owner')->name('api-tokens.store');
+    Route::delete('/settings/api-tokens/{id}', [\App\Http\Controllers\ApiTokenController::class, 'revoke'])->middleware('role:owner')->name('api-tokens.revoke');
     Route::get('/sales/{id}/payments/{paymentId}/proof', [SalesController::class, 'paymentProof'])->name('sales.payment-proof');
     Route::get('/sales/{id}/return', [SaleReturnController::class, 'create'])->middleware('role:owner,manager')->name('sales.return.create');
     Route::post('/sales/{id}/return', [SaleReturnController::class, 'store'])->middleware('role:owner,manager')->name('sales.return.store');

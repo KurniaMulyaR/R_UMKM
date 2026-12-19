@@ -84,7 +84,10 @@ class SalesController extends Controller
         $isOwner = DB::table('tenant_user_roles')->join('roles', 'roles.id', '=', 'tenant_user_roles.role_id')
             ->where('tenant_user_roles.tenant_user_id', $request->attributes->get('tenant_membership')->id)
             ->where('roles.key', 'owner')->exists();
-        return view('sales.show', compact('sale', 'items', 'payments', 'journal', 'isOwner'));
+        $portalLink = DB::table('customer_portal_links')->where('tenant_id', $tenant->id)->where('sale_id', $sale->id)->whereNull('revoked_at')
+            ->where('expires_at', '>', now())->orderByDesc('created_at')->first();
+        $portalUrl = $portalLink ? \App\Support\PortalLinks::url($portalLink) : null;
+        return view('sales.show', compact('sale', 'items', 'payments', 'journal', 'isOwner', 'portalLink', 'portalUrl'));
     }
 
     public function paymentProof(Request $request, string $id, string $paymentId)

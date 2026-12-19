@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\PortalPayments;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -31,7 +32,7 @@ class XenditWebhookController extends Controller
 
         DB::transaction(function () use ($tenantId, $reference, $data, $payload) {
             $charge = DB::table('payment_gateway_charges')->where('tenant_id', $tenantId)->where('reference_id', $reference)->lockForUpdate()->first();
-            if (! $charge || in_array($charge->status, ['paid', 'used'], true)) {
+            if (! $charge || in_array($charge->status, ['paid', 'used', 'needs_review'], true)) {
                 return;
             }
             $paidAmount = $data['amount'] ?? $data['request_amount'] ?? null;
@@ -43,6 +44,10 @@ class XenditWebhookController extends Controller
             DB::table('payment_gateway_charges')->where('id', $charge->id)->update([
                 'status' => 'paid', 'paid_at' => now(), 'provider_payment_id' => $data['id'] ?? null, 'raw_callback' => json_encode($payload), 'updated_at' => now(),
             ]);
+            if ($charge->portal_link_id) {
+                $tenant = DB::table('tenants')->where('id', $tenantId)->first();
+                PortalPayments::apply($tenant, $charge);
+            }
         });
 
         return response()->json(['message' => 'OK']);
