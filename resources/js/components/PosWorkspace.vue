@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import QRCode from 'qrcode';
 import { createClientTransactionIdentity, hasSuccessfulCheckoutReceipt } from '../utils/clientTransactionId';
+import { buildEntry, buildReplayFields, classifyReplay, enqueue, failedFor, loadQueue, pendingFor, removeEntry, updateEntry } from '../utils/offlineQueue';
 
 const props = defineProps({
     catalog: { type: Array, default: () => [] },
@@ -12,6 +13,9 @@ const props = defineProps({
     customerPricesUrl: { type: String, default: '' },
     discountApproval: { type: Object, default: () => ({ enabled: false, limitPercent: 0, canApprove: true }) },
     csrfToken: { type: String, required: true },
+    offlineSessionUrl: { type: String, default: '' },
+    userId: { type: [String, Number], default: '' },
+    tenantId: { type: String, default: '' },
     taxSettings: { type: Object, default: () => ({ enabled: false, rate: 11, mode: 'exclusive' }) },
     shiftOpen: { type: Boolean, default: false },
     shiftOpenedAt: { type: String, default: '' },
@@ -27,6 +31,11 @@ const props = defineProps({
 
 const { catalog, customers, checkoutUrl, csrfToken, productsUrl } = props;
 const relatedSaleNumber = props.relatedSaleNumber;
+const isOffline = ref(typeof navigator !== 'undefined' && navigator.onLine === false);
+const offlineQueue = ref([]);
+const syncing = ref(false);
+const syncNotice = ref('');
+let syncTimer = null;
 const shiftIsOpen = ref(props.shiftOpen);
 const shiftOpenedTime = ref(props.shiftOpenedAt);
 const shiftDialog = ref(null);
@@ -85,7 +94,7 @@ const voucherCode = ref('');
 const loyalty = ref({ enabled: false, balance: 0, tier: '', voucher_amount: 0, points: 0, points_amount: 0, earn_points: 0, redeem_value: 0, errors: {} });
 const loyaltyPending = ref(false);
 const loyaltyBase = computed(() => Math.max(0, subtotal.value - promoTotal.value - discountValue.value));
-const loyaltyError = computed(() => Object.values(loyalty.value.errors || {})[0] || '');
+const loyaltyError = computed(() => (isOffline.value ? '' : Object.values(loyalty.value.errors || {})[0] || ''));
 const loyaltyDiscount = computed(() => loyaltyError.value ? 0 : roundMoney(Number(loyalty.value.voucher_amount || 0) + Number(loyalty.value.points_amount || 0)));
 const netAfterDiscount = computed(() => Math.max(0, subtotal.value - promoTotal.value - discountValue.value - loyaltyDiscount.value));
 const taxAmount = computed(() => {
@@ -171,6 +180,10 @@ function showCloseShiftDialog() {
 
 async function closeShift() {
     if (closingShiftBusy.value) return;
+    if (pendingSales.value.length || failedSales.value.length) {
+        closingShiftError.value = 'Masih ada transaksi offline yang belum tersinkron atau ditolak. Selesaikan dulu agar kas shift akurat.';
+        return;
+    }
     if (cart.value.length) {
         closingShiftError.value = 'Selesaikan transaksi atau kosongkan keranjang sebelum menutup shift.';
         return;
@@ -356,6 +369,10 @@ async function validateCheckout(event) {
     }
     if (hasXendit.value) {
         event.preventDefault();
+        if (isOffline.value) {
+            message.value = 'QRIS otomatis tidak bisa dipakai saat offline. Pilih tunai, transfer, atau QRIS manual.';
+            return;
+        }
         paymentDialog.value?.close();
         startQris();
         return;
@@ -365,11 +382,62 @@ async function validateCheckout(event) {
     await submitCheckout(event.currentTarget);
 }
 
+function resetAfterSale(form) {
+    clientTransactionId.value = checkoutIdentity.rotateAfterSuccess();
+    cart.value = [];
+    discount.value = 0;
+    redeemPoints.value = 0;
+    voucherCode.value = '';
+    approvalPin.value = '';
+    customerId.value = '';
+    cashReceived.value = 0;
+    notes.value = '';
+    payments.value = [{ method: 'cash', amount: 0 }];
+    const proofInput = form?.querySelector('[name="payment_proof"]');
+    if (proofInput) proofInput.value = '';
+}
+
+function refreshOfflineQueue() {
+    offlineQueue.value = loadQueue(window.localStorage);
+}
+
+const pendingSales = computed(() => pendingFor(offlineQueue.value, props.userId, props.tenantId));
+const failedSales = computed(() => failedFor(offlineQueue.value, props.userId, props.tenantId));
+
+function queueOfflineSale(form) {
+    const proof = form.querySelector('[name="payment_proof"]');
+    if (proof?.files?.length) {
+        message.value = 'Bukti transfer tidak bisa disimpan saat offline. Lepas lampiran atau tunggu koneksi kembali.';
+        return false;
+    }
+    if (!shiftIsOpen.value) {
+        message.value = 'Buka shift kasir sebelum menyimpan transaksi.';
+        return false;
+    }
+    try {
+        const fields = [...new FormData(form).entries()].filter(([, value]) => typeof value === 'string');
+        enqueue(window.localStorage, buildEntry({ fields, userId: props.userId, tenantId: props.tenantId, total: total.value, label: `${cart.value.length} produk` }));
+    } catch (error) {
+        message.value = 'Transaksi tidak bisa disimpan di perangkat ini. Pastikan penyimpanan browser aktif.';
+        return false;
+    }
+    refreshOfflineQueue();
+    paymentDialog.value?.close();
+    resetAfterSale(form);
+    syncNotice.value = 'Transaksi disimpan di perangkat dan akan dikirim otomatis saat koneksi kembali. Struk bisa dicetak dari riwayat penjualan setelah tersinkron.';
+
+    return true;
+}
+
 async function submitCheckout(form) {
     if (isSubmitting.value) return;
     isSubmitting.value = true;
     message.value = '';
     try {
+        if (isOffline.value) {
+            queueOfflineSale(form);
+            return;
+        }
         const response = await fetch(checkoutUrl, {
             method: 'POST',
             headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
@@ -384,26 +452,125 @@ async function submitCheckout(form) {
 
         receipt.value = data.receipt;
         paymentDialog.value?.close();
-        clientTransactionId.value = checkoutIdentity.rotateAfterSuccess();
-        cart.value = [];
-        discount.value = 0;
-        redeemPoints.value = 0;
-        voucherCode.value = '';
-        approvalPin.value = '';
-        customerId.value = '';
-        cashReceived.value = 0;
-        notes.value = '';
-        payments.value = [{ method: 'cash', amount: 0 }];
-        const proofInput = form.querySelector('[name="payment_proof"]');
-        if (proofInput) proofInput.value = '';
+        resetAfterSale(form);
         await nextTick();
         if (printReceipt.value) window.print();
     } catch (error) {
-        message.value = 'Koneksi bermasalah saat menyimpan transaksi.';
+        // Jaringan putus sebelum ada balasan: simpan ke antrean. Bila ternyata server sempat menyimpannya, pengiriman ulang
+        // memakai client_transaction_id yang sama sehingga tidak tercatat dua kali.
+        if (!queueOfflineSale(form)) message.value = message.value || 'Koneksi bermasalah saat menyimpan transaksi.';
     } finally {
         isSubmitting.value = false;
     }
 }
+
+async function fetchSession() {
+    const response = await fetch(props.offlineSessionUrl, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+    if (response.status === 401 || response.status === 403 || response.redirected) return { auth: false };
+    if (!response.ok) return { error: true };
+
+    return { auth: true, ...(await response.json()) };
+}
+
+async function replayEntry(entry, token) {
+    const body = new FormData();
+    buildReplayFields(entry).forEach(([name, value]) => body.append(name, value));
+    try {
+        const response = await fetch(checkoutUrl, {
+            method: 'POST', credentials: 'same-origin', redirect: 'manual',
+            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': token },
+            body,
+        });
+        if (response.type === 'opaqueredirect') return { status: 401, body: null };
+
+        return { status: response.status, body: await response.json().catch(() => ({})) };
+    } catch (error) {
+        return { status: 0, body: null };
+    }
+}
+
+async function syncOfflineSales() {
+    if (syncing.value || !props.offlineSessionUrl || isOffline.value) return;
+    refreshOfflineQueue();
+    if (!pendingSales.value.length) return;
+    syncing.value = true;
+    try {
+        let session;
+        try {
+            session = await fetchSession();
+        } catch (error) {
+            return;
+        }
+        if (session.error) return;
+        if (!session.auth || String(session.user_id) !== String(props.userId)) {
+            syncNotice.value = 'Sesi berakhir. Masuk lagi untuk mengirim transaksi offline.';
+            return;
+        }
+        let token = session.csrf_token;
+        let sent = 0;
+        for (const entry of [...pendingSales.value]) {
+            let result = await replayEntry(entry, token);
+            let verdict = classifyReplay(result.status, result.body);
+            if (verdict.outcome === 'retry-token') {
+                const fresh = await fetchSession().catch(() => ({}));
+                if (!fresh.csrf_token) break;
+                token = fresh.csrf_token;
+                result = await replayEntry(entry, token);
+                verdict = classifyReplay(result.status, result.body);
+            }
+            if (verdict.outcome === 'sent') {
+                removeEntry(window.localStorage, entry.clientTransactionId);
+                sent += 1;
+            } else if (verdict.outcome === 'rejected') {
+                updateEntry(window.localStorage, entry.clientTransactionId, { status: 'failed', error: verdict.message, attempts: (entry.attempts || 0) + 1 });
+            } else {
+                syncNotice.value = verdict.outcome === 'stop-auth' ? 'Sesi berakhir. Masuk lagi untuk mengirim transaksi offline.' : 'Server belum bisa dihubungi. Transaksi offline dicoba lagi otomatis.';
+                break;
+            }
+            refreshOfflineQueue();
+        }
+        if (sent > 0) syncNotice.value = `${sent} transaksi offline berhasil dikirim.`;
+        else if (!pendingSales.value.length && failedSales.value.length) syncNotice.value = 'Ada transaksi offline yang ditolak server. Tinjau di bawah.';
+    } finally {
+        refreshOfflineQueue();
+        syncing.value = false;
+    }
+}
+
+function discardFailedSale(entry) {
+    if (!window.confirm('Hapus transaksi ini dari perangkat? Penjualan ini tidak akan tercatat di server.')) return;
+    removeEntry(window.localStorage, entry.clientTransactionId);
+    refreshOfflineQueue();
+}
+
+function retryFailedSale(entry) {
+    updateEntry(window.localStorage, entry.clientTransactionId, { status: 'pending', error: null });
+    refreshOfflineQueue();
+    syncOfflineSales();
+}
+
+function handleOnline() {
+    isOffline.value = false;
+    syncOfflineSales();
+}
+
+function handleOffline() {
+    isOffline.value = true;
+}
+
+onMounted(() => {
+    refreshOfflineQueue();
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    syncTimer = setInterval(syncOfflineSales, 30000);
+    syncOfflineSales();
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener('online', handleOnline);
+    window.removeEventListener('offline', handleOffline);
+    clearInterval(syncTimer);
+});
 
 function closeReceipt() {
     receipt.value = null;
@@ -600,6 +767,26 @@ onBeforeUnmount(stopQrisTimer);
     <div class="page-heading pos-page-heading">
         <div><div class="eyebrow">RUANG TRANSAKSI</div><h1>Kasir</h1><p>{{ relatedSaleNumber ? `Tambah pesanan untuk transaksi ${relatedSaleNumber}. Penjualan tambahan dicatat sebagai transaksi baru.` : 'Catat penjualan anggota dan pelanggan dengan mudah.' }}</p></div>
         <div v-if="shiftIsOpen" class="pos-shift-actions"><span class="shift-open-chip"><i></i> Shift aktif <span v-if="shiftOpenedTime">· {{ shiftOpenedTime }}</span></span><button type="button" class="btn btn-soft" @click="showCloseShiftDialog">Tutup shift</button></div>
+    </div>
+
+    <div v-if="isOffline" class="shift-banner coop-shift-banner" role="status"><span><b>Mode offline.</b> Transaksi disimpan di perangkat dan dikirim otomatis saat internet kembali. Promo, poin, dan harga pelanggan tidak dihitung; server menghitung ulang saat sinkron.</span></div>
+    <div v-if="pendingSales.length || failedSales.length || syncNotice" class="shift-banner coop-shift-banner" role="status">
+        <span>
+            <b v-if="pendingSales.length">{{ pendingSales.length }} transaksi offline menunggu dikirim.</b>
+            <template v-if="syncNotice"> {{ syncNotice }}</template>
+        </span>
+        <button v-if="pendingSales.length && !isOffline" type="button" class="btn btn-primary" :disabled="syncing" @click="syncOfflineSales">{{ syncing ? 'Mengirim…' : 'Kirim sekarang' }}</button>
+    </div>
+    <div v-if="failedSales.length" class="card section-card" role="alert">
+        <h2>Transaksi offline ditolak server</h2>
+        <p class="muted">Transaksi ini belum tercatat. Perbaiki penyebabnya (misalnya shift atau pelanggan) lalu kirim ulang, atau hapus jika sudah dicatat manual.</p>
+        <ul>
+            <li v-for="entry in failedSales" :key="entry.clientTransactionId" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
+                <span><b>Rp {{ Number(entry.total).toLocaleString('id-ID') }}</b> · {{ entry.label }} · {{ new Date(entry.soldAt).toLocaleString('id-ID') }} — {{ entry.error }}</span>
+                <button type="button" class="btn btn-secondary" @click="retryFailedSale(entry)">Kirim ulang</button>
+                <button type="button" class="btn btn-secondary" @click="discardFailedSale(entry)">Hapus</button>
+            </li>
+        </ul>
     </div>
 
     <div v-if="!shiftIsOpen" class="shift-banner coop-shift-banner"><span><b>Shift kasir belum dibuka.</b> Buka shift untuk mulai mencatat transaksi.</span><button type="button" class="btn btn-primary" @click="openingShiftError = ''; shiftDialog?.showModal()">Buka shift <span>→</span></button></div>

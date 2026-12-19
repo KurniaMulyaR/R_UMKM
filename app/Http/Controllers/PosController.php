@@ -13,6 +13,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -152,6 +153,7 @@ class PosController extends Controller
         $tenant = $request->attributes->get('tenant'); $outlet = $request->attributes->get('outlet');
         $data = $request->validate([
             'client_transaction_id' => ['nullable', 'uuid'],
+            'offline_sync' => ['nullable', 'boolean'], 'offline_sold_at' => ['nullable', 'date'],
             'customer_id' => ['nullable', 'uuid'], 'discount' => ['nullable', 'numeric', 'min:0'],
             'redeem_points' => ['nullable', 'integer', 'min:0', 'max:100000000'], 'voucher_code' => ['nullable', 'string', 'max:40'], 'approval_pin' => ['nullable', 'string', 'digits_between:4,8'],
             'cash_received' => ['nullable', 'numeric', 'min:0'], 'notes' => ['nullable', 'string', 'max:1000'],
@@ -216,6 +218,18 @@ class PosController extends Controller
         }
 
         return redirect()->route('sales.show', $saleId)->with('success', 'Transaksi berhasil disimpan.');
+    }
+
+    /**
+     * Dipakai kasir untuk memastikan sesi masih berlaku dan mengambil token CSRF baru sebelum menyinkronkan antrean offline.
+     */
+    public function offlineSession(Request $request): JsonResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $outlet = $request->attributes->get('outlet');
+        $shiftOpen = DB::table('cash_shifts')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('cashier_user_id', auth()->id())->where('status', 'open')->exists();
+
+        return response()->json(['csrf_token' => csrf_token(), 'shift_open' => $shiftOpen, 'user_id' => auth()->id(), 'tenant_id' => $tenant->id]);
     }
 
     public function customerPrices(Request $request): JsonResponse
@@ -325,7 +339,19 @@ class PosController extends Controller
                     ->where('cashier_user_id', auth()->id())->where('status', 'open')->lockForUpdate()->first();
                 if (! $shift) throw ValidationException::withMessages(['shift' => 'Buka shift sebelum memulai transaksi.']);
 
-                AccountingPeriod::assertOpen($tenant->id, now($tenant->timezone));
+                $offline = filter_var($data['offline_sync'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                $soldAt = null;
+                if ($offline && ! empty($data['offline_sold_at'])) {
+                    $current = now($tenant->timezone);
+                    $soldAt = Carbon::parse($data['offline_sold_at'])->setTimezone($tenant->timezone);
+                    if ($soldAt->gt($current)) {
+                        $soldAt = $current;
+                    }
+                    if ($soldAt->lt($current->copy()->subDays(7))) {
+                        throw ValidationException::withMessages(['offline_sold_at' => 'Transaksi offline lebih dari 7 hari dan tidak bisa disinkronkan otomatis. Catat manual.']);
+                    }
+                }
+                AccountingPeriod::assertOpen($tenant->id, $soldAt ?? now($tenant->timezone));
 
                 // Serialize identical submissions on the cashier's open shift,
                 // then recheck after acquiring the lock to close the race window.
@@ -375,7 +401,7 @@ class PosController extends Controller
                         ->where('product_variant_id', $row->id)->lockForUpdate()->first();
                     $soldQuantity = (float) $item['quantity'];
                     $quantity = round($soldQuantity * $factor, 4);
-                    if ($row->track_stock && ! $row->allow_negative_stock && (float) ($balance->quantity_on_hand ?? 0) < $quantity) {
+                    if ($row->track_stock && ! $row->allow_negative_stock && ! $offline && (float) ($balance->quantity_on_hand ?? 0) < $quantity) {
                         throw ValidationException::withMessages(['items' => 'Stok '.$row->product_name.' tidak cukup. Tersedia '.number_format((float) ($balance->quantity_on_hand ?? 0), 2, ',', '.').'.']);
                     }
                     $unitCost = $row->track_stock && $balance ? (float) $balance->average_cost : (float) ($row->cost_price ?? 0);
@@ -403,7 +429,7 @@ class PosController extends Controller
                 }
                 foreach ($recipeUsage as $ingredientId => $need) {
                     $onHand = (float) DB::table('stock_balances')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('product_variant_id', $ingredientId)->value('quantity_on_hand');
-                    if (! $need['allow_negative'] && $onHand + 0.00001 < $need['quantity']) {
+                    if (! $need['allow_negative'] && ! $offline && $onHand + 0.00001 < $need['quantity']) {
                         throw ValidationException::withMessages(['items' => 'Bahan '.$need['name'].' tidak cukup untuk resep. Tersedia '.number_format($onHand, 2, ',', '.').'.']);
                     }
                 }
@@ -445,7 +471,14 @@ class PosController extends Controller
                 if ($cashApplied > 0 && $cashReceived < $cashApplied) throw ValidationException::withMessages(['cash_received' => 'Uang tunai belum cukup.']);
 
                 $saleNumber = $this->nextNumber($tenant->id, $outlet->id, 'sale');
-                $saleId = (string) Str::uuid(); $now = now($tenant->timezone);
+                $saleId = (string) Str::uuid(); $now = $soldAt ?? now($tenant->timezone);
+                if ($offline) {
+                    DB::table('audit_logs')->insert([
+                        'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'actor_user_id' => auth()->id(), 'action' => 'sale.offline_synced',
+                        'subject_type' => 'sale', 'subject_id' => $saleId, 'after' => json_encode(['client_transaction_id' => $data['client_transaction_id'], 'sold_at' => $now->toIso8601String(), 'synced_at' => now()->toIso8601String()]),
+                        'ip_address' => request()->ip(), 'occurred_at' => now(),
+                    ]);
+                }
                 $paidTotal = collect($data['payments'])->reject(fn ($payment) => $payment['method'] === 'credit')->sum(fn ($payment) => (float) $payment['amount']);
                 DB::table('sales')->insert([
                     'id' => $saleId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'cash_shift_id' => $shift->id,

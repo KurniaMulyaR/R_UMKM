@@ -100,6 +100,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::get('/pos', [PosController::class, 'index'])->name('pos.index');
     Route::post('/pos/checkout', [PosController::class, 'checkout'])->middleware('throttle:30,1')->name('pos.checkout');
     Route::post('/pos/loyalty-preview', [\App\Http\Controllers\LoyaltyController::class, 'preview'])->middleware('throttle:240,1')->name('pos.loyalty-preview');
+    Route::get('/pos/offline-session', [PosController::class, 'offlineSession'])->middleware('throttle:60,1')->name('pos.offline-session');
     Route::get('/pos/customer-prices', [PosController::class, 'customerPrices'])->middleware('throttle:240,1')->name('pos.customer-prices');
     Route::post('/pos/promo-preview', [PosController::class, 'promoPreview'])->middleware('throttle:240,1')->name('pos.promo-preview');
     Route::post('/pos/qris', [QrisChargeController::class, 'store'])->middleware('throttle:20,1')->name('pos.qris.store');

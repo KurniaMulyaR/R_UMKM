@@ -5,7 +5,7 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
-        "test:frontend": "node tests/frontend/clientTransactionId.test.js"
+        "test:frontend": "node tests/frontend/clientTransactionId.test.js && node tests/frontend/offlineQueue.test.js"
     },
     "devDependencies": {
         "@tailwindcss/vite": "^4.0.0",

@@ -151,6 +151,7 @@
     @include('partials.theme-script')
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
     @vite('resources/js/app.js')
+    <script defer src="{{ asset('js/offline-register.js') }}"></script>
     @stack('head')
 </head>
 <body>
