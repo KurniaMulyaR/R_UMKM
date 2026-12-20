@@ -63,7 +63,13 @@ Route::get('/', function () {
 Route::middleware('throttle:60,1')->prefix('toko')->name('catalog.')->group(function () {
     Route::get('/{slug}', [PublicCatalogController::class, 'show'])->name('public');
     Route::get('/{slug}/produk/{productId}', [PublicCatalogController::class, 'product'])->name('product');
+    Route::get('/{slug}/sitemap.xml', [PublicCatalogController::class, 'sitemap'])->name('sitemap');
+    Route::get('/{slug}/robots.txt', [PublicCatalogController::class, 'robots'])->name('robots');
+    Route::get('/{slug}/aset/{kind}', [PublicCatalogController::class, 'asset'])->name('asset');
+    Route::post('/{slug}/klik', [PublicCatalogController::class, 'click'])->middleware('throttle:60,1')->name('click');
 });
+
+Route::get('/internal/domain-allowed', [\App\Http\Controllers\SiteSettingsController::class, 'domainAllowed'])->middleware('throttle:120,1')->name('internal.domain-allowed');
 
 Route::get('/setup', [SetupController::class, 'create'])->name('setup');
 Route::post('/setup', [SetupController::class, 'store'])->middleware(['guest', 'throttle:5,1'])->name('setup.store');
@@ -400,6 +406,16 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::get('/', [CatalogSettingsController::class, 'edit'])->name('edit');
         Route::put('/', [CatalogSettingsController::class, 'update'])->name('update');
         Route::post('/products', [CatalogSettingsController::class, 'products'])->name('products');
+    });
+    Route::middleware('role:owner,manager')->prefix('site')->name('site.')->group(function () {
+        $controller = \App\Http\Controllers\SiteSettingsController::class;
+        Route::get('/', [$controller, 'edit'])->name('edit');
+        Route::put('/', [$controller, 'update'])->name('update');
+        Route::post('/publish', [$controller, 'publish'])->name('publish');
+        Route::get('/preview', [$controller, 'preview'])->name('preview');
+        Route::post('/domains', [$controller, 'addDomain'])->name('domains.store');
+        Route::post('/domains/{id}/check', [$controller, 'checkDomain'])->name('domains.check');
+        Route::delete('/domains/{id}', [$controller, 'removeDomain'])->name('domains.destroy');
     });
     Route::middleware('role:owner,manager')->prefix('support')->name('support.')->group(function () {
         Route::get('/', [SupportTicketController::class, 'index'])->name('index');

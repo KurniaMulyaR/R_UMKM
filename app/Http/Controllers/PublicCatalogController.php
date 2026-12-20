@@ -2,17 +2,33 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\CustomDomains;
 use App\Support\InstallmentMath;
 use App\Support\PublicCatalog;
+use App\Support\SiteBuilder;
+use App\Support\SiteSeo;
+use App\Support\SiteStats;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PublicCatalogController extends Controller
 {
     public function show(Request $request, string $slug): View
     {
         $tenant = $this->tenant($slug);
+        SiteStats::record($tenant, $request, 'visit');
+
+        return $this->page($request, $tenant, SiteBuilder::live($tenant), false);
+    }
+
+    /** Merender halaman utama dengan konfigurasi tertentu (terbit untuk publik, draf untuk pratinjau pemilik). */
+    public function page(Request $request, object $tenant, array $site, bool $preview): View
+    {
         $settings = PublicCatalog::settings($tenant);
         $search = trim((string) $request->query('q', ''));
         $categoryId = (string) $request->query('kategori', '');
@@ -20,15 +36,21 @@ class PublicCatalogController extends Controller
         $categories = DB::table('product_categories')->where('tenant_id', $tenant->id)
             ->whereIn('id', DB::table('products')->where('tenant_id', $tenant->id)->where('is_active', true)->where('show_in_catalog', true)->whereNull('deleted_at')->whereNotNull('category_id')->select('category_id'))
             ->orderBy('name')->get(['id', 'name']);
+        $links = $this->links($request, $tenant);
 
-        return view('catalog.show', ['tenant' => $tenant, 'settings' => $settings, 'products' => $products, 'categories' => $categories, 'search' => $search, 'categoryId' => $categoryId]);
+        return view('catalog.show', [
+            'tenant' => $tenant, 'settings' => $settings, 'products' => $products, 'categories' => $categories, 'search' => $search, 'categoryId' => $categoryId,
+            'site' => $site, 'links' => $links, 'preview' => $preview, 'badge' => SiteBuilder::showBadge($tenant),
+            'jsonLd' => SiteSeo::storeJsonLd($tenant, $site, $settings, $links['canonical']),
+        ]);
     }
 
-    public function product(string $slug, string $productId): View
+    public function product(Request $request, string $slug, string $productId): View
     {
         $tenant = $this->tenant($slug);
         $product = PublicCatalog::products($tenant, null, null, $productId)->first();
         abort_unless($product, 404);
+        SiteStats::record($tenant, $request, 'product_view', $product->id);
 
         $installment = InstallmentMath::settings($tenant);
         $simulation = [];
@@ -40,8 +62,72 @@ class PublicCatalogController extends Controller
                 $simulation[] = ['months' => $months, 'monthly' => round(($financed + $margin) / $months, 2), 'total' => round($financed + $margin, 2)];
             }
         }
+        $site = SiteBuilder::live($tenant);
+        $links = $this->links($request, $tenant);
+        $url = $links['product']($product->id);
 
-        return view('catalog.product', ['tenant' => $tenant, 'settings' => PublicCatalog::settings($tenant), 'product' => $product, 'simulation' => $simulation, 'downPayment' => $downPayment ?? 0]);
+        return view('catalog.product', [
+            'tenant' => $tenant, 'settings' => PublicCatalog::settings($tenant), 'product' => $product, 'simulation' => $simulation, 'downPayment' => $downPayment ?? 0,
+            'site' => $site, 'links' => $links, 'badge' => SiteBuilder::showBadge($tenant), 'productUrl' => $url, 'jsonLd' => SiteSeo::productJsonLd($tenant, $product, $url),
+        ]);
+    }
+
+    public function sitemap(Request $request, string $slug): Response
+    {
+        $tenant = $this->tenant($slug);
+        $links = $this->links($request, $tenant);
+        $urls = [$links['canonical']];
+        foreach (PublicCatalog::products($tenant) as $product) {
+            $urls[] = $links['product']($product->id);
+        }
+        $xml = '<?xml version="1.0" encoding="UTF-8"?>'."\n".'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'."\n";
+        foreach ($urls as $url) {
+            $xml .= '  <url><loc>'.htmlspecialchars($url, ENT_XML1).'</loc></url>'."\n";
+        }
+
+        return response($xml.'</urlset>', 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
+    }
+
+    public function robots(Request $request, string $slug): Response
+    {
+        $tenant = $this->tenant($slug);
+        $links = $this->links($request, $tenant);
+
+        return response("User-agent: *\nAllow: /\nSitemap: ".$links['sitemap']."\n", 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
+    }
+
+    public function asset(string $slug, string $kind): StreamedResponse
+    {
+        $tenant = $this->tenant($slug);
+        abort_unless(in_array($kind, ['logo', 'cover'], true), 404);
+        $site = SiteBuilder::live($tenant);
+        $path = $site[$kind.'_path'] ?? null;
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->response($path, null, ['Cache-Control' => 'public, max-age=3600', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    public function click(Request $request, string $slug): JsonResponse
+    {
+        $tenant = $this->tenant($slug);
+        $productId = $request->input('product');
+        $valid = is_string($productId) && DB::table('products')->where('tenant_id', $tenant->id)->where('id', $productId)->exists() ? $productId : null;
+        SiteStats::record($tenant, $request, 'wa_click', $valid);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** @return array<string, mixed> */
+    private function links(Request $request, object $tenant): array
+    {
+        $root = $request->attributes->get('site_root') ? $request->getSchemeAndHttpHost() : url('/toko/'.$tenant->slug);
+        $canonical = CustomDomains::baseUrl($tenant);
+        $canonicalIsCustom = CustomDomains::activeFor($tenant) !== null;
+
+        return [
+            'home' => $root, 'asset' => fn (string $kind) => $root.'/aset/'.$kind, 'click' => $root.'/klik', 'product' => fn (string $id) => ($canonicalIsCustom ? $canonical : $root).'/produk/'.$id,
+            'productLocal' => fn (string $id) => $root.'/produk/'.$id, 'canonical' => $canonical, 'sitemap' => $canonical.'/sitemap.xml',
+        ];
     }
 
     private function tenant(string $slug): object
