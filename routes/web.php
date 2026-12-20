@@ -154,6 +154,18 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::get('/sales/{id}', [SalesController::class, 'show'])->name('sales.show');
     Route::post('/sales/{id}/portal-link', [\App\Http\Controllers\PortalLinkController::class, 'store'])->middleware('role:owner,manager,cashier')->name('sales.portal-link.store');
     Route::delete('/sales/{id}/portal-link', [\App\Http\Controllers\PortalLinkController::class, 'revoke'])->middleware('role:owner,manager')->name('sales.portal-link.revoke');
+    Route::prefix('social')->name('social.')->middleware('role:owner,manager')->group(function () {
+        $c = \App\Http\Controllers\SocialPostController::class;
+        Route::get('/', [$c, 'index'])->name('index');
+        Route::get('/create', [$c, 'create'])->name('create');
+        Route::post('/compose', [$c, 'compose'])->middleware('throttle:30,1')->name('compose');
+        Route::post('/', [$c, 'store'])->name('store');
+        Route::get('/{id}', [$c, 'show'])->name('show');
+        Route::get('/{id}/media', [$c, 'media'])->name('media');
+        Route::patch('/{id}/targets/{platform}', [$c, 'markTarget'])->name('target');
+        Route::patch('/{id}/targets/{platform}/metrics', [$c, 'updateMetrics'])->name('metrics');
+        Route::delete('/{id}', [$c, 'destroy'])->name('destroy');
+    });
     Route::prefix('ads')->name('ads.')->middleware('role:owner,manager')->group(function () {
         $c = \App\Http\Controllers\AdCampaignController::class;
         Route::get('/', [$c, 'index'])->name('index');
