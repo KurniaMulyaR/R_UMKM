@@ -154,6 +154,17 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::get('/sales/{id}', [SalesController::class, 'show'])->name('sales.show');
     Route::post('/sales/{id}/portal-link', [\App\Http\Controllers\PortalLinkController::class, 'store'])->middleware('role:owner,manager,cashier')->name('sales.portal-link.store');
     Route::delete('/sales/{id}/portal-link', [\App\Http\Controllers\PortalLinkController::class, 'revoke'])->middleware('role:owner,manager')->name('sales.portal-link.revoke');
+    Route::prefix('ads')->name('ads.')->middleware('role:owner,manager')->group(function () {
+        $c = \App\Http\Controllers\AdCampaignController::class;
+        Route::get('/', [$c, 'index'])->name('index');
+        Route::get('/create', [$c, 'create'])->name('create');
+        Route::post('/', [$c, 'store'])->name('store');
+        Route::get('/{id}', [$c, 'show'])->name('show');
+        Route::patch('/{id}/status', [$c, 'updateStatus'])->name('status');
+        Route::post('/{id}/spend', [$c, 'storeSpend'])->name('spend.store');
+        Route::post('/{id}/spend/import', [$c, 'importSpend'])->middleware('throttle:10,1')->name('spend.import');
+        Route::delete('/{id}', [$c, 'destroy'])->name('destroy');
+    });
     Route::prefix('marketplace')->name('marketplace.')->middleware('role:owner,manager')->group(function () {
         $c = \App\Http\Controllers\MarketplaceController::class;
         Route::get('/', [$c, 'index'])->name('index');
