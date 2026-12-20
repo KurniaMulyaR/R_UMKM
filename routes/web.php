@@ -93,6 +93,13 @@ Route::middleware('guest')->group(function () {
 Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')->name('logout');
 
 Route::middleware(['auth', 'platform'])->prefix('platform')->name('platform.')->group(function () {
+    $community = \App\Http\Controllers\PlatformCommunityController::class;
+    Route::get('/community', [$community, 'index'])->name('community');
+    Route::post('/community/reports/{id}', [$community, 'handleReport'])->name('community.report');
+    Route::patch('/community/posts/{id}', [$community, 'updatePost'])->name('community.post');
+    Route::post('/community/posts/{id}/official-reply', [$community, 'officialReply'])->name('community.reply');
+    Route::post('/community/announcements', [$community, 'storeAnnouncement'])->name('community.announcements.store');
+    Route::patch('/community/announcements/{id}', [$community, 'updateAnnouncement'])->name('community.announcements.update');
     Route::get('/', [PlatformController::class, 'dashboard'])->name('dashboard');
     Route::get('/tenants', [PlatformController::class, 'tenants'])->name('tenants');
     Route::get('/tenants/{tenantId}', [PlatformController::class, 'show'])->name('tenants.show');
@@ -416,6 +423,20 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/domains', [$controller, 'addDomain'])->name('domains.store');
         Route::post('/domains/{id}/check', [$controller, 'checkDomain'])->name('domains.check');
         Route::delete('/domains/{id}', [$controller, 'removeDomain'])->name('domains.destroy');
+    });
+    Route::prefix('komunitas')->name('community.')->group(function () {
+        $c = \App\Http\Controllers\CommunityController::class;
+        Route::get('/', [$c, 'index'])->name('index');
+        Route::get('/papan', [$c, 'board'])->name('board');
+        Route::get('/tulis', [$c, 'create'])->name('create');
+        Route::post('/', [$c, 'store'])->middleware('throttle:10,60')->name('store');
+        Route::get('/{id}', [$c, 'show'])->whereUuid('id')->name('show');
+        Route::delete('/{id}', [$c, 'destroy'])->whereUuid('id')->name('destroy');
+        Route::post('/{id}/balas', [$c, 'reply'])->middleware('throttle:30,60')->whereUuid('id')->name('reply');
+        Route::post('/{id}/terbaik/{replyId}', [$c, 'best'])->whereUuid(['id', 'replyId'])->name('best');
+        Route::post('/balasan/{replyId}/membantu', [$c, 'helpful'])->middleware('throttle:60,1')->whereUuid('replyId')->name('helpful');
+        Route::post('/{id}/suara', [$c, 'vote'])->middleware('throttle:60,1')->whereUuid('id')->name('vote');
+        Route::post('/laporan/{type}/{id}', [$c, 'report'])->middleware('throttle:20,60')->whereUuid('id')->name('report');
     });
     Route::middleware('role:owner,manager')->prefix('support')->name('support.')->group(function () {
         Route::get('/', [SupportTicketController::class, 'index'])->name('index');

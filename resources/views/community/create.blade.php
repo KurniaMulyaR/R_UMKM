@@ -1,0 +1,18 @@
+@extends('layouts.app')
+@section('title','Tulis di komunitas')
+@section('crumb','Komunitas')
+@section('content')
+<div class="page-heading"><div><div class="eyebrow">KOMUNITAS</div><h1>Tulis baru</h1></div></div>
+@include('community._nav')
+<div class="card form-card"><form method="post" action="{{ route('community.store') }}">@csrf
+    <div class="form-grid">
+        <label>Kategori<select name="category">@foreach($categories as $k => $l)<option value="{{ $k }}" @selected(old('category') === $k)>{{ $l }}</option>@endforeach</select></label>
+        <label>Jenis<select name="kind">@foreach($kinds as $k => $l)<option value="{{ $k }}" @selected(old('kind') === $k)>{{ $l }}</option>@endforeach</select></label>
+    </div>
+    <label>Judul<input name="title" required minlength="8" maxlength="160" value="{{ old('title') }}"></label>
+    <label>Isi<textarea name="body" rows="6" required minlength="10" maxlength="4000">{{ old('body') }}</textarea></label>
+    <p class="optional">Jangan menulis nomor telepon, email, nomor identitas, data pelanggan, atau angka penjualan pribadi. Tulisan teks saja; belum ada unggah gambar.</p>
+    <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="adult" value="1" @checked(old('adult'))> Saya berusia dewasa dan menyetujui aturan komunitas: sopan, tanpa spam, tanpa data pribadi.</label>
+    <div class="form-actions"><button class="btn btn-primary">Kirim</button></div>
+</form></div>
+@endsection

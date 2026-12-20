@@ -1,0 +1,23 @@
+@extends('layouts.platform')
+@section('title','Moderasi komunitas')
+@section('content')
+<div class="page-heading"><div><div class="eyebrow">PANEL MASTER</div><h1>Moderasi komunitas</h1><p>Laporan anggota, usulan fitur, dan pengumuman resmi.</p></div></div>
+<div class="card section-card" style="margin-bottom:20px"><h2>Laporan terbuka ({{ $reports->count() }})</h2><div class="table-wrap"><table><thead><tr><th>ISI</th><th>ALASAN</th><th>STATUS</th><th></th></tr></thead><tbody>
+@forelse($reports as $r)<tr><td>{{ $r->excerpt }}@if($r->post_id)<br><a href="{{ route('community.show', $r->post_id) }}" target="_blank" rel="noopener">Buka</a>@endif</td><td>{{ $r->reason }}</td><td>{{ $r->subject_status }}</td>
+<td><form method="post" action="{{ route('platform.community.report', $r->id) }}" style="display:flex;gap:6px">@csrf
+    <button class="btn btn-secondary" name="action" value="hide">Sembunyikan</button><button class="btn btn-secondary" name="action" value="dismiss">Abaikan</button></form></td></tr>
+@empty<tr><td colspan="4">Tidak ada laporan.</td></tr>@endforelse</tbody></table></div></div>
+<div class="card section-card" style="margin-bottom:20px"><h2>Usulan fitur</h2><div class="table-wrap"><table><thead><tr><th>USULAN</th><th>SUARA</th><th>STATUS</th></tr></thead><tbody>
+@forelse($features as $f)<tr><td><a href="{{ route('community.show', $f->id) }}" target="_blank" rel="noopener">{{ $f->title }}</a></td><td>{{ $f->vote_count }}</td>
+<td><form method="post" action="{{ route('platform.community.post', $f->id) }}" style="display:flex;gap:6px">@csrf @method('PATCH')<select name="feature_status">@foreach($featureStates as $k => $l)<option value="{{ $k }}" @selected($f->feature_status === $k)>{{ $l }}</option>@endforeach</select><button class="btn btn-secondary">Simpan</button></form></td></tr>
+@empty<tr><td colspan="3">Belum ada usulan.</td></tr>@endforelse</tbody></table></div></div>
+<div class="card form-card"><h2>Terbitkan pengumuman</h2><form method="post" action="{{ route('platform.community.announcements.store') }}">@csrf
+    <div class="form-grid"><label>Jenis<select name="kind">@foreach($kinds as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></label>
+        <label>Status bug <span class="optional">khusus bug</span><select name="state">@foreach($bugStates as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></label>
+        <label>Judul<input name="title" required maxlength="160"></label></div>
+    <label>Isi<textarea name="body" rows="4" required maxlength="4000"></textarea></label><div class="form-actions"><button class="btn btn-primary">Terbitkan</button></div></form>
+    <div class="table-wrap" style="margin-top:12px"><table><tbody>@foreach($announcements as $a)<tr><td>{{ $kinds[$a->kind] ?? $a->kind }}</td><td>{{ $a->title }}</td><td>
+        <form method="post" action="{{ route('platform.community.announcements.update', $a->id) }}" style="display:flex;gap:6px">@csrf @method('PATCH')
+            <input type="hidden" name="is_published" value="{{ $a->is_published ? 0 : 1 }}">@if($a->kind === 'known_bug')<select name="state">@foreach($bugStates as $k => $l)<option value="{{ $k }}" @selected($a->state === $k)>{{ $l }}</option>@endforeach</select>@endif
+            <button class="btn btn-secondary">{{ $a->is_published ? 'Sembunyikan' : 'Tampilkan' }} / simpan</button></form></td></tr>@endforeach</tbody></table></div></div>
+@endsection
