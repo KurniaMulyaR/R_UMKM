@@ -138,6 +138,15 @@ Perintah per file: `php artisan test --compact tests/Feature/<Nama>.php`. Ketera
 
 Total test Feature: 347 dalam 62 file.
 
+## F. Tambahan setelah putaran pertama
+
+| Selesai | Perintah | Yang dicek | Catatan |
+|---|---|---|---|
+| [ ] | `php artisan test --compact tests/Feature/SpotlightTest.php` | 4K Sorotan UMKM Terbaik (7 test, commit 925fffe); migrasi 2026_12_28 ikut jalan | |
+| [ ] | `php artisan test --compact tests/Feature/InboxTest.php tests/Feature/InboxChannelsTest.php` | penjagaan nomor kosong di InboxIngest (commit 4f6e48f) | |
+| [ ] | `php artisan test --compact tests/Feature/PublicCatalogTest.php tests/Feature/SiteBuilderTest.php` | lencana Toko Pilihan ditambah di view katalog publik | |
+| [ ] | `php artisan test --compact` | suite penuh ulang | |
+
 ## Ringkasan hasil (diisi Codex)
 
 - Lolos: Full suite 347/347, tenant isolation 1/1, frontend 11/11, build Vite.
