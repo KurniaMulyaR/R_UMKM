@@ -17,6 +17,8 @@
             <label>Tunjangan tetap <span class="optional">opsional</span><input type="number" name="fixed_allowance" min="0" step="1" value="{{ old('fixed_allowance', 0) }}"></label>
             <label>Outlet <span class="optional">opsional</span><select name="outlet_id"><option value="">Semua outlet</option>@foreach($outlets as $o)<option value="{{ $o->id }}">{{ $o->name }}</option>@endforeach</select></label>
         </div>
+        <h3 style="margin:16px 0 8px">Pajak dan BPJS</h3>
+        @include('employees._tax_fields')
         <div class="form-actions"><button class="btn btn-primary">Simpan</button></div>
     </form>
 </div>

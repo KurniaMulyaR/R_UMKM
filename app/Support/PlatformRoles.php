@@ -51,6 +51,7 @@ class PlatformRoles
             $routeName === null => null,
             in_array($routeName, ['platform.tenants.plan'], true) => 'plans',
             in_array($routeName, ['platform.tenants.suspend', 'platform.tenants.activate'], true) => 'tenants_manage',
+            str_starts_with($routeName, 'platform.payroll') => 'plans',
             str_starts_with($routeName, 'platform.flags') || str_starts_with($routeName, 'platform.notices') => 'flags',
             str_starts_with($routeName, 'platform.tenants') => 'tenants',
             $routeName === 'platform.dashboard' || str_starts_with($routeName, 'platform.analytics') => 'analytics',

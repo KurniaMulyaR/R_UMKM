@@ -21,6 +21,7 @@
             @if($can('spotlight'))<a href="{{ route('platform.spotlight') }}" @class(['active' => request()->routeIs('platform.spotlight*')])>Sorotan</a>@endif
             @if($can('logs'))<a href="{{ route('platform.logs') }}" @class(['active' => request()->routeIs('platform.logs')])>Log audit</a>
             <a href="{{ route('platform.activity') }}" @class(['active' => request()->routeIs('platform.activity')])>Aktivitas</a>@endif
+            @if($can('plans'))<a href="{{ route('platform.payroll.index') }}" @class(['active' => request()->routeIs('platform.payroll*')])>Pajak &amp; BPJS</a>@endif
             @if($can('security'))<a href="{{ route('platform.security') }}" @class(['active' => request()->routeIs('platform.security')])>Keamanan</a>@endif
             @if($can('staff'))<a href="{{ route('platform.staff') }}" @class(['active' => request()->routeIs('platform.staff*')])>Tim</a>@endif
         </nav>

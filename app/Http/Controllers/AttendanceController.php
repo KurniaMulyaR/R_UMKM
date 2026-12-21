@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\AttendanceRecap;
+use App\Support\PayrollCalculator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -275,8 +276,7 @@ class AttendanceController extends Controller
         $employees = DB::table('employees')->where('tenant_id', $tenant->id)->whereIn('id', $items->pluck('employee_id'))->get();
         $recap = AttendanceRecap::forMonth($tenant, $employees, $run->period_key, now($tenant->timezone));
 
-        DB::transaction(function () use ($items, $recap, $settings, $run, $id) {
-            $total = 0.0;
+        DB::transaction(function () use ($items, $recap, $settings, $tenant, $id) {
             foreach ($items as $item) {
                 $r = $recap[$item->employee_id];
                 $bonus = round($r['overtime_hours'] * $settings['overtime_rate_per_hour'] + $r['present'] * $settings['meal_allowance_per_day'], 2);
@@ -285,12 +285,10 @@ class AttendanceController extends Controller
                 $gross = (float) $item->base_salary + (float) $item->allowance + $bonus;
                 $advance = min((float) $item->advance_deduction, $gross);
                 $deduction = min($deduction, $gross - $advance);
-                $net = round($gross - $deduction - $advance, 2);
-                $total += $net;
                 $note = 'Absensi: hadir '.$r['present'].', telat '.$r['late_minutes'].' mnt, alpa '.$r['absent_days'].' hari, lembur '.rtrim(rtrim(number_format($r['overtime_hours'], 2, '.', ''), '0'), '.').' jam';
-                DB::table('payroll_items')->where('id', $item->id)->update(['bonus' => $bonus, 'deduction' => $deduction, 'net_pay' => $net, 'notes' => $note, 'updated_at' => now()]);
+                DB::table('payroll_items')->where('id', $item->id)->update(['bonus' => $bonus, 'deduction' => $deduction, 'notes' => $note, 'updated_at' => now()]);
             }
-            DB::table('payroll_runs')->where('id', $id)->update(['total_net' => round($total, 2), 'updated_at' => now()]);
+            PayrollCalculator::recalculate($tenant, $id);
         });
 
         return redirect()->route('payroll.show', $id)->with('success', 'Bonus dan potongan diisi dari absensi. Periksa lalu simpan atau ubah seperlunya.');

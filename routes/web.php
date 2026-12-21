@@ -113,6 +113,10 @@ Route::middleware(['auth', 'platform', 'platform.2fa', 'platform.access'])->pref
     Route::post('/staff/{id}/reset-2fa', [$ctl, 'resetTwoFactor'])->name('staff.reset2fa');
     Route::put('/tenants/{tenantId}/flags', [$ctl, 'updateFlags'])->name('flags.update');
     Route::post('/notices', [$ctl, 'storeNotice'])->name('notices.store');
+    $payrollParams = \App\Http\Controllers\PlatformPayrollParameterController::class;
+    Route::get('/payroll-parameters', [$payrollParams, 'index'])->name('payroll.index');
+    Route::put('/payroll-parameters/{key}', [$payrollParams, 'update'])->name('payroll.update');
+    Route::delete('/payroll-parameters/{key}', [$payrollParams, 'reset'])->name('payroll.reset');
     $spot = \App\Http\Controllers\PlatformSpotlightController::class;
     Route::get('/spotlight', [$spot, 'index'])->name('spotlight');
     Route::post('/spotlight/run', [$spot, 'run'])->name('spotlight.run');
@@ -552,13 +556,20 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::middleware('role:owner,manager')->prefix('payroll')->name('payroll.')->group(function () {
         Route::get('/', [PayrollController::class, 'index'])->name('index');
         Route::post('/', [PayrollController::class, 'store'])->name('store');
+        Route::middleware('role:owner')->group(function () {
+            Route::get('/settings', [PayrollController::class, 'settings'])->name('settings');
+            Route::put('/settings', [PayrollController::class, 'saveSettings'])->name('settings.save');
+        });
         Route::get('/{id}', [PayrollController::class, 'show'])->name('show');
         Route::put('/{id}/items', [PayrollController::class, 'updateItems'])->name('items.update');
+        Route::post('/{id}/recalculate', [PayrollController::class, 'recalculate'])->name('recalculate');
+        Route::get('/{id}/export', [PayrollController::class, 'export'])->name('export');
         Route::delete('/{id}', [PayrollController::class, 'destroy'])->name('destroy');
         Route::get('/{id}/slip/{itemId}', [PayrollController::class, 'slip'])->name('slip');
         Route::middleware('role:owner')->group(function () {
             Route::post('/{id}/post', [PayrollController::class, 'post'])->name('post');
             Route::post('/{id}/pay', [PayrollController::class, 'pay'])->name('pay');
+            Route::post('/{id}/remit', [PayrollController::class, 'remit'])->name('remit');
         });
     });
     Route::middleware('role:owner,manager,cashier')->prefix('dine-in')->name('dinein.')->group(function () {

@@ -13,7 +13,13 @@
     <tr><td>Bonus</td><td>{{ $rp($item->bonus) }}</td></tr>
     <tr><td>Potongan</td><td>-{{ $rp($item->deduction) }}</td></tr>
     @if((float) $item->advance_deduction > 0)<tr><td>Cicilan kasbon</td><td>-{{ $rp($item->advance_deduction) }}</td></tr>@endif
+    @if((float) $item->bpjs_kes_employee > 0)<tr><td>BPJS Kesehatan (karyawan)</td><td>-{{ $rp($item->bpjs_kes_employee) }}</td></tr>@endif
+    @if((float) $item->bpjs_jht_employee > 0)<tr><td>BPJS JHT (karyawan)</td><td>-{{ $rp($item->bpjs_jht_employee) }}</td></tr>@endif
+    @if((float) $item->bpjs_jp_employee > 0)<tr><td>BPJS JP (karyawan)</td><td>-{{ $rp($item->bpjs_jp_employee) }}</td></tr>@endif
+    @if((float) $item->pph21 > 0)<tr><td>PPh 21</td><td>-{{ $rp($item->pph21) }}</td></tr>@endif
     <tr class="tot"><td>Gaji bersih</td><td>{{ $rp($item->net_pay) }}</td></tr>
 </table>
 @if($item->notes)<p>Catatan: {{ $item->notes }}</p>@endif
+@php $companyBpjs = (float) $item->bpjs_kes_company + (float) $item->bpjs_jht_company + (float) $item->bpjs_jp_company + (float) $item->bpjs_jkk_company + (float) $item->bpjs_jkm_company; @endphp
+@if($companyBpjs > 0)<p style="font-size:12px;color:#555">Iuran BPJS yang ditanggung perusahaan bulan ini: {{ $rp($companyBpjs) }} (tidak dipotong dari gaji).</p>@endif
 </body></html>
