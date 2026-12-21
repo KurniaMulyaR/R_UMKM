@@ -132,7 +132,7 @@ class InboxIngest
         if ($channel === 'whatsapp') {
             $phoneVariants = array_values(array_filter(InboxPhone::variants($contactId), fn ($phone) => ! str_starts_with($phone, '+')));
             $normalisedPhone = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone, '+', ''), '-', ''), ' ', ''), '(', ''), ')', '')";
-            $existing = DB::table('customers')->where('tenant_id', $tenantId)->whereNull('deleted_at')
+            $existing = $phoneVariants === [] ? null : DB::table('customers')->where('tenant_id', $tenantId)->whereNull('deleted_at')
                 ->whereRaw($normalisedPhone.' IN ('.implode(', ', array_fill(0, count($phoneVariants), '?')).')', $phoneVariants)
                 ->orderBy('created_at')->value('id');
             if ($existing) {
