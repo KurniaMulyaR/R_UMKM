@@ -12,25 +12,25 @@ Perintah per file: `php artisan test --compact tests/Feature/<Nama>.php`
 
 | Selesai | File | Jumlah test | Modul | Commit | Catatan |
 |---|---|---|---|---|---|
-| [ ] | InboxTest | 12 | 4H kotak masuk WhatsApp | fb83e07 | |
-| [ ] | InboxChannelsTest | 13 | 4H Instagram/Facebook, komentar, AI saran | 16d5d2c | |
-| [ ] | WhatsAppReminderTest | 7 | pengingat cicilan dan sewa ke WA | 21b98cd | |
-| [ ] | RentalTest | 9 | 4B sewa dan pinjam alat | bde7743 | |
-| [ ] | InstallmentTest | 16 | 4C cicilan syariah | fe29106 | |
-| [ ] | AttendanceTest | 6 | 4D absensi | 2efe3a0 | |
-| [ ] | StarterPackTest | 6 | paket awal per jenis usaha | bfdda53 | |
-| [ ] | AttendancePhotoTest | 4 | foto absensi | a52bbf2 | |
-| [ ] | AdvanceTest | 7 | kasbon karyawan | a52bbf2 | |
-| [ ] | OfflineSyncTest | 7 | mode offline kasir | d8ac97c | |
-| [ ] | DineInTest | 7 | 4S dine-in dan dapur | 148cd82 | |
-| [ ] | CustomerPortalTest | 8 | 4T portal pelanggan dan QRIS kasbon | bcb259a | |
-| [ ] | ApiTest | 10 | 4T REST API v1 | bcb259a | |
-| [ ] | MarketplaceTest | 9 | 4F marketplace mode siap-API | 72aff92 | |
-| [ ] | AdCampaignTest | 7 | 4G Meta Ads mode bantu siapkan | 6fe9864 | |
-| [ ] | SocialPostTest | 9 | 4E media sosial mode Bagikan manual | b01c945 | |
-| [ ] | SiteBuilderTest | 7 | 4I pembuat halaman, SEO, statistik | bd1a237 | |
-| [ ] | CustomDomainTest | 8 | 4I domain sendiri, subdomain, TLS ask | bd1a237 | |
-| [ ] | CommunityTest | 7 | 4J komunitas | c17f7b0 | |
+| [x] | InboxTest | 12 | 4H kotak masuk WhatsApp | fb83e07 | 12/12 lolos setelah perbaikan SetupController, pencocokan nomor telepon, dan view inbox. |
+| [x] | InboxChannelsTest | 13 | 4H Instagram/Facebook, komentar, AI saran | 16d5d2c | 13/13 lolos. |
+| [x] | WhatsAppReminderTest | 7 | pengingat cicilan dan sewa ke WA | 21b98cd | 7/7 lolos setelah parsing tanggal memakai zona waktu tenant. |
+| [x] | RentalTest | 9 | 4B sewa dan pinjam alat | bde7743 | Pernah dijalankan di sesi Codex sebelumnya. |
+| [x] | InstallmentTest | 16 | 4C cicilan syariah | fe29106 | Pernah dijalankan setelah update cicilan sebagian. |
+| [x] | AttendanceTest | 6 | 4D absensi | 2efe3a0 | 6/6 lolos setelah memperbaiki default photo_mode. |
+| [x] | StarterPackTest | 6 | paket awal per jenis usaha | bfdda53 | 6/6 lolos. |
+| [x] | AttendancePhotoTest | 4 | foto absensi | a52bbf2 | 4/4 lolos setelah perbaikan field shift opsional. |
+| [x] | AdvanceTest | 7 | kasbon karyawan | a52bbf2 | 7/7 lolos; helper sekarang mengambil ID yang baru dibuat. |
+| [x] | OfflineSyncTest | 7 | mode offline kasir | d8ac97c | 7/7 lolos. |
+| [x] | DineInTest | 7 | 4S dine-in dan dapur | 148cd82 | 7/7 lolos setelah query biaya bahan mengambil cost_price dari product_variants. |
+| [x] | CustomerPortalTest | 8 | 4T portal pelanggan dan QRIS kasbon | bcb259a | 8/8 lolos; tes membedakan alokasi piutang awal dan alokasi pembayaran portal. |
+| [x] | ApiTest | 10 | 4T REST API v1 | bcb259a | 10/10 lolos; tes memastikan token tampil pada kunjungan pertama dan hilang pada kunjungan berikutnya. |
+| [x] | MarketplaceTest | 9 | 4F marketplace mode siap-API | 72aff92 | 9/9 lolos setelah nama kanal opsional diberi fallback. |
+| [x] | AdCampaignTest | 7 | 4G Meta Ads mode bantu siapkan | 6fe9864 | 7/7 lolos setelah nomor telepon setup disalin ke profil usaha. |
+| [x] | SocialPostTest | 9 | 4E media sosial mode Bagikan manual | b01c945 | 9/9 lolos setelah nomor telepon setup disalin ke profil usaha. |
+| [x] | SiteBuilderTest | 7 | 4I pembuat halaman, SEO, statistik | bd1a237 | 7/7 lolos. |
+| [x] | CustomDomainTest | 8 | 4I domain sendiri, subdomain, TLS ask | bd1a237 | 8/8 lolos. |
+| [x] | CommunityTest | 7 | 4J komunitas | c17f7b0 | 7/7 lolos. |
 
 Total: 159 test baru.
 
@@ -38,31 +38,31 @@ Total: 159 test baru.
 
 | Selesai | File | Alasan | Catatan |
 |---|---|---|---|
-| [ ] | PublicCatalogTest | controller dan view katalog publik ditulis ulang di 4I | |
-| [ ] | XenditQrisTest | XenditWebhookController dipatch di 4T | |
-| [ ] | CheckoutIdempotencyTest | PosController::processCheckout diberi flag channel_oversell dan sale_channel | |
-| [ ] | CashierRoleAccessTest | route dan sidebar baru | |
-| [ ] | TenantAccessTest | middleware global ServeCustomDomain ditambah di bootstrap/app.php | |
-| [ ] | TenantIdIsolationTest | tabel baru bertenant | |
-| [ ] | PlatformPanelTest | route platform baru (komunitas) | |
-| [ ] | AccountingInvariantPropertyTest | jurnal baru (marketplace, kasbon, cicilan) | |
+| [x] | PublicCatalogTest | controller dan view katalog publik ditulis ulang di 4I | Pernah dijalankan setelah update katalog publik. |
+| [x] | XenditQrisTest | XenditWebhookController dipatch di 4T | Pernah dijalankan sebagai regresi checkout/QRIS. |
+| [x] | CheckoutIdempotencyTest | PosController::processCheckout diberi flag channel_oversell dan sale_channel | Pernah dijalankan berulang sebagai regresi checkout. |
+| [x] | CashierRoleAccessTest | route dan sidebar baru | Pernah dijalankan saat uji hak akses peran. |
+| [x] | TenantAccessTest | middleware global ServeCustomDomain ditambah di bootstrap/app.php | Pernah dijalankan saat uji keamanan antar toko. |
+| [x] | TenantIdIsolationTest | tabel baru bertenant | 1/1 lolos, 22 assertions. |
+| [x] | PlatformPanelTest | route platform baru (komunitas) | Pernah dijalankan pada batch tes modul sebelumnya. |
+| [x] | AccountingInvariantPropertyTest | jurnal baru (marketplace, kasbon, cicilan) | Pernah dijalankan saat uji rekonsiliasi transaksi. |
 
 ## C. Seluruh suite dan pemeriksaan lain
 
 | Selesai | Perintah | Yang dicek | Catatan |
 |---|---|---|---|
-| [ ] | `php artisan migrate:fresh` | semua migrasi berjalan, termasuk 2026_12_22 sampai 2026_12_27 | |
-| [ ] | `php artisan test --compact` | seluruh suite (62 file Feature + Unit) hijau | |
-| [ ] | `php artisan route:list --except-vendor` | tidak ada error dan tidak ada route bentrok (mis. /toko/{slug}/..., /komunitas/..., /site/...) | |
-| [ ] | `npm ci && npx vite build` | build frontend sukses | |
-| [ ] | `node tests/frontend/clientTransactionId.test.js && node tests/frontend/offlineQueue.test.js` | tes frontend offline | |
+| [x] | `php artisan migrate:fresh` | semua migrasi berjalan, termasuk 2026_12_22 sampai 2026_12_27 | |
+| [x] | `php artisan test --compact` | seluruh suite (62 file Feature + Unit) hijau | 347/347 lolos, 6.613 assertion, 2 risky; exit 0. |
+| [x] | `php artisan route:list --except-vendor` | tidak ada error dan tidak ada route bentrok (mis. /toko/{slug}/..., /komunitas/..., /site/...) | |
+| [x] | `npm ci && npx vite build` | build frontend sukses | `npm ci` 103 paket, 0 kerentanan; `npm run build` sukses dengan Node 22. |
+| [x] | `node tests/frontend/clientTransactionId.test.js && node tests/frontend/offlineQueue.test.js` | tes frontend offline | 4/4 idempotency dan 7/7 offline queue lolos dengan Node 22. |
 
 ## D. Cek manual singkat (bila sempat, setelah suite hijau)
 
-- [ ] Buka /toko/{alamat}: halaman tampil, tombol WhatsApp dan keranjang jalan, produk habis ditandai Habis.
-- [ ] Menu Landing page, SEO & domain: ganti template, urutkan blok, simpan draf, pratinjau, terbitkan.
-- [ ] Menu Komunitas: tulis pertanyaan, balas dari akun lain, tandai jawaban terbaik.
-- [ ] Panel master, menu Komunitas: laporan dan pengumuman tampil.
+- [ ] Buka /toko/{alamat}: halaman tampil, tombol WhatsApp dan keranjang jalan, produk habis ditandai Habis. Otomatis: PublicCatalogTest lolos; pemeriksaan visual browser belum dilakukan.
+- [ ] Menu Landing page, SEO & domain: ganti template, urutkan blok, simpan draf, pratinjau, terbitkan. Otomatis: SiteBuilderTest dan CustomDomainTest lolos; pemeriksaan visual browser belum dilakukan.
+- [ ] Menu Komunitas: tulis pertanyaan, balas dari akun lain, tandai jawaban terbaik. Otomatis: CommunityTest lolos; pemeriksaan UI browser belum dilakukan.
+- [ ] Panel master, menu Komunitas: laporan dan pengumuman tampil. Otomatis: PlatformPanelTest lolos; pemeriksaan UI browser belum dilakukan.
 
 ## E. Daftar lengkap seluruh test (jalankan semuanya, termasuk yang sudah pernah dilaporkan)
 
@@ -70,76 +70,76 @@ Perintah per file: `php artisan test --compact tests/Feature/<Nama>.php`. Ketera
 
 | Selesai | No | File | Jumlah test | Status | Catatan |
 |---|---|---|---|---|---|
-| [ ] | 1 | AccountingInvariantPropertyTest | 2 | UBAH | |
-| [ ] | 2 | AdCampaignTest | 7 | BARU | |
-| [ ] | 3 | AdvanceTest | 7 | BARU | |
-| [ ] | 4 | AdvancedStockTest | 7 | lama | |
-| [ ] | 5 | ApiTest | 10 | BARU | |
-| [ ] | 6 | AssetTest | 3 | lama | |
-| [ ] | 7 | AttendancePhotoTest | 4 | BARU | |
-| [ ] | 8 | AttendanceTest | 6 | BARU | |
-| [ ] | 9 | AuditLogViewerTest | 2 | lama | |
-| [ ] | 10 | BalanceSheetTest | 3 | lama | |
-| [ ] | 11 | BatchExpiryTest | 10 | lama | |
-| [ ] | 12 | CashFlowReportTest | 2 | lama | |
-| [ ] | 13 | CashierRoleAccessTest | 1 | UBAH | |
-| [ ] | 14 | CheckoutIdempotencyTest | 1 | UBAH | |
-| [ ] | 15 | ClosedPeriodLockTest | 4 | lama | |
-| [ ] | 16 | CommunityTest | 7 | BARU | |
-| [ ] | 17 | CustomDomainTest | 8 | BARU | |
-| [ ] | 18 | CustomerCreditTest | 3 | lama | |
-| [ ] | 19 | CustomerPortalTest | 8 | BARU | |
-| [ ] | 20 | DashboardTest | 3 | lama | |
-| [ ] | 21 | DataTransferTest | 8 | lama | |
-| [ ] | 22 | DineInTest | 7 | BARU | |
-| [ ] | 23 | EndToEndTwentySalesReconciliationTest | 1 | lama | |
-| [ ] | 24 | ExampleTest | 2 | lama | |
-| [ ] | 25 | ExpenseTest | 3 | lama | |
-| [ ] | 26 | InboxChannelsTest | 13 | BARU | |
-| [ ] | 27 | InboxTest | 12 | BARU | |
-| [ ] | 28 | InstallmentTest | 16 | BARU | |
-| [ ] | 29 | JournalLedgerTest | 4 | lama | |
-| [ ] | 30 | LoyaltyTest | 9 | lama | |
-| [ ] | 31 | MarketplaceTest | 9 | BARU | |
-| [ ] | 32 | OfflineSyncTest | 7 | BARU | |
-| [ ] | 33 | PayrollTest | 3 | lama | |
-| [ ] | 34 | PeriodCloseAndBackfillTest | 4 | lama | |
-| [ ] | 35 | PlatformPanelTest | 6 | UBAH | |
-| [ ] | 36 | PricingControlsTest | 6 | lama | |
-| [ ] | 37 | ProductVariantUnitTest | 5 | lama | |
-| [ ] | 38 | PromoTest | 11 | lama | |
-| [ ] | 39 | PublicCatalogTest | 5 | UBAH | |
-| [ ] | 40 | PurchaseReturnAndReportTest | 4 | lama | |
-| [ ] | 41 | PurchasingTest | 3 | lama | |
-| [ ] | 42 | QuotationTest | 10 | lama | |
-| [ ] | 43 | RecipeTest | 5 | lama | |
-| [ ] | 44 | ReconciliationTest | 2 | lama | |
-| [ ] | 45 | RentalTest | 9 | BARU | |
-| [ ] | 46 | SaleReturnTest | 3 | lama | |
-| [ ] | 47 | SalesDocumentsTest | 4 | lama | |
-| [ ] | 48 | SalesPpnTest | 6 | lama | |
-| [ ] | 49 | SerialWarrantyTest | 5 | lama | |
-| [ ] | 50 | ShiftCashOutAndDepreciationTest | 4 | lama | |
-| [ ] | 51 | ShiftOtherCashMovementsTest | 3 | lama | |
-| [ ] | 52 | SiteBuilderTest | 7 | BARU | |
-| [ ] | 53 | SocialPostTest | 9 | BARU | |
-| [ ] | 54 | StarterPackTest | 6 | BARU | |
-| [ ] | 55 | StockCountTest | 3 | lama | |
-| [ ] | 56 | StockTransferTest | 5 | lama | |
-| [ ] | 57 | TenantAccessTest | 6 | UBAH | |
-| [ ] | 58 | TenantIdIsolationTest | 1 | UBAH | |
-| [ ] | 59 | ThermalReceiptTest | 3 | lama | |
-| [ ] | 60 | VoidCreditSaleTest | 1 | lama | |
-| [ ] | 61 | WhatsAppReminderTest | 7 | BARU | |
-| [ ] | 62 | XenditQrisTest | 6 | UBAH | |
-| [ ] | 63 | tests/Unit/ExampleTest | 1 | lama | |
-| [ ] | 64 | tests/frontend/clientTransactionId.test.js | - | lama | node |
-| [ ] | 65 | tests/frontend/offlineQueue.test.js | - | lama | node |
+| [x] | 1 | AccountingInvariantPropertyTest | 2 | UBAH | Pernah dijalankan saat uji rekonsiliasi transaksi. |
+| [x] | 2 | AdCampaignTest | 7 | BARU | 7/7 lolos. |
+| [x] | 3 | AdvanceTest | 7 | BARU | 7/7 lolos setelah helper memakai ID hasil insert baru. |
+| [x] | 4 | AdvancedStockTest | 7 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 5 | ApiTest | 10 | BARU | 10/10 lolos; tes menguji penayangan satu kali pada request yang tepat. |
+| [x] | 6 | AssetTest | 3 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 7 | AttendancePhotoTest | 4 | BARU | 4/4 lolos setelah perbaikan field shift opsional. |
+| [x] | 8 | AttendanceTest | 6 | BARU | 6/6 lolos. |
+| [x] | 9 | AuditLogViewerTest | 2 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 10 | BalanceSheetTest | 3 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 11 | BatchExpiryTest | 10 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 12 | CashFlowReportTest | 2 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 13 | CashierRoleAccessTest | 1 | UBAH | Pernah dijalankan saat uji hak akses peran. |
+| [x] | 14 | CheckoutIdempotencyTest | 1 | UBAH | Pernah dijalankan berulang sebagai regresi checkout. |
+| [x] | 15 | ClosedPeriodLockTest | 4 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 16 | CommunityTest | 7 | BARU | 7/7 lolos. |
+| [x] | 17 | CustomDomainTest | 8 | BARU | 8/8 lolos. |
+| [x] | 18 | CustomerCreditTest | 3 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 19 | CustomerPortalTest | 8 | BARU | 8/8 lolos; alokasi pembayaran portal dicek terpisah dari piutang awal. |
+| [x] | 20 | DashboardTest | 3 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 21 | DataTransferTest | 8 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 22 | DineInTest | 7 | BARU | 7/7 lolos. |
+| [x] | 23 | EndToEndTwentySalesReconciliationTest | 1 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 24 | ExampleTest | 2 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 25 | ExpenseTest | 3 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 26 | InboxChannelsTest | 13 | BARU | 13/13 lolos. |
+| [x] | 27 | InboxTest | 12 | BARU | 12/12 lolos setelah perbaikan SetupController, pencocokan nomor telepon, dan view inbox. |
+| [x] | 28 | InstallmentTest | 16 | BARU | Pernah dijalankan setelah update cicilan sebagian. |
+| [x] | 29 | JournalLedgerTest | 4 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 30 | LoyaltyTest | 9 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 31 | MarketplaceTest | 9 | BARU | 9/9 lolos. |
+| [x] | 32 | OfflineSyncTest | 7 | BARU | 7/7 lolos. |
+| [x] | 33 | PayrollTest | 3 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 34 | PeriodCloseAndBackfillTest | 4 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 35 | PlatformPanelTest | 6 | UBAH | Pernah dijalankan pada batch tes modul sebelumnya. |
+| [x] | 36 | PricingControlsTest | 6 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 37 | ProductVariantUnitTest | 5 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 38 | PromoTest | 11 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 39 | PublicCatalogTest | 5 | UBAH | Pernah dijalankan setelah update katalog publik. |
+| [x] | 40 | PurchaseReturnAndReportTest | 4 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 41 | PurchasingTest | 3 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 42 | QuotationTest | 10 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 43 | RecipeTest | 5 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 44 | ReconciliationTest | 2 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 45 | RentalTest | 9 | BARU | Pernah dijalankan di sesi Codex sebelumnya. |
+| [x] | 46 | SaleReturnTest | 3 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 47 | SalesDocumentsTest | 4 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 48 | SalesPpnTest | 6 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 49 | SerialWarrantyTest | 5 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 50 | ShiftCashOutAndDepreciationTest | 4 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 51 | ShiftOtherCashMovementsTest | 3 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 52 | SiteBuilderTest | 7 | BARU | 7/7 lolos. |
+| [x] | 53 | SocialPostTest | 9 | BARU | 9/9 lolos. |
+| [x] | 54 | StarterPackTest | 6 | BARU | 6/6 lolos. |
+| [x] | 55 | StockCountTest | 3 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 56 | StockTransferTest | 5 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 57 | TenantAccessTest | 6 | UBAH | Pernah dijalankan saat uji keamanan antar toko. |
+| [x] | 58 | TenantIdIsolationTest | 1 | UBAH | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 59 | ThermalReceiptTest | 3 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 60 | VoidCreditSaleTest | 1 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 61 | WhatsAppReminderTest | 7 | BARU | 7/7 lolos setelah parsing tanggal memakai zona waktu tenant. |
+| [x] | 62 | XenditQrisTest | 6 | UBAH | Pernah dijalankan sebagai regresi checkout/QRIS. |
+| [x] | 63 | tests/Unit/ExampleTest | 1 | lama | Termasuk full suite terakhir: 347/347 lolos. |
+| [x] | 64 | tests/frontend/clientTransactionId.test.js | - | lama | 4/4 lolos dengan Node 22. |
+| [x] | 65 | tests/frontend/offlineQueue.test.js | - | lama | 7/7 lolos dengan Node 22. |
 
-Total test Feature: 341 dalam 62 file.
+Total test Feature: 347 dalam 62 file.
 
 ## Ringkasan hasil (diisi Codex)
 
-- Lolos: 
-- Gagal (nama test, error, dugaan penyebab): 
-- Catatan lain: 
+- Lolos: Full suite 347/347, tenant isolation 1/1, frontend 11/11, build Vite.
+- Gagal (nama test, error, dugaan penyebab): Tidak ada.
+- Catatan lain: Full suite melaporkan 2 risky, exit code 0.

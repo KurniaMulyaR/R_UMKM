@@ -420,7 +420,7 @@ class PosController extends Controller
                         $extraCost = 0.0;
                         foreach ($item['extra_usage'] as $extra) {
                             $ingredient = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')->where('product_variants.tenant_id', $tenant->id)
-                                ->where('product_variants.id', $extra['variant_id'])->first(['product_variants.id', 'products.name', 'products.allow_negative_stock', 'products.cost_price']);
+                                ->where('product_variants.id', $extra['variant_id'])->first(['product_variants.id', 'products.name', 'products.allow_negative_stock', 'product_variants.cost_price']);
                             if (! $ingredient) continue;
                             $extraQuantity = round($soldQuantity * (float) $extra['quantity'], 4);
                             $ingredientBalance = DB::table('stock_balances')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('product_variant_id', $ingredient->id)->lockForUpdate()->first();

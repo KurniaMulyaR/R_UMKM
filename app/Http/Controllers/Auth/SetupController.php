@@ -42,7 +42,8 @@ class SetupController extends Controller
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
-        $user = DB::transaction(function () use ($data) {
+        $applyStarterPack = $request->boolean('starter_pack');
+        $user = DB::transaction(function () use ($data, $applyStarterPack) {
             $user = User::create([
                 'name' => $data['owner_name'], 'phone' => $data['phone'],
                 'email' => ($data['email'] ?? null) ?: null, 'password' => $data['password'],
@@ -55,7 +56,7 @@ class SetupController extends Controller
             DB::table('tenants')->insert([
                 'id' => $tenantId, 'name' => $data['business_name'],
                 'slug' => Str::slug($data['business_name']).'-'.Str::lower(Str::random(5)),
-                'business_type' => $data['business_type'], 'timezone' => 'Asia/Jakarta',
+                'business_type' => $data['business_type'], 'phone' => $data['phone'], 'timezone' => 'Asia/Jakarta',
                 'currency' => 'IDR', 'status' => 'active', 'created_by_user_id' => $user->id,
                 'created_at' => $now, 'updated_at' => $now,
             ]);
@@ -127,7 +128,7 @@ class SetupController extends Controller
                 ]);
             }
 
-            if ($request->boolean('starter_pack')) {
+            if ($applyStarterPack) {
                 StarterPacks::apply($tenantId, $data['business_type']);
             }
 

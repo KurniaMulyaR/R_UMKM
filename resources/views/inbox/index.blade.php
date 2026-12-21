@@ -79,7 +79,7 @@
                 <p class="muted">Pelanggan terakhir menulis lebih dari 24 jam lalu, jadi hanya template yang sudah disetujui Meta yang boleh dikirim. Setiap pesan template dikenai biaya Meta.</p>
                 <div style="display:flex;gap:8px;flex-wrap:wrap"><label>Nama template<input name="template_name" value="{{ old('template_name') }}" placeholder="pengingat_pesanan" required></label>
                 <label>Bahasa<input name="language" value="{{ old('language', 'id') }}" size="6" required></label></div>
-                <label>Isi variabel <span class="optional">satu baris per variabel, urut {{ '{{1}}' }}, {{ '{{2}}' }}, dst</span><textarea name="parameters" rows="3">{{ old('parameters') }}</textarea></label>
+                <label>Isi variabel <span class="optional">satu baris per variabel, urut &#123;&#123;1&#125;&#125;, &#123;&#123;2&#125;&#125;, dst</span><textarea name="parameters" rows="3">{{ old('parameters') }}</textarea></label>
                 <button class="btn btn-primary" @disabled(! $ready)>Kirim template</button>
             </form>
         @elseif($sendMode === 'closed')

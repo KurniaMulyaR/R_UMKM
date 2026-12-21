@@ -107,7 +107,9 @@ class CustomerPortalTest extends TestCase
 
         $this->assertSame(150000.0, (float) DB::table('sales')->where('id', $this->saleId)->value('paid_total'));
         $this->assertSame(1, DB::table('payments')->where('provider', 'xendit')->count());
-        $this->assertSame(1, DB::table('payment_allocations')->where('sale_id', $this->saleId)->count());
+        $portalPaymentId = DB::table('payments')->where('provider', 'xendit')->value('id');
+        $this->assertSame(2, DB::table('payment_allocations')->where('sale_id', $this->saleId)->count());
+        $this->assertSame(1, DB::table('payment_allocations')->where('sale_id', $this->saleId)->where('payment_id', $portalPaymentId)->count());
         $this->assertSame(1, DB::table('journal_entries')->where('description', 'like', 'Pembayaran portal%')->count());
         $this->getJson($charge['status_url'])->assertJson(['status' => 'paid']);
         $this->get(route('portal.show', $token))->assertSee('Rp 50.000');

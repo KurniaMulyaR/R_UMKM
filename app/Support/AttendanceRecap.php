@@ -22,7 +22,7 @@ class AttendanceRecap
 
         return ['late_deduction_per_minute' => (float) ($stored['late_deduction_per_minute'] ?? 0), 'overtime_rate_per_hour' => (float) ($stored['overtime_rate_per_hour'] ?? 0),
             'meal_allowance_per_day' => (float) ($stored['meal_allowance_per_day'] ?? 0), 'deduct_absent' => (bool) ($stored['deduct_absent'] ?? false),
-            'photo_mode' => in_array($stored['photo_mode'] ?? 'off', ['off', 'optional', 'required'], true) ? $stored['photo_mode'] : 'off'];
+            'photo_mode' => in_array($stored['photo_mode'] ?? 'off', ['off', 'optional', 'required'], true) ? ($stored['photo_mode'] ?? 'off') : 'off'];
     }
 
     /**

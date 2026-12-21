@@ -48,7 +48,7 @@ class SendWhatsAppReminders extends Command
             ->get(['s.*', 'c.contract_number', 'c.customer_id as contract_customer_id']);
         $sent = 0;
         foreach ($rows as $schedule) {
-            $due = Carbon::parse($schedule->due_date)->startOfDay();
+            $due = Carbon::parse($schedule->due_date, $tenant->timezone)->startOfDay();
             $kind = $due->gt($today) ? 'before' : ($due->eq($today) ? 'due' : ($due->lte($today->copy()->subDays(3)) ? 'overdue' : null));
             if ($kind === null || ! $this->shouldTry($tenant->id, 'installment', $schedule->id, $kind)) {
                 continue;

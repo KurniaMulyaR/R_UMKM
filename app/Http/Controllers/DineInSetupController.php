@@ -85,7 +85,7 @@ class DineInSetupController extends Controller
         if (! empty($data['kitchen_station_id'])) {
             abort_unless(DB::table('kitchen_stations')->where('tenant_id', $tenant->id)->where('id', $data['kitchen_station_id'])->where('is_active', true)->exists(), 404);
         }
-        DB::table('product_categories')->where('id', $categoryId)->update(['kitchen_station_id' => $data['kitchen_station_id'] ?: null, 'updated_at' => now()]);
+        DB::table('product_categories')->where('id', $categoryId)->update(['kitchen_station_id' => ($data['kitchen_station_id'] ?? null) ?: null, 'updated_at' => now()]);
 
         return back()->with('success', 'Stasiun kategori disimpan. Berlaku untuk item yang dipesan setelah ini.');
     }
@@ -117,7 +117,7 @@ class DineInSetupController extends Controller
             }
         }
         DB::table('modifiers')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'modifier_group_id' => $groupId, 'name' => $data['name'], 'price_delta' => $data['price_delta'] ?? 0,
-            'ingredient_variant_id' => $data['ingredient_variant_id'] ?: null, 'ingredient_quantity' => ! empty($data['ingredient_variant_id']) ? $data['ingredient_quantity'] : 0,
+            'ingredient_variant_id' => ($data['ingredient_variant_id'] ?? null) ?: null, 'ingredient_quantity' => ! empty($data['ingredient_variant_id']) ? $data['ingredient_quantity'] : 0,
             'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
 
         return back()->with('success', 'Modifier ditambahkan.');

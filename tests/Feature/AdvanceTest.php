@@ -32,9 +32,10 @@ class AdvanceTest extends TestCase
 
     private function advance(float $amount = 1200000, int $months = 3, string $method = 'cash'): string
     {
+        $existingIds = DB::table('employee_advances')->where('employee_id', $this->employeeId)->pluck('id')->all();
         $this->post(route('advances.store'), ['employee_id' => $this->employeeId, 'amount' => $amount, 'installments' => $months, 'method' => $method, 'advanced_on' => '2026-12-10'])->assertSessionHasNoErrors();
 
-        return (string) DB::table('employee_advances')->orderByDesc('created_at')->value('id');
+        return (string) DB::table('employee_advances')->where('employee_id', $this->employeeId)->whereNotIn('id', $existingIds)->value('id');
     }
 
     private function balanceOf(string $code): float

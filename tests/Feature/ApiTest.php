@@ -58,6 +58,7 @@ class ApiTest extends TestCase
         $row = DB::table('api_tokens')->first();
         $this->assertNotSame($raw, $row->token_hash);
         $this->assertSame(hash('sha256', $raw), $row->token_hash);
+        $this->get(route('api-tokens.index'))->assertSee($raw)->assertSee(substr($raw, 0, 8));
         $this->get(route('api-tokens.index'))->assertDontSee($raw)->assertSee(substr($raw, 0, 8));
     }
 

@@ -63,7 +63,7 @@ class MarketplaceController extends Controller
         abort_if(($outlet->location_type ?? 'outlet') === 'warehouse', 422, 'Pilih outlet jualan, bukan gudang, sebagai sumber stok kanal.');
         $id = (string) Str::uuid();
         DB::table('sales_channels')->insert([
-            'id' => $id, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'key' => $data['key'], 'name' => $data['name'] ?: Marketplace::CHANNEL_KEYS[$data['key']],
+            'id' => $id, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'key' => $data['key'], 'name' => ($data['name'] ?? null) ?: Marketplace::CHANNEL_KEYS[$data['key']],
             'stock_buffer' => $data['stock_buffer'] ?? 0, 'price_markup_percent' => $data['price_markup_percent'] ?? 0, 'commission_percent' => $data['commission_percent'] ?? 0,
             'service_fee_percent' => $data['service_fee_percent'] ?? 0, 'created_at' => now(), 'updated_at' => now(),
         ]);

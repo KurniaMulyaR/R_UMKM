@@ -238,7 +238,7 @@ class AttendanceController extends Controller
         if (! empty($data['attendance_shift_id'])) {
             abort_unless(DB::table('attendance_shifts')->where('tenant_id', $tenant->id)->where('id', $data['attendance_shift_id'])->exists(), 404);
         }
-        $values = ['attendance_shift_id' => $data['attendance_shift_id'] ?: null, 'updated_at' => now()];
+        $values = ['attendance_shift_id' => ($data['attendance_shift_id'] ?? null) ?: null, 'updated_at' => now()];
         if (! empty($data['pin'])) {
             $values['attendance_pin_hash'] = Hash::make($data['pin']);
         }
