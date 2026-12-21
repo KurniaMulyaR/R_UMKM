@@ -12,7 +12,7 @@
 @continue(! $block['visible'])
 @switch($block['type'])
 @case('hero')
-    <header class="hero">@if($site['logo_path'])<img class="logo" src="{{ $links['asset']('logo') }}" alt="Logo {{ $tenant->name }}">@endif<h1>{{ $tenant->name }}</h1>@if($settings['tagline'])<p>{{ $settings['tagline'] }}</p>@endif</header>
+    <header class="hero">@if($site['logo_path'])<img class="logo" src="{{ $links['asset']('logo') }}" alt="Logo {{ $tenant->name }}">@endif<h1>{{ $tenant->name }}</h1>@if($spotlight)<p><a href="{{ route('spotlight.public') }}" rel="noopener" style="font-weight:600">★ Toko Pilihan R Kasir</a></p>@endif @if($settings['tagline'])<p>{{ $settings['tagline'] }}</p>@endif</header>
     @if($settings['about'])<p style="max-width:720px">{{ $settings['about'] }}</p>@endif
     @break
 @case('hours')

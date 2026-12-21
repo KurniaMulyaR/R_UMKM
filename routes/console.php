@@ -11,3 +11,4 @@ Artisan::command('inspire', function () {
 Schedule::command('loyalty:expire')->dailyAt('01:30');
 Schedule::command('inbox:digest')->hourly();
 Schedule::command('reminders:send')->hourly();
+Schedule::command('spotlight:assess')->monthlyOn(2, '03:00');

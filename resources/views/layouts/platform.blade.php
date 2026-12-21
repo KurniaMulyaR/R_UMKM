@@ -12,6 +12,7 @@
         <a class="platform-brand" href="{{ route('platform.dashboard') }}">R Kasir <span>Panel master</span></a>
         <nav class="platform-nav">
             <a href="{{ route('platform.dashboard') }}" @class(['active' => request()->routeIs('platform.dashboard')])>Ringkasan</a>
+            <a href="{{ route('platform.spotlight') }}" @class(['active' => request()->routeIs('platform.spotlight*')])>Sorotan</a>
             <a href="{{ route('platform.community') }}" @class(['active' => request()->routeIs('platform.community*')])>Komunitas</a>
             <a href="{{ route('platform.tenants') }}" @class(['active' => request()->routeIs('platform.tenants*')])>Usaha</a>
             <a href="{{ route('platform.tickets.index') }}" @class(['active' => request()->routeIs('platform.tickets.*')])>Tiket</a>

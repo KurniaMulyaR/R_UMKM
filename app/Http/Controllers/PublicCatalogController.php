@@ -40,7 +40,7 @@ class PublicCatalogController extends Controller
 
         return view('catalog.show', [
             'tenant' => $tenant, 'settings' => $settings, 'products' => $products, 'categories' => $categories, 'search' => $search, 'categoryId' => $categoryId,
-            'site' => $site, 'links' => $links, 'preview' => $preview, 'badge' => SiteBuilder::showBadge($tenant),
+            'site' => $site, 'links' => $links, 'preview' => $preview, 'badge' => SiteBuilder::showBadge($tenant), 'spotlight' => \App\Support\Spotlight::hasBadge($tenant->id),
             'jsonLd' => SiteSeo::storeJsonLd($tenant, $site, $settings, $links['canonical']),
         ]);
     }

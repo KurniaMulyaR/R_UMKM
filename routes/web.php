@@ -92,7 +92,18 @@ Route::middleware('guest')->group(function () {
 });
 Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')->name('logout');
 
+Route::get('/toko-pilihan', [\App\Http\Controllers\SpotlightController::class, 'publicPage'])->middleware('throttle:60,1')->name('spotlight.public');
+
 Route::middleware(['auth', 'platform'])->prefix('platform')->name('platform.')->group(function () {
+    $spot = \App\Http\Controllers\PlatformSpotlightController::class;
+    Route::get('/spotlight', [$spot, 'index'])->name('spotlight');
+    Route::post('/spotlight/run', [$spot, 'run'])->name('spotlight.run');
+    Route::post('/spotlight/assessments/{id}/review', [$spot, 'review'])->name('spotlight.review');
+    Route::post('/spotlight/objections/{id}', [$spot, 'objection'])->name('spotlight.objection');
+    Route::post('/spotlight/campaigns', [$spot, 'storeCampaign'])->name('spotlight.campaigns.store');
+    Route::get('/spotlight/campaigns/{id}', [$spot, 'campaign'])->name('spotlight.campaign');
+    Route::post('/spotlight/campaigns/{id}/publish', [$spot, 'publish'])->name('spotlight.campaigns.publish');
+    Route::post('/spotlight/campaigns/{id}/close', [$spot, 'close'])->name('spotlight.campaigns.close');
     $community = \App\Http\Controllers\PlatformCommunityController::class;
     Route::get('/community', [$community, 'index'])->name('community');
     Route::post('/community/reports/{id}', [$community, 'handleReport'])->name('community.report');
@@ -423,6 +434,14 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/domains', [$controller, 'addDomain'])->name('domains.store');
         Route::post('/domains/{id}/check', [$controller, 'checkDomain'])->name('domains.check');
         Route::delete('/domains/{id}', [$controller, 'removeDomain'])->name('domains.destroy');
+    });
+    Route::middleware('role:owner')->prefix('sorotan')->name('spotlight.')->group(function () {
+        $c = \App\Http\Controllers\SpotlightController::class;
+        Route::get('/', [$c, 'index'])->name('index');
+        Route::post('/izin', [$c, 'consent'])->name('consent');
+        Route::post('/tarik-izin', [$c, 'withdraw'])->name('withdraw');
+        Route::post('/undangan/{entryId}', [$c, 'respond'])->whereUuid('entryId')->name('respond');
+        Route::post('/keberatan', [$c, 'objection'])->middleware('throttle:5,60')->name('objection');
     });
     Route::prefix('komunitas')->name('community.')->group(function () {
         $c = \App\Http\Controllers\CommunityController::class;
