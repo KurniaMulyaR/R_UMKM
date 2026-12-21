@@ -94,7 +94,25 @@ Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')-
 
 Route::get('/toko-pilihan', [\App\Http\Controllers\SpotlightController::class, 'publicPage'])->middleware('throttle:60,1')->name('spotlight.public');
 
-Route::middleware(['auth', 'platform'])->prefix('platform')->name('platform.')->group(function () {
+Route::middleware(['auth', 'platform'])->prefix('platform/2fa')->name('platform.2fa.')->group(function () {
+    $tf = \App\Http\Controllers\PlatformTwoFactorController::class;
+    Route::get('/setup', [$tf, 'setup'])->name('setup');
+    Route::post('/setup', [$tf, 'confirm'])->middleware('throttle:10,1')->name('confirm');
+    Route::get('/challenge', [$tf, 'challenge'])->name('challenge');
+    Route::post('/challenge', [$tf, 'verify'])->middleware('throttle:6,1')->name('verify');
+});
+
+Route::middleware(['auth', 'platform', 'platform.2fa', 'platform.access'])->prefix('platform')->name('platform.')->group(function () {
+    $ctl = \App\Http\Controllers\PlatformControlController::class;
+    Route::get('/analytics', [$ctl, 'analytics'])->name('analytics');
+    Route::get('/health', [$ctl, 'health'])->name('health');
+    Route::get('/security', [$ctl, 'security'])->name('security');
+    Route::get('/activity', [$ctl, 'activity'])->name('activity');
+    Route::get('/staff', [$ctl, 'staff'])->name('staff');
+    Route::patch('/staff/{id}/role', [$ctl, 'setRole'])->name('staff.role');
+    Route::post('/staff/{id}/reset-2fa', [$ctl, 'resetTwoFactor'])->name('staff.reset2fa');
+    Route::put('/tenants/{tenantId}/flags', [$ctl, 'updateFlags'])->name('flags.update');
+    Route::post('/notices', [$ctl, 'storeNotice'])->name('notices.store');
     $spot = \App\Http\Controllers\PlatformSpotlightController::class;
     Route::get('/spotlight', [$spot, 'index'])->name('spotlight');
     Route::post('/spotlight/run', [$spot, 'run'])->name('spotlight.run');

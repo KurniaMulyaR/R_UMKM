@@ -15,4 +15,10 @@ return [
 
     /** Paket yang boleh memakai domain sendiri, statistik lengkap, dan tanpa tanda "dibuat dengan R Kasir". */
     'pro_plans' => ['pro', 'business'],
+
+    /** 2FA wajib untuk panel master. */
+    'platform_require_2fa' => (bool) env('PLATFORM_REQUIRE_2FA', true),
+
+    /** Harga paket per bulan (Rupiah) untuk perkiraan MRR di panel master. Isi lewat .env setelah harga final ditetapkan. */
+    'plan_prices' => ['free' => 0, 'starter' => (int) env('PRICE_STARTER', 0), 'pro' => (int) env('PRICE_PRO', 0), 'business' => (int) env('PRICE_BUSINESS', 0)],
 ];

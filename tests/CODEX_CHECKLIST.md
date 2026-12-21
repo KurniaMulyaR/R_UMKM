@@ -146,6 +146,9 @@ Total test Feature: 347 dalam 62 file.
 | [ ] | `php artisan test --compact tests/Feature/InboxTest.php tests/Feature/InboxChannelsTest.php` | penjagaan nomor kosong di InboxIngest (commit 4f6e48f) | |
 | [ ] | `php artisan test --compact tests/Feature/PublicCatalogTest.php tests/Feature/SiteBuilderTest.php` | lencana Toko Pilihan ditambah di view katalog publik | |
 | [ ] | `php artisan test --compact` | suite penuh ulang | |
+| [ ] | `php artisan test --compact tests/Feature/PlatformControlTest.php tests/Feature/PlatformPanelTest.php tests/Feature/TenantAccessTest.php tests/Feature/CashierRoleAccessTest.php` | 4L panel master: peran, 2FA, feature flag, pengumuman, log keamanan, analitik (8 test baru); middleware baru di panel dan EnsureActiveTenant (cek fitur) | |
+
+Catatan: phpunit.xml sekarang mengatur PLATFORM_REQUIRE_2FA=false agar test panel lama tidak terkunci 2FA; test 2FA mengaktifkannya sendiri lewat config. Tambahan migrasi: 2026_12_29_000001.
 
 ## Ringkasan hasil (diisi Codex)
 

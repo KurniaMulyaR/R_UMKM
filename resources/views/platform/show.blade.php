@@ -27,6 +27,18 @@
         </form>
     </div>
 </div>
+<div class="platform-two">
+    <div class="card form-card"><h2>Fitur toko</h2>
+        <form method="post" action="{{ route('platform.flags.update', $tenant->id) }}">@csrf @method('PUT')
+            @foreach($featureKeys as $key => $spec)<label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="enabled[]" value="{{ $key }}" @checked(! in_array($key, $disabledFeatures, true))> {{ $spec['label'] }}</label>@endforeach
+            <label>Alasan (wajib, tercatat)<input name="reason" required minlength="5" maxlength="300"></label>
+            <div class="form-actions"><button class="btn btn-primary">Simpan fitur</button></div></form></div>
+    <div class="card form-card"><h2>Kirim pengumuman ke toko ini</h2>
+        <form method="post" action="{{ route('platform.notices.store') }}">@csrf<input type="hidden" name="tenant_id" value="{{ $tenant->id }}">
+            <label>Judul<input name="title" required maxlength="120"></label><label>Isi<textarea name="body" rows="3" required maxlength="1000"></textarea></label>
+            <label>Tampil selama (hari)<input type="number" name="days" value="7" min="1" max="60" required></label>
+            <div class="form-actions"><button class="btn btn-primary">Kirim</button></div></form></div>
+</div>
 <div class="card form-card" style="margin-bottom:24px"><h2>{{ $tenant->status === 'active' ? 'Tangguhkan usaha' : 'Aktifkan kembali' }}</h2>
     <form method="post" action="{{ $tenant->status === 'active' ? route('platform.tenants.suspend', $tenant->id) : route('platform.tenants.activate', $tenant->id) }}">@csrf
         <div class="form-grid"><label>Alasan (wajib, tercatat)<input name="reason" required maxlength="500"></label></div>

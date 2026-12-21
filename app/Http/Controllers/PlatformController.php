@@ -49,7 +49,7 @@ class PlatformController extends Controller
         $logs = DB::table('audit_logs')->leftJoin('users', 'users.id', '=', 'audit_logs.actor_user_id')->where('audit_logs.tenant_id', $tenantId)->where('audit_logs.action', 'like', 'platform.%')->orderByDesc('audit_logs.occurred_at')->limit(20)->select('audit_logs.*', 'users.name as actor_name')->get();
         $tickets = DB::table('support_tickets')->where('tenant_id', $tenantId)->orderByDesc('last_message_at')->limit(10)->get();
 
-        return view('platform.show', ['tenant' => $tenant, 'usage' => $usage, 'logs' => $logs, 'tickets' => $tickets, 'plans' => self::PLANS]);
+        return view('platform.show', ['tenant' => $tenant, 'usage' => $usage, 'logs' => $logs, 'tickets' => $tickets, 'plans' => self::PLANS, 'featureKeys' => \App\Support\Features::KEYS, 'disabledFeatures' => \App\Support\Features::disabledFor($tenantId)]);
     }
 
     public function updatePlan(Request $request, string $tenantId): RedirectResponse

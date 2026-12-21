@@ -168,6 +168,8 @@
         <main class="main-area">
             <div id="coop-topbar"></div>
             <section class="page-content">
+                @php $__tenantForNotice = request()->attributes->get('tenant'); $__notices = $__tenantForNotice ? \Illuminate\Support\Facades\DB::table('tenant_notices')->where(fn ($q) => $q->whereNull('tenant_id')->orWhere('tenant_id', $__tenantForNotice->id))->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))->orderByDesc('created_at')->limit(2)->get() : collect(); @endphp
+                @foreach($__notices as $__notice)<div class="alert"><div><b>{{ $__notice->title }}</b><br>{{ $__notice->body }}</div></div>@endforeach
                 @if(session('success'))<div class="alert success">{{ session('success') }}<button onclick="this.parentElement.remove()">×</button></div>@endif
                 @if($errors->any())<div class="alert error"><div><b>Periksa lagi datanya:</b><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div><button onclick="this.parentElement.remove()">×</button></div>@endif
                 @if($moduleKey)<div class="module-tabs-wrap">@include('partials.module-tabs', compact('moduleKey', 'moduleLabel', 'moduleActive'))</div>@endif
