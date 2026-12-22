@@ -17,6 +17,7 @@
     }
     if ($isOwnerOrManager) {
         $sidebarLinks[] = ['group' => 'PELANGGAN & HARGA', 'label' => 'Anggota & harga', 'href' => route('customers.index'), 'icon' => 'users', 'active' => request()->routeIs('customers.*', 'pricing.*', 'promos.*', 'approval-pin.*', 'loyalty.*', 'price-groups.*', 'quotations.*')];
+        $sidebarLinks[] = ['group' => 'KEUANGAN', 'label' => 'Asisten AI', 'href' => route('ai.index'), 'icon' => 'grid', 'active' => request()->routeIs('ai.*')];
         $sidebarLinks[] = ['group' => 'KEUANGAN', 'label' => 'Keuangan & pembukuan', 'href' => route('reports.profit-loss'), 'icon' => 'wallet', 'active' => request()->routeIs('expenses.*', 'reconciliations.*', 'assets.*', 'reports.*', 'ledger.*', 'journals.*', 'accounts.*')];
         $sidebarLinks[] = ['group' => 'SDM', 'label' => 'Karyawan & payroll', 'href' => route('employees.index'), 'icon' => 'team', 'active' => request()->routeIs('employees.*', 'attendance.*', 'payroll.*', 'advances.*')];
         $sidebarLinks[] = ['group' => 'OPERASIONAL', 'label' => 'Pembelian', 'href' => route('purchasing.index'), 'icon' => 'receipt', 'active' => request()->routeIs('purchasing.*')];

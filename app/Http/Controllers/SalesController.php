@@ -23,6 +23,8 @@ class SalesController extends Controller
             $q->where('sales.sale_number', 'like', '%'.$request->string('q').'%')->orWhere('customers.name', 'like', '%'.$request->string('q').'%');
         });
         if ($request->filled('date')) $query->whereDate('sales.sold_at', $request->input('date'));
+        if ($request->filled('from') && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->input('from'))) $query->whereDate('sales.sold_at', '>=', $request->input('from'));
+        if ($request->filled('to') && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $request->input('to'))) $query->whereDate('sales.sold_at', '<=', $request->input('to'));
         $sales = $query->select('sales.*', 'customers.name as customer_name', 'users.name as cashier_name')->orderByDesc('sales.sold_at')->paginate(20)->withQueryString();
         $paymentMethods = DB::table('payment_allocations')->join('payments', 'payments.id', '=', 'payment_allocations.payment_id')
             ->where('payment_allocations.tenant_id', $tenant->id)->whereIn('payment_allocations.sale_id', $sales->getCollection()->pluck('id'))

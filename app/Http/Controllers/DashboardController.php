@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\BusinessMetrics;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -145,8 +146,7 @@ class DashboardController extends Controller
 
     private function salesInRange(string $tenantId, string $outletId, string $from, string $to)
     {
-        return DB::table('sales')->where('tenant_id', $tenantId)->where('outlet_id', $outletId)->where('status', 'completed')
-            ->whereDate('sold_at', '>=', $from)->whereDate('sold_at', '<=', $to);
+        return BusinessMetrics::salesInRange($tenantId, $outletId, $from, $to);
     }
 
     /**
@@ -155,16 +155,7 @@ class DashboardController extends Controller
      */
     private function grossProfit(string $tenantId, string $outletId, string $from, string $to): float
     {
-        $items = (float) DB::table('sale_items')->join('sales', 'sales.id', '=', 'sale_items.sale_id')
-            ->where('sales.tenant_id', $tenantId)->where('sales.outlet_id', $outletId)->where('sales.status', 'completed')
-            ->whereDate('sales.sold_at', '>=', $from)->whereDate('sales.sold_at', '<=', $to)
-            ->sum(DB::raw('sale_items.line_total - sale_items.unit_cost_snapshot * sale_items.quantity'));
-        $returns = DB::table('sale_returns')->join('sales', 'sales.id', '=', 'sale_returns.sale_id')
-            ->where('sales.tenant_id', $tenantId)->where('sales.outlet_id', $outletId)->where('sales.status', 'completed')->where('sale_returns.status', 'completed')
-            ->whereDate('sales.sold_at', '>=', $from)->whereDate('sales.sold_at', '<=', $to)
-            ->selectRaw('COALESCE(SUM(sale_returns.refund_total - sale_returns.tax_total), 0) as refunded, COALESCE(SUM(sale_returns.restock_value), 0) as restocked')->first();
-
-        return round($items - (float) $returns->refunded + (float) $returns->restocked, 2);
+        return BusinessMetrics::grossProfit($tenantId, $outletId, $from, $to);
     }
 
     /**
@@ -172,13 +163,6 @@ class DashboardController extends Controller
      */
     private function financialPosition(object $tenant, object $outlet): array
     {
-        $receivables = CustomerController::openReceivables($tenant->id);
-        $payable = (float) DB::table('supplier_bills')->where('tenant_id', $tenant->id)->whereNotIn('status', ['draft', 'cancelled'])->where('balance_due', '>', 0.004)->sum('balance_due');
-        $inventory = (float) DB::table('stock_balances')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->sum('inventory_value');
-
-        return [
-            'receivable' => round((float) $receivables->sum('outstanding'), 2), 'receivableCustomers' => $receivables->pluck('customer_id')->unique()->count(),
-            'payable' => round($payable, 2), 'inventory' => round($inventory, 2),
-        ];
+        return BusinessMetrics::financialPosition($tenant->id, $outlet->id);
     }
 }

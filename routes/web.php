@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AssetController;
+use App\Http\Controllers\AiAssistantController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\PlatformController;
 use App\Http\Controllers\SerialController;
@@ -552,6 +553,14 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/{id}/label', [InboxController::class, 'label'])->name('label');
         Route::post('/{id}/resolve', [InboxController::class, 'resolve'])->name('resolve');
         Route::post('/{id}/reopen', [InboxController::class, 'reopen'])->name('reopen');
+    });
+    Route::middleware('role:owner,manager')->prefix('asisten-ai')->name('ai.')->group(function () {
+        Route::get('/', [AiAssistantController::class, 'index'])->name('index');
+        Route::post('/tanya', [AiAssistantController::class, 'ask'])->middleware('throttle:20,1')->name('ask');
+        Route::middleware('role:owner')->group(function () {
+            Route::get('/pengaturan', [AiAssistantController::class, 'settings'])->name('settings');
+            Route::put('/pengaturan', [AiAssistantController::class, 'saveSettings'])->name('settings.save');
+        });
     });
     Route::middleware('role:owner,manager')->prefix('payroll')->name('payroll.')->group(function () {
         Route::get('/', [PayrollController::class, 'index'])->name('index');
