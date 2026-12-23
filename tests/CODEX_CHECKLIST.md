@@ -183,7 +183,7 @@ Perubahan sejak putaran lalu: AnomalyDetector, PriceAdvisor, halaman Temuan & sa
 | Selesai | Langkah | Perintah | Catatan |
 |---|---|---|---|
 | [ ] | H1 | `php artisan test --compact tests/Feature/AnomalyAndPriceTest.php` | 9 test baru |
-| [ ] | H2 | `php artisan test --compact tests/Feature/AiAssistantTest.php tests/Feature/CashierRoleAccessTest.php tests/Feature/SalesTest.php tests/Feature/VoidCreditSaleTest.php` | regresi tool AI, role, daftar penjualan (sesuaikan nama file bila berbeda) |
+| [ ] | H2 | `php artisan test --compact tests/Feature/AiAssistantTest.php tests/Feature/CashierRoleAccessTest.php tests/Feature/SalesDocumentsTest.php tests/Feature/SalesPpnTest.php tests/Feature/VoidCreditSaleTest.php tests/Feature/ShiftOtherCashMovementsTest.php` | regresi tool AI, role, penjualan, void, kas |
 | [ ] | H3 | `php artisan test --compact` | suite penuh, target 410 test hijau |
 
 ## Ringkasan hasil (diisi Codex)
