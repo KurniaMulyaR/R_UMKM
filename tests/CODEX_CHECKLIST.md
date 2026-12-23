@@ -138,6 +138,7 @@ Perintah per file: `php artisan test --compact tests/Feature/<Nama>.php`. Ketera
 | [x] | 69 | AiAssistantTest | 9 | BARU | 9/9 lolos setelah assertion memakai escaping HTML yang sesuai. |
 | [x] | 70 | AiSummaryTest | 7 | BARU | 7/7 lolos pada tes terpilih. |
 | [x] | 71 | RestockTest | 13 | BARU | 13/13 lolos setelah helper menghitung pembayaran dari quantity × harga jual. |
+| [ ] | 72 | AnomalyAndPriceTest | 9 | BARU | Deteksi kejanggalan + saran harga; tanpa migrasi; SalesController::index menerima filter status |
 | [x] | 63 | tests/Unit/ExampleTest | 1 | lama | Termasuk full suite terbaru yang hijau: 401 lulus. |
 | [x] | 64 | tests/frontend/clientTransactionId.test.js | - | lama | 4/4 lolos dengan Node 22. |
 | [x] | 65 | tests/frontend/offlineQueue.test.js | - | lama | 7/7 lolos dengan Node 22. |
@@ -174,6 +175,16 @@ Test lama yang kodenya berubah (wajib hijau): DashboardTest (DashboardController
 | [x] | 7 | `node tests/frontend/clientTransactionId.test.js && node tests/frontend/offlineQueue.test.js && npm run build` | frontend | 11 tes frontend lulus; Vite build sukses dengan Node 22. |
 
 Kalau ada yang gagal: tulis nama test, pesan error, dan dugaan penyebab di Ringkasan; jangan ubah isi test.
+
+## H. Putaran berikutnya (setelah full suite 401/401)
+
+Perubahan sejak putaran lalu: AnomalyDetector, PriceAdvisor, halaman Temuan & saran harga (`ai.insights`), dua tool baru Asisten AI (`temuan_kejanggalan`, `saran_harga`), filter `status` di `SalesController::index`, dan baris `ai.insights` di CashierRoleAccessTest. Tidak ada migrasi baru.
+
+| Selesai | Langkah | Perintah | Catatan |
+|---|---|---|---|
+| [ ] | H1 | `php artisan test --compact tests/Feature/AnomalyAndPriceTest.php` | 9 test baru |
+| [ ] | H2 | `php artisan test --compact tests/Feature/AiAssistantTest.php tests/Feature/CashierRoleAccessTest.php tests/Feature/SalesTest.php tests/Feature/VoidCreditSaleTest.php` | regresi tool AI, role, daftar penjualan (sesuaikan nama file bila berbeda) |
+| [ ] | H3 | `php artisan test --compact` | suite penuh, target 410 test hijau |
 
 ## Ringkasan hasil (diisi Codex)
 

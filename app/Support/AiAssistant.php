@@ -105,6 +105,11 @@ class AiAssistant
                 ->map(fn (array $row) => ['nama' => $row['name'], 'stok' => $row['on_hand'], 'sudah_dipesan' => $row['incoming'], 'rata_rata_terjual_per_hari' => $row['daily_rate'], 'perkiraan_habis_hari' => $row['days_left'],
                     'saran_jumlah_pesan' => $row['quantity'], 'pemasok_terakhir' => $row['supplier_name'], 'mendesak' => $row['urgent']])->all(),
                 'catatan' => 'Hanya saran; draf PO dibuat pengguna di halaman Rekomendasi restock.', 'sumber' => ['label' => 'Rekomendasi restock', 'url' => route('purchasing.restock')]],
+            'temuan_kejanggalan' => $period + ['temuan' => collect(AnomalyDetector::detect($tenant, $outlet->id, $from, $to))->take(15)->map(fn (array $f) => ['jenis' => $f['type'], 'tingkat' => $f['severity'], 'judul' => $f['title'], 'rincian' => $f['detail'], 'nilai' => $f['amount']])->all(),
+                'catatan' => 'Penanda perlu dicek berdasarkan aturan, bukan bukti kecurangan.', 'sumber' => ['label' => 'Temuan & saran harga', 'url' => route('ai.insights', ['from' => $from, 'to' => $to])]],
+            'saran_harga' => ['produk' => collect(PriceAdvisor::suggestions($tenant, $outlet->id, (float) ($input['target_margin'] ?? 20))['suggestions'])->take(max(1, min((int) ($input['jumlah'] ?? 10), 20)))
+                ->map(fn (array $r) => ['nama' => $r['name'], 'harga_sekarang' => $r['price'], 'modal' => $r['cost'], 'margin_persen' => $r['margin_percent'], 'saran_harga' => $r['suggested_price'], 'terjual_30_hari' => $r['units_sold'], 'di_bawah_modal' => $r['below_cost']])->all(),
+                'catatan' => 'Hanya saran; harga diubah pengguna di halaman produk. Perkiraan tambahan untung mengandaikan volume jual tetap.', 'sumber' => ['label' => 'Temuan & saran harga', 'url' => route('ai.insights')]],
             default => ['error' => 'Fungsi tidak dikenal.'],
         };
     }
@@ -172,6 +177,8 @@ class AiAssistant
             $make('stok_menipis', 'Produk yang stoknya sudah di batas minimum atau kurang.', ['jumlah' => ['type' => 'integer', 'description' => 'Maksimal 30']]),
             $make('posisi_keuangan', 'Piutang pelanggan, hutang ke pemasok, dan nilai persediaan saat ini.'),
             $make('rekomendasi_restock', 'Produk yang sebaiknya dipesan ulang beserta saran jumlah dan pemasok terakhir (aturan titik pesan ulang, penjualan 28 hari terakhir).', ['jumlah' => ['type' => 'integer', 'description' => 'Maksimal 20']]),
+            $make('temuan_kejanggalan', 'Hal yang perlu dicek pada satu periode: jual di bawah modal, diskon besar, banyak nota batal, selisih kas, stok hilang, harga beli naik.', $period),
+            $make('saran_harga', 'Produk bermargin tipis atau rugi beserta saran harga jual untuk mencapai target margin.', ['target_margin' => ['type' => 'number', 'description' => 'Target margin persen, default 20'], 'jumlah' => ['type' => 'integer', 'description' => 'Maksimal 20']]),
             $make('tren_harian', 'Omzet dan jumlah transaksi per hari pada satu periode (maksimal 62 hari ditampilkan).', $period),
         ];
     }

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Support\AiAssistant;
+use App\Support\AnomalyDetector;
+use App\Support\PriceAdvisor;
 use App\Support\AiSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -51,6 +53,25 @@ class AiAssistantController extends Controller
         });
 
         return view('ai.summaries', ['summaries' => $summaries]);
+    }
+
+    public function insights(Request $request): View
+    {
+        $tenant = $request->attributes->get('tenant');
+        $outlet = $request->attributes->get('outlet');
+        $today = now($tenant->timezone);
+        $valid = fn (?string $value) => is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1;
+        $from = $valid($request->query('from')) ? $request->query('from') : $today->copy()->subDays(29)->toDateString();
+        $to = $valid($request->query('to')) ? $request->query('to') : $today->toDateString();
+        if ($to < $from) {
+            [$from, $to] = [$to, $from];
+        }
+        $discount = max(5, min((int) $request->query('discount', AnomalyDetector::DEFAULTS['discount_percent']), 100));
+        $margin = max(1, min((int) $request->query('margin', 20), 80));
+        $findings = AnomalyDetector::detect($tenant, $outlet->id, $from, $to, ['discount_percent' => $discount]);
+        $prices = PriceAdvisor::suggestions($tenant, $outlet->id, $margin);
+
+        return view('ai.insights', compact('findings', 'prices', 'from', 'to', 'discount', 'margin'));
     }
 
     public function settings(Request $request): View
