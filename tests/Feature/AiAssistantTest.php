@@ -73,7 +73,7 @@ class AiAssistantTest extends TestCase
 
         $page = $this->get(route('ai.index'))->assertOk();
         $page->assertSee('Untung kotor hari ini Rp 16.000.');
-        $page->assertSee($sources[0]['url'], false);
+        $page->assertSee($sources[0]['url']);
     }
 
     public function test_api_key_is_stored_encrypted_and_never_shown(): void

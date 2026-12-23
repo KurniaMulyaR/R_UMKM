@@ -24,7 +24,7 @@ class DineInController extends Controller
         $tables = DB::table('dining_tables')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('is_active', true)->orderBy('name')->get();
         $orders = DB::table('dine_orders')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('status', 'open')->get();
         $totals = DB::table('dine_order_items')->whereIn('dine_order_id', $orders->pluck('id'))->where('status', '!=', 'cancelled')->whereNull('sale_id')
-            ->groupBy('dine_order_id')->selectRaw('dine_order_id, sum(quantity * unit_price) as total, count(*) as lines')->get()->keyBy('dine_order_id');
+            ->groupBy('dine_order_id')->selectRaw('dine_order_id, SUM(quantity * unit_price) AS total')->get()->keyBy('dine_order_id');
         $byTable = $orders->whereNotNull('dining_table_id')->keyBy('dining_table_id');
 
         return view('dinein.tables', [

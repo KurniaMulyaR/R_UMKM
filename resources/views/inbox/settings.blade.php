@@ -26,7 +26,7 @@
         <label>Bahasa<input name="owner_notify_language" value="{{ old('owner_notify_language', $setting->owner_notify_language ?? 'id') }}" size="6"></label></div>
         <label>Hanya jika pesan mengandung kata <span class="optional">pisahkan koma, kosongkan untuk semua pesan</span><input name="owner_notify_keywords" value="{{ old('owner_notify_keywords', $setting->owner_notify_keywords ?? '') }}" placeholder="harga, stok, order"></label>
         <label>Jeda minimal antar notifikasi (menit)<input type="number" name="owner_notify_interval_minutes" min="1" max="1440" value="{{ old('owner_notify_interval_minutes', $setting->owner_notify_interval_minutes ?? 30) }}"></label>
-        <p class="muted">Buat template kategori Utility di Meta dengan satu variabel di isi pesan, misalnya "Pesan baru dari pelanggan: {{ '{{1}}' }}". Setiap notifikasi dikenai biaya per pesan dari Meta.</p>
+        <p class="muted">Buat template kategori Utility di Meta dengan satu variabel di isi pesan, misalnya "Pesan baru dari pelanggan: &#123;&#123;1&#125;&#125;". Setiap notifikasi dikenai biaya per pesan dari Meta.</p>
         <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="digest_enabled" value="1" @checked(old('digest_enabled', $setting->digest_enabled ?? false))> Kirim email ringkasan tiap jam jika ada chat belum dibaca atau terlambat</label>
         <label>Email ringkasan<input type="email" name="digest_email" value="{{ old('digest_email', $setting->digest_email ?? '') }}"></label>
         <hr>

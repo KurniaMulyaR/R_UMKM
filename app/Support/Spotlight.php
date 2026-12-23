@@ -84,7 +84,8 @@ class Spotlight
         }
 
         return [
-            'net_revenue' => $current['net'], 'previous_net' => $previous['net'], 'growth_percent' => $growth, 'sales_count' => $current['completed'], 'previous_sales' => $previous['completed'],
+            'net_revenue' => $current['net'], 'previous_net' => $previous['net'], 'growth_percent' => $growth, 'sales_count' => $current['completed'],
+            'attempted_sales' => $current['completed'] + $current['voided'], 'previous_sales' => $previous['completed'],
             'repeat_customers' => $current['repeat_customers'], 'buyers' => $current['buyers'], 'consistency' => $consistency, 'tidiness' => $tidiness, 'flags' => $flags,
         ];
     }
@@ -101,7 +102,9 @@ class Spotlight
         $base = ['tenant_id' => $tenant->id, 'period' => $period, 'niche' => $niche, 'size_class' => self::sizeClass($m['net_revenue']), 'score' => 0, 'growth_percent' => $m['growth_percent'],
             'net_revenue' => $m['net_revenue'], 'sales_count' => $m['sales_count'], 'repeat_customers' => $m['repeat_customers'], 'consistency' => $m['consistency'], 'tidiness' => $m['tidiness'],
             'flags' => json_encode($m['flags']), 'reason' => null];
-        if ($m['sales_count'] < self::MIN_SALES || $m['previous_sales'] < self::MIN_PREVIOUS_SALES) {
+        $enoughCurrentData = $m['sales_count'] >= self::MIN_SALES
+            || ($m['flags'] !== [] && $m['attempted_sales'] >= self::MIN_SALES);
+        if (! $enoughCurrentData || $m['previous_sales'] < self::MIN_PREVIOUS_SALES) {
             return $base + ['status' => 'ineligible', 'reason' => 'Belum memenuhi syarat data: minimal '.self::MIN_SALES.' transaksi bulan ini dan '.self::MIN_PREVIOUS_SALES.' transaksi bulan sebelumnya.'];
         }
         $growthPart = $m['growth_percent'] === null ? 0.0 : max(0.0, min(100.0, (float) $m['growth_percent'])) / 100;

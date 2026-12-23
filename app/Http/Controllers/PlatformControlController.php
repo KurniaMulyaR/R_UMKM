@@ -106,14 +106,15 @@ class PlatformControlController extends Controller
     public function storeNotice(Request $request): RedirectResponse
     {
         $data = $request->validate(['tenant_id' => ['nullable', 'uuid'], 'title' => ['required', 'string', 'max:120'], 'body' => ['required', 'string', 'max:1000'], 'days' => ['required', 'integer', 'between:1,60']]);
-        if (! empty($data['tenant_id'])) {
-            abort_unless(DB::table('tenants')->where('id', $data['tenant_id'])->exists(), 404);
+        $tenantId = $data['tenant_id'] ?? null;
+        if ($tenantId !== null) {
+            abort_unless(DB::table('tenants')->where('id', $tenantId)->exists(), 404);
         }
-        DB::table('tenant_notices')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $data['tenant_id'] ?: null, 'title' => $data['title'], 'body' => $data['body'], 'expires_at' => now()->addDays((int) $data['days']),
+        DB::table('tenant_notices')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'title' => $data['title'], 'body' => $data['body'], 'expires_at' => now()->addDays((int) $data['days']),
             'created_by_user_id' => auth()->id(), 'created_at' => now(), 'updated_at' => now()]);
-        $this->audit($request, $data['tenant_id'] ?: null, 'platform.notice_sent', ['title' => $data['title'], 'target' => $data['tenant_id'] ?: 'semua toko'], 'Kirim pengumuman');
+        $this->audit($request, $tenantId, 'platform.notice_sent', ['title' => $data['title'], 'target' => $tenantId ?: 'semua toko'], 'Kirim pengumuman');
 
-        return back()->with('success', 'Pengumuman dikirim ke '.(! empty($data['tenant_id']) ? 'toko ini' : 'semua toko').'.');
+        return back()->with('success', 'Pengumuman dikirim ke '.($tenantId !== null ? 'toko ini' : 'semua toko').'.');
     }
 
     /** @param array<string, mixed> $after */

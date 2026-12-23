@@ -27,7 +27,9 @@ class EnsureActiveTenant
         $role = DB::table('tenant_user_roles')->join('roles', 'roles.id', '=', 'tenant_user_roles.role_id')->where('tenant_user_roles.tenant_user_id', $membership->id)->orderByRaw("CASE roles.key WHEN 'owner' THEN 0 ELSE 1 END")->first();
         abort_unless($role !== null, 403, 'Peran akun belum diatur.');
         $feature = \App\Support\Features::keyForRoute($request->route()?->getName());
-        abort_if($feature !== null && ! \App\Support\Features::enabled($tenantId, $feature), 403, 'Fitur '.\App\Support\Features::KEYS[$feature]['label'].' dinonaktifkan untuk usaha ini. Hubungi tim R Kasir.');
+        if ($feature !== null && ! \App\Support\Features::enabled($tenantId, $feature)) {
+            abort(403, 'Fitur '.\App\Support\Features::KEYS[$feature]['label'].' dinonaktifkan untuk usaha ini. Hubungi tim R Kasir.');
+        }
         view()->share('currentRole', $role);
         $request->attributes->set('role_key', $role->key);
         view()->share('currentTenant', $tenant);

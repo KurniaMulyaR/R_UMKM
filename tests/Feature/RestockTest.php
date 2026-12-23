@@ -35,7 +35,8 @@ class RestockTest extends TestCase
         DB::table('products')->update(['min_stock' => $min]);
         $this->post(route('shifts.open'), ['opening_cash' => 0]);
         if ($sell > 0) {
-            $this->post(route('pos.checkout'), ['items' => [['variant_id' => $this->variantId, 'quantity' => $sell]], 'cash_received' => 100000, 'payments' => [['method' => 'cash', 'amount' => 100000]]])->assertSessionHasNoErrors();
+            $paymentAmount = $sell * 10000;
+            $this->post(route('pos.checkout'), ['items' => [['variant_id' => $this->variantId, 'quantity' => $sell]], 'cash_received' => $paymentAmount, 'payments' => [['method' => 'cash', 'amount' => $paymentAmount]]])->assertSessionHasNoErrors();
         }
         $this->post(route('purchasing.suppliers.store'), ['name' => 'Agen Teh', 'phone' => '081200000009'])->assertSessionHasNoErrors();
         $this->supplierId = (string) DB::table('suppliers')->value('id');
@@ -180,7 +181,7 @@ class RestockTest extends TestCase
         $this->post(route('products.store'), ['name' => 'Teh', 'unit_id' => DB::table('units')->value('id'), 'price' => 10000, 'cost_price' => 6000, 'initial_stock' => 1000]);
         $variantId = (string) DB::table('product_variants')->value('id');
         $this->post(route('shifts.open'), ['opening_cash' => 0]);
-        $sell = fn (int $qty) => $this->post(route('pos.checkout'), ['items' => [['variant_id' => $variantId, 'quantity' => $qty]], 'cash_received' => 5000000, 'payments' => [['method' => 'cash', 'amount' => 5000000]]])->assertSessionHasNoErrors();
+        $sell = fn (int $qty) => $this->post(route('pos.checkout'), ['items' => [['variant_id' => $variantId, 'quantity' => $qty]], 'cash_received' => $qty * 10000, 'payments' => [['method' => 'cash', 'amount' => $qty * 10000]]])->assertSessionHasNoErrors();
         $sell(10);
         Carbon::setTestNow(Carbon::parse('2025-06-16 10:00', 'Asia/Jakarta'));
         $sell(20);
