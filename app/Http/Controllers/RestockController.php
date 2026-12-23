@@ -18,10 +18,11 @@ class RestockController extends Controller
         $cover = max(1, min((int) $request->query('cover', 14), 60));
         $lead = max(0, min((int) $request->query('lead', 3), 30));
         $window = max(7, min((int) $request->query('window', 28), 90));
-        $rows = RestockAdvisor::suggestions($tenant, $outlet->id, $cover, $lead, $window);
+        $season = $request->query('season', '1') !== '0';
+        $rows = RestockAdvisor::suggestions($tenant, $outlet->id, $cover, $lead, $window, $season);
         $suppliers = DB::table('suppliers')->where('tenant_id', $tenant->id)->where('is_active', true)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name']);
 
-        return view('purchasing.restock', compact('rows', 'suppliers', 'cover', 'lead', 'window'));
+        return view('purchasing.restock', compact('rows', 'suppliers', 'cover', 'lead', 'window', 'season'));
     }
 
     /** Buat draf PO per pemasok dari baris yang dicentang. Draf tetap harus disetujui di halaman PO. */

@@ -122,6 +122,115 @@ class RestockTest extends TestCase
         $this->assertSame(0, DB::table('purchase_orders')->count());
     }
 
+    public function test_primary_supplier_overrides_last_purchase_supplier(): void
+    {
+        $this->prepare(5, 10, 4);
+        $this->post(route('purchasing.store'), ['supplier_id' => $this->supplierId, 'items' => [['variant_id' => $this->variantId, 'quantity' => 1, 'unit_cost' => 6500]]])->assertSessionHasNoErrors();
+        DB::table('purchase_orders')->update(['status' => 'received']);
+        $this->post(route('purchasing.suppliers.store'), ['name' => 'Grosir Utama', 'phone' => '081200000010'])->assertSessionHasNoErrors();
+        $primaryId = (string) DB::table('suppliers')->where('name', 'Grosir Utama')->value('id');
+        DB::table('products')->update(['primary_supplier_id' => $primaryId]);
+
+        $row = $this->suggestions()[0];
+        $this->assertSame($primaryId, $row['supplier_id']);
+        $this->assertTrue($row['primary_supplier']);
+        $this->assertEquals(6000.0, $row['unit_cost']);
+    }
+
+    public function test_quantity_is_rounded_up_to_the_pack_size(): void
+    {
+        $this->prepare(5, 10, 4);
+        $this->assertEquals(9.0, $this->suggestions()[0]['quantity']);
+        DB::table('products')->update(['purchase_pack_size' => 12]);
+
+        $row = $this->suggestions()[0];
+        $this->assertEquals(12.0, $row['quantity']);
+        $this->assertEquals(12.0, $row['pack_size']);
+        $this->assertEquals(72000.0, $row['line_total']);
+    }
+
+    public function test_product_edit_saves_primary_supplier_and_pack_size_and_rejects_foreign_suppliers(): void
+    {
+        $this->prepare(5, 10, 4);
+        $product = DB::table('products')->first();
+        $base = ['name' => 'Teh', 'sku' => $product->sku, 'unit_id' => $product->base_unit_id, 'price' => 10000, 'cost_price' => 6000, 'min_stock' => 5, 'track_stock' => 1];
+
+        $this->put(route('products.update', $product->id), $base + ['primary_supplier_id' => $this->supplierId, 'purchase_pack_size' => 24])->assertSessionHasNoErrors();
+        $this->assertSame($this->supplierId, DB::table('products')->value('primary_supplier_id'));
+        $this->assertEquals(24.0, (float) DB::table('products')->value('purchase_pack_size'));
+
+        $this->put(route('products.update', $product->id), $base)->assertSessionHasNoErrors();
+        $this->assertSame($this->supplierId, DB::table('products')->value('primary_supplier_id'));
+
+        $this->put(route('products.update', $product->id), $base + ['primary_supplier_id' => (string) \Illuminate\Support\Str::uuid(), 'purchase_pack_size' => 24])->assertSessionHasErrors('primary_supplier_id');
+    }
+
+    public function test_seasonal_factor_math_is_clamped_and_needs_evidence(): void
+    {
+        $this->assertEquals(1.0, RestockAdvisor::seasonalFactor(100, 4, 17, 28));
+        $this->assertEquals(1.65, RestockAdvisor::seasonalFactor(100, 100, 17, 28));
+        $this->assertEquals(3.0, RestockAdvisor::seasonalFactor(1000, 100, 17, 28));
+        $this->assertEquals(0.5, RestockAdvisor::seasonalFactor(10, 100, 17, 28));
+    }
+
+    public function test_last_years_sales_raise_the_recommendation_when_seasonal_is_on(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2025-06-01 10:00', 'Asia/Jakarta'));
+        $this->post('/setup', ['owner_name' => 'Pemilik Uji', 'business_name' => 'Warung Musim', 'business_type' => 'grocery', 'phone' => '081234567890', 'password' => 'rahasia123', 'password_confirmation' => 'rahasia123']);
+        $this->post(route('products.store'), ['name' => 'Teh', 'unit_id' => DB::table('units')->value('id'), 'price' => 10000, 'cost_price' => 6000, 'initial_stock' => 1000]);
+        $variantId = (string) DB::table('product_variants')->value('id');
+        $this->post(route('shifts.open'), ['opening_cash' => 0]);
+        $sell = fn (int $qty) => $this->post(route('pos.checkout'), ['items' => [['variant_id' => $variantId, 'quantity' => $qty]], 'cash_received' => 5000000, 'payments' => [['method' => 'cash', 'amount' => 5000000]]])->assertSessionHasNoErrors();
+        $sell(10);
+        Carbon::setTestNow(Carbon::parse('2025-06-16 10:00', 'Asia/Jakarta'));
+        $sell(20);
+        Carbon::setTestNow(Carbon::parse('2026-06-15 10:00', 'Asia/Jakarta'));
+        $sell(280);
+        DB::table('stock_balances')->update(['quantity_on_hand' => 20]);
+
+        $tenant = DB::table('tenants')->first();
+        $outletId = (string) DB::table('outlets')->value('id');
+        $on = RestockAdvisor::suggestions($tenant, $outletId, 14, 3, 28, true);
+        $off = RestockAdvisor::suggestions($tenant, $outletId, 14, 3, 28, false);
+
+        $this->assertEquals(3.0, $on[0]['season_factor']);
+        $this->assertEquals(1.0, $off[0]['season_factor']);
+        $this->assertGreaterThan($off[0]['quantity'], $on[0]['quantity']);
+    }
+
+    public function test_whatsapp_opens_a_prefilled_chat_for_approved_orders_only(): void
+    {
+        $this->prepare(5, 10, 4);
+        $this->post(route('purchasing.store'), ['supplier_id' => $this->supplierId, 'needed_at' => '2026-06-20', 'items' => [['variant_id' => $this->variantId, 'quantity' => 9, 'unit_cost' => 6000]]])->assertSessionHasNoErrors();
+        $orderId = (string) DB::table('purchase_orders')->value('id');
+
+        $this->post(route('purchasing.whatsapp', $orderId))->assertStatus(422);
+
+        $this->post(route('purchasing.approve', $orderId))->assertSessionHasNoErrors();
+        $response = $this->post(route('purchasing.whatsapp', $orderId));
+        $location = (string) $response->headers->get('Location');
+        $this->assertStringStartsWith('https://wa.me/6281200000009?text=', $location);
+        $text = urldecode(substr($location, strlen('https://wa.me/6281200000009?text=')));
+        $this->assertStringContainsString(DB::table('purchase_orders')->value('po_number'), $text);
+        $this->assertStringContainsString('Teh', $text);
+        $this->assertStringContainsString('Rp 54.000', $text);
+        $this->assertStringContainsString('20/06/2026', $text);
+        $this->assertNotNull(DB::table('purchase_orders')->value('whatsapp_opened_at'));
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'purchase_order.whatsapp_opened')->count());
+    }
+
+    public function test_whatsapp_needs_a_supplier_phone(): void
+    {
+        $this->prepare(5, 10, 4);
+        DB::table('suppliers')->update(['phone' => null]);
+        $this->post(route('purchasing.store'), ['supplier_id' => $this->supplierId, 'items' => [['variant_id' => $this->variantId, 'quantity' => 9, 'unit_cost' => 6000]]])->assertSessionHasNoErrors();
+        $orderId = (string) DB::table('purchase_orders')->value('id');
+        $this->post(route('purchasing.approve', $orderId));
+
+        $this->post(route('purchasing.whatsapp', $orderId))->assertSessionHasErrors('phone');
+        $this->assertNull(DB::table('purchase_orders')->value('whatsapp_opened_at'));
+    }
+
     public function test_cashier_cannot_use_restock(): void
     {
         $this->prepare(5, 10, 4);

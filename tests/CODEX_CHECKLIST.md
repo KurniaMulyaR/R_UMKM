@@ -137,12 +137,12 @@ Perintah per file: `php artisan test --compact tests/Feature/<Nama>.php`. Ketera
 | [ ] | 68 | PayrollTaxBpjsTest | 9 | BARU | PPh 21 dan BPJS (commit 30dfb0b) |
 | [ ] | 69 | AiAssistantTest | 9 | BARU | Asisten AI (commit e32c65c) |
 | [ ] | 70 | AiSummaryTest | 7 | BARU | Ringkasan otomatis harian/mingguan, migrasi 2027_01_01_000001 |
-| [ ] | 71 | RestockTest | 7 | BARU | Rekomendasi restock + draf PO; PurchasingController::store dipecah jadi createDraftOrder (jalankan juga PurchasingTest) |
+| [ ] | 71 | RestockTest | 13 | BARU | Rekomendasi restock + draf PO, pemasok utama, kelipatan kemasan, pola musiman, WhatsApp PO (migrasi 2027_01_02_000001); store PO dipecah jadi createDraftOrder dan ProductController::update diubah (jalankan juga PurchasingTest dan ProductVariantUnitTest) |
 | [x] | 63 | tests/Unit/ExampleTest | 1 | lama | Termasuk full suite terakhir: 347/347 lolos. |
 | [x] | 64 | tests/frontend/clientTransactionId.test.js | - | lama | 4/4 lolos dengan Node 22. |
 | [x] | 65 | tests/frontend/offlineQueue.test.js | - | lama | 7/7 lolos dengan Node 22. |
 
-Total test Feature: 388 dalam 68 file (347 lolos terakhir; 41 baru di baris 66-71 belum pernah dijalankan).
+Total test Feature: 394 dalam 68 file (347 lolos terakhir; 47 baru di baris 66-71 belum pernah dijalankan).
 
 ## F. Tambahan setelah putaran pertama
 
@@ -165,12 +165,12 @@ Test lama yang kodenya berubah (wajib hijau): DashboardTest (DashboardController
 
 | Selesai | Langkah | Perintah | Catatan |
 |---|---|---|---|
-| [ ] | 1 | `git pull origin main && composer install && php artisan migrate:fresh --env=testing` | migrasi sampai 2027_01_01_000001 harus jalan |
-| [ ] | 2 | `php artisan test --compact tests/Feature/SpotlightTest.php tests/Feature/PlatformControlTest.php tests/Feature/PayrollTaxBpjsTest.php tests/Feature/AiAssistantTest.php tests/Feature/AiSummaryTest.php tests/Feature/RestockTest.php` | 47 test baru |
+| [ ] | 1 | `git pull origin main && composer install && php artisan migrate:fresh --env=testing` | migrasi sampai 2027_01_02_000001 harus jalan |
+| [ ] | 2 | `php artisan test --compact tests/Feature/SpotlightTest.php tests/Feature/PlatformControlTest.php tests/Feature/PayrollTaxBpjsTest.php tests/Feature/AiAssistantTest.php tests/Feature/AiSummaryTest.php tests/Feature/RestockTest.php` | 53 test baru |
 | [ ] | 3 | `php artisan test --compact tests/Feature/DashboardTest.php tests/Feature/CashierRoleAccessTest.php tests/Feature/TenantIdIsolationTest.php tests/Feature/TenantAccessTest.php tests/Feature/PlatformPanelTest.php` | regresi |
-| [ ] | 4 | `php artisan test --compact tests/Feature/PurchasingTest.php tests/Feature/PurchaseReturnAndReportTest.php tests/Feature/PayrollTest.php tests/Feature/AdvanceTest.php tests/Feature/AttendanceTest.php tests/Feature/ClosedPeriodLockTest.php tests/Feature/AccountingInvariantPropertyTest.php` | regresi payroll dan akuntansi |
+| [ ] | 4 | `php artisan test --compact tests/Feature/PurchasingTest.php tests/Feature/PurchaseReturnAndReportTest.php tests/Feature/ProductVariantUnitTest.php tests/Feature/PayrollTest.php tests/Feature/AdvanceTest.php tests/Feature/AttendanceTest.php tests/Feature/ClosedPeriodLockTest.php tests/Feature/AccountingInvariantPropertyTest.php` | regresi payroll dan akuntansi |
 | [ ] | 5 | `php artisan test --compact tests/Feature/InboxTest.php tests/Feature/InboxChannelsTest.php tests/Feature/PublicCatalogTest.php tests/Feature/SiteBuilderTest.php` | regresi inbox dan katalog |
-| [ ] | 6 | `php artisan test --compact` | suite penuh, target 388 test hijau |
+| [ ] | 6 | `php artisan test --compact` | suite penuh, target 394 test hijau |
 | [ ] | 7 | `node tests/frontend/clientTransactionId.test.js && node tests/frontend/offlineQueue.test.js && npm run build` | frontend |
 
 Kalau ada yang gagal: tulis nama test, pesan error, dan dugaan penyebab di Ringkasan; jangan ubah isi test.

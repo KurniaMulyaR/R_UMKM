@@ -639,6 +639,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::get('/restock', [RestockController::class, 'index'])->name('restock');
         Route::post('/restock/draft', [RestockController::class, 'draft'])->name('restock.draft');
         Route::post('/orders/{id}/approve', [PurchasingController::class, 'approve'])->name('approve');
+        Route::post('/orders/{id}/whatsapp', [PurchasingController::class, 'whatsapp'])->name('whatsapp');
         Route::post('/orders/{id}/cancel', [PurchasingController::class, 'cancel'])->name('cancel');
         Route::post('/orders/{id}/bills/pay-all', [PurchasingController::class, 'payAllBills'])->name('pay-all');
         Route::post('/bills/{billId}/pay', [PurchasingController::class, 'pay'])->name('pay');

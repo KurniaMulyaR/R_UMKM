@@ -235,7 +235,9 @@ class ProductController extends Controller
         $categories = DB::table('product_categories')->where('tenant_id', $tenant->id)->whereNull('deleted_at')->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get();
         $units = DB::table('units')->where('tenant_id', $tenant->id)->orderBy('name')->get();
 
-        return view('products.edit', compact('product', 'variant', 'price', 'barcode', 'categories', 'units'));
+        $suppliers = DB::table('suppliers')->where('tenant_id', $tenant->id)->where('is_active', true)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name']);
+
+        return view('products.edit', compact('product', 'variant', 'price', 'barcode', 'categories', 'units', 'suppliers'));
     }
 
     public function update(Request $request, string $id): RedirectResponse
@@ -253,7 +255,10 @@ class ProductController extends Controller
         }
         $variant = $variantQuery->first();
         abort_unless($variant !== null, 404);
-        $data = $request->validate(['variant_id' => ['nullable', 'uuid'], 'name' => ['required', 'string', 'max:160'], 'sku' => ['required', 'string', 'max:80'],            'category_id' => ['nullable', 'uuid'], 'unit_id' => ['required', 'uuid'],            'price' => ['required', 'numeric', 'min:0'], 'cost_price' => ['nullable', 'numeric', 'min:0'],            'min_stock' => ['nullable', 'numeric', 'min:0'], 'barcode' => ['nullable', 'string', 'max:128'],            'track_stock' => ['nullable', 'boolean'], 'track_batch' => ['nullable', 'boolean']]);
+        $data = $request->validate(['variant_id' => ['nullable', 'uuid'], 'name' => ['required', 'string', 'max:160'], 'sku' => ['required', 'string', 'max:80'],            'category_id' => ['nullable', 'uuid'], 'unit_id' => ['required', 'uuid'],            'price' => ['required', 'numeric', 'min:0'], 'cost_price' => ['nullable', 'numeric', 'min:0'],            'min_stock' => ['nullable', 'numeric', 'min:0'], 'barcode' => ['nullable', 'string', 'max:128'],            'track_stock' => ['nullable', 'boolean'], 'track_batch' => ['nullable', 'boolean'],            'primary_supplier_id' => ['nullable', 'uuid'], 'purchase_pack_size' => ['nullable', 'numeric', 'min:0.0001', 'max:999999']]);
+        if (! empty($data['primary_supplier_id']) && ! DB::table('suppliers')->where('tenant_id', $tenant->id)->where('id', $data['primary_supplier_id'])->whereNull('deleted_at')->exists()) {
+            return back()->withErrors(['primary_supplier_id' => 'Pemasok utama tidak ditemukan di usaha ini.'])->withInput();
+        }
         if (DB::table('products')->where('tenant_id', $tenant->id)->where('sku', $data['sku'])->where('id', '<>', $id)->exists()) {
             return back()->withErrors(['sku' => 'SKU sudah dipakai produk lain.'])->withInput();
         }        abort_unless(DB::table('units')->where('tenant_id', $tenant->id)->where('id', $data['unit_id'])->exists(), 422);
@@ -273,6 +278,9 @@ class ProductController extends Controller
                 StockBatches::disable($tenant->id, $product->id, $now);
             }
             DB::table('products')->where('id', $product->id)->update(['name' => $data['name'], 'sku' => $data['sku'], 'category_id' => $data['category_id'] ?? null,                'base_unit_id' => $data['unit_id'], 'track_stock' => $trackStock, 'track_batch' => $trackBatch,                'min_stock' => $data['min_stock'] ?? 0, 'updated_at' => $now]);
+            if ($request->has('purchase_pack_size') || $request->has('primary_supplier_id')) {
+                DB::table('products')->where('id', $product->id)->update(['primary_supplier_id' => $data['primary_supplier_id'] ?? null, 'purchase_pack_size' => $data['purchase_pack_size'] ?? 1]);
+            }
             DB::table('product_variants')->where('id', $variant->id)->update(['sku' => $data['sku'], 'cost_price' => $data['cost_price'] ?? 0, 'updated_at' => $now]);
             DB::table('product_prices')->where('tenant_id', $tenant->id)->where('product_variant_id', $variant->id)->where('outlet_id', $outlet->id)->where('price_type', 'retail')->where('is_active', true)->update(['is_active' => false, 'valid_until' => $now, 'updated_at' => $now]);
             DB::table('product_prices')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'product_variant_id' => $variant->id,                'outlet_id' => $outlet->id, 'unit_id' => $data['unit_id'], 'price_type' => 'retail',                'price' => $data['price'], 'valid_from' => $now, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);

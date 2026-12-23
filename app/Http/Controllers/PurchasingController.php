@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AccountingPeriod;
+use App\Support\PublicCatalog;
 use App\Support\StockBatches;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -215,6 +216,38 @@ class PurchasingController extends Controller
 
             return $orderId;
         }, attempts: 3);
+    }
+
+    /**
+     * Buka WhatsApp pemasok dengan pesan pesanan siap kirim (wa.me). Bukan pengiriman otomatis: pengguna menekan kirim sendiri.
+     */
+    public function whatsapp(Request $request, string $id): RedirectResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $outlet = $request->attributes->get('outlet');
+        $order = DB::table('purchase_orders')->join('suppliers', 'suppliers.id', '=', 'purchase_orders.supplier_id')->where('purchase_orders.tenant_id', $tenant->id)->where('purchase_orders.outlet_id', $outlet->id)->where('purchase_orders.id', $id)
+            ->first(['purchase_orders.*', 'suppliers.name as supplier_name', 'suppliers.phone as supplier_phone']);
+        abort_unless($order !== null, 404);
+        abort_unless(in_array($order->status, ['ordered', 'partially_received'], true), 422, 'Hanya pesanan yang sudah disetujui yang bisa dikirim ke pemasok.');
+        $phone = PublicCatalog::normalizeWhatsapp($order->supplier_phone);
+        if ($phone === '') {
+            return back()->withErrors(['phone' => 'Pemasok ini belum punya nomor HP. Isi dulu di halaman pemasok.']);
+        }
+        $items = DB::table('purchase_order_items')->leftJoin('units', 'units.id', '=', 'purchase_order_items.unit_id')->where('purchase_order_items.purchase_order_id', $id)->orderBy('purchase_order_items.created_at')
+            ->get(['purchase_order_items.name_snapshot', 'purchase_order_items.ordered_quantity', 'purchase_order_items.unit_cost', 'units.symbol']);
+        $number = fn ($value): string => rtrim(rtrim(number_format((float) $value, 4, ',', '.'), '0'), ',');
+        $lines = $items->take(40)->map(fn ($item) => '- '.$item->name_snapshot.': '.$number($item->ordered_quantity).' '.($item->symbol ?? '').' @ Rp '.number_format((float) $item->unit_cost, 0, ',', '.'))->all();
+        if ($items->count() > 40) {
+            $lines[] = '- dan '.($items->count() - 40).' barang lainnya (lihat PO)';
+        }
+        $text = 'Halo '.$order->supplier_name.', kami '.$tenant->name.' mau memesan (no. '.$order->po_number.'):'."\n".implode("\n", $lines)."\n"
+            .'Total perkiraan Rp '.number_format((float) $order->total, 0, ',', '.').'.'.($order->needed_at ? ' Dibutuhkan sebelum '.Carbon::parse($order->needed_at)->format('d/m/Y').'.' : '')
+            ."\n".'Mohon konfirmasi ketersediaan dan jadwal kirim. Terima kasih.';
+        $now = now($tenant->timezone);
+        DB::table('purchase_orders')->where('id', $id)->update(['whatsapp_opened_at' => $now, 'updated_at' => $now]);
+        $this->audit($tenant->id, $outlet->id, 'purchase_order.whatsapp_opened', $id, ['supplier_id' => $order->supplier_id], $now);
+
+        return redirect()->away('https://wa.me/'.$phone.'?text='.rawurlencode($text));
     }
 
     public function show(Request $request, string $id): View

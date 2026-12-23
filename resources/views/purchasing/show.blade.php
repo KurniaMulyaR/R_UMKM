@@ -11,6 +11,7 @@
 <div class="page-heading">
     <div><div class="eyebrow">PESANAN BELI</div><h1>{{ $order->po_number }}</h1><p>{{ $order->supplier_name }} · dibuat {{ \Illuminate\Support\Carbon::parse($order->created_at)->format('d M Y') }}</p></div>
     <div style="display:flex;gap:10px;align-items:center"><a class="btn btn-secondary" href="{{ route('purchasing.index') }}">← Kembali ke pesanan</a><span class="status {{ in_array($order->status,['draft','ordered','partially_received']) ? 'pending' : ($order->status === 'cancelled' ? 'voided' : '') }}">{{ $labels[$order->status] ?? $order->status }}</span>
+    @if($canManage && in_array($order->status, ['ordered','partially_received'], true))<form method="post" action="{{ route('purchasing.whatsapp',$order->id) }}">@csrf<button class="btn btn-secondary" title="Membuka WhatsApp dengan pesan siap kirim; Anda menekan kirim sendiri">Kirim ke pemasok via WhatsApp</button></form>@endif
     @if($canManage && $order->status === 'draft')<form method="post" action="{{ route('purchasing.approve',$order->id) }}">@csrf<button class="btn btn-primary">Setujui &amp; pesan</button></form>@endif</div>
 </div>
 

@@ -11,6 +11,7 @@
     <label>Cakupan stok (hari)<input type="number" name="cover" min="1" max="60" value="{{ $cover }}"></label>
     <label>Waktu kirim pemasok (hari)<input type="number" name="lead" min="0" max="30" value="{{ $lead }}"></label>
     <label>Hitung penjualan (hari)<input type="number" name="window" min="7" max="90" value="{{ $window }}"></label>
+    <label class="check-row"><input type="hidden" name="season" value="0"><input type="checkbox" name="season" value="1" @checked($season)> Pertimbangkan pola musiman (dari penjualan tahun lalu)</label>
     <button class="btn btn-secondary">Hitung ulang</button>
 </form>
 @if(count($rows) === 0)
@@ -22,7 +23,7 @@
     @foreach($rows as $i => $row)
         <tr>
             <td><input type="checkbox" name="items[{{ $i }}][include]" value="1" @checked($row['supplier_id'] !== null)><input type="hidden" name="items[{{ $i }}][variant_id]" value="{{ $row['variant_id'] }}"></td>
-            <td class="td-main">{{ $row['name'] }} @if($row['urgent'])<span class="status voided">Mendesak</span>@endif<div class="muted">{{ $row['reason'] }}</div></td>
+            <td class="td-main">{{ $row['name'] }} @if($row['primary_supplier'])<span class="status">Pemasok utama</span> @endif @if($row['urgent'])<span class="status voided">Mendesak</span>@endif<div class="muted">{{ $row['reason'] }}</div></td>
             <td class="text-right">{{ $num($row['on_hand']) }} {{ $row['unit'] }}</td>
             <td class="text-right">{{ $num($row['daily_rate']) }}</td>
             <td class="text-right"><input type="number" name="items[{{ $i }}][quantity]" value="{{ $row['quantity'] }}" min="0" step="{{ $row['precision'] > 0 ? '0.'.str_repeat('0', $row['precision'] - 1).'1' : '1' }}" style="width:90px"></td>
@@ -31,7 +32,7 @@
         </tr>
     @endforeach
     </tbody></table></div>
-    <p class="muted">Pemasok dan harga awal diambil dari pesanan beli terakhir produk itu; bila belum pernah dipesan, dipakai harga modal produk dan Anda memilih pemasoknya. Produk yang sudah ada di draf atau pesanan yang belum diterima dihitung sebagai stok masuk.</p>
+    <p class="muted">Pemasok awal adalah pemasok utama yang diatur di halaman produk, atau pemasok pesanan beli terakhir; harga dari pesanan terakhir ke pemasok itu atau modal produk. Jumlah dibulatkan ke kelipatan isi kemasan bila diatur di produk. Pola musiman memakai penjualan tahun lalu dan baru aktif bila datanya cukup. Produk yang sudah ada di draf atau pesanan yang belum diterima dihitung sebagai stok masuk.</p>
     <div class="form-actions"><button class="btn btn-primary">Buat draf PO untuk yang dicentang</button></div>
 </form>
 @endif
