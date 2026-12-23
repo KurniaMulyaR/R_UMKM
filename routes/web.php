@@ -556,6 +556,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     });
     Route::middleware('role:owner,manager')->prefix('asisten-ai')->name('ai.')->group(function () {
         Route::get('/', [AiAssistantController::class, 'index'])->name('index');
+        Route::get('/ringkasan', [AiAssistantController::class, 'summaries'])->name('summaries');
         Route::post('/tanya', [AiAssistantController::class, 'ask'])->middleware('throttle:20,1')->name('ask');
         Route::middleware('role:owner')->group(function () {
             Route::get('/pengaturan', [AiAssistantController::class, 'settings'])->name('settings');

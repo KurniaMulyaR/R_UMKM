@@ -136,11 +136,12 @@ Perintah per file: `php artisan test --compact tests/Feature/<Nama>.php`. Ketera
 | [ ] | 67 | PlatformControlTest | 8 | BARU | 4L panel master (commit 2c64fc9) |
 | [ ] | 68 | PayrollTaxBpjsTest | 9 | BARU | PPh 21 dan BPJS (commit 30dfb0b) |
 | [ ] | 69 | AiAssistantTest | 8 | BARU | Asisten AI (commit e32c65c) |
+| [ ] | 70 | AiSummaryTest | 7 | BARU | Ringkasan otomatis harian/mingguan, migrasi 2027_01_01_000001 |
 | [x] | 63 | tests/Unit/ExampleTest | 1 | lama | Termasuk full suite terakhir: 347/347 lolos. |
 | [x] | 64 | tests/frontend/clientTransactionId.test.js | - | lama | 4/4 lolos dengan Node 22. |
 | [x] | 65 | tests/frontend/offlineQueue.test.js | - | lama | 7/7 lolos dengan Node 22. |
 
-Total test Feature: 373 dalam 66 file (347 lolos terakhir; 26 baru di baris 66-69 belum pernah dijalankan).
+Total test Feature: 380 dalam 67 file (347 lolos terakhir; 33 baru di baris 66-70 belum pernah dijalankan).
 
 ## F. Tambahan setelah putaran pertama
 
@@ -158,17 +159,17 @@ Catatan: phpunit.xml sekarang mengatur PLATFORM_REQUIRE_2FA=false agar test pane
 
 ## G. Antrean lengkap Codex (urutan jalan, satu kali jalan)
 
-Test belum pernah dijalankan: SpotlightTest, PlatformControlTest, PayrollTaxBpjsTest, AiAssistantTest.
+Test belum pernah dijalankan: SpotlightTest, PlatformControlTest, PayrollTaxBpjsTest, AiAssistantTest, AiSummaryTest.
 Test lama yang kodenya berubah (wajib hijau): DashboardTest (DashboardController memakai BusinessMetrics), CashierRoleAccessTest (rute payroll dan ai baru), TenantIdIsolationTest, TenantAccessTest, PlatformPanelTest, PayrollTest, AdvanceTest, AttendanceTest, InboxTest, InboxChannelsTest, PublicCatalogTest, SiteBuilderTest, ClosedPeriodLockTest, AccountingInvariantPropertyTest. SalesController::index kini menerima filter from/to.
 
 | Selesai | Langkah | Perintah | Catatan |
 |---|---|---|---|
-| [ ] | 1 | `git pull origin main && composer install && php artisan migrate:fresh --env=testing` | migrasi sampai 2026_12_31_000001 harus jalan |
-| [ ] | 2 | `php artisan test --compact tests/Feature/SpotlightTest.php tests/Feature/PlatformControlTest.php tests/Feature/PayrollTaxBpjsTest.php tests/Feature/AiAssistantTest.php` | 32 test baru |
+| [ ] | 1 | `git pull origin main && composer install && php artisan migrate:fresh --env=testing` | migrasi sampai 2027_01_01_000001 harus jalan |
+| [ ] | 2 | `php artisan test --compact tests/Feature/SpotlightTest.php tests/Feature/PlatformControlTest.php tests/Feature/PayrollTaxBpjsTest.php tests/Feature/AiAssistantTest.php tests/Feature/AiSummaryTest.php` | 39 test baru |
 | [ ] | 3 | `php artisan test --compact tests/Feature/DashboardTest.php tests/Feature/CashierRoleAccessTest.php tests/Feature/TenantIdIsolationTest.php tests/Feature/TenantAccessTest.php tests/Feature/PlatformPanelTest.php` | regresi |
 | [ ] | 4 | `php artisan test --compact tests/Feature/PayrollTest.php tests/Feature/AdvanceTest.php tests/Feature/AttendanceTest.php tests/Feature/ClosedPeriodLockTest.php tests/Feature/AccountingInvariantPropertyTest.php` | regresi payroll dan akuntansi |
 | [ ] | 5 | `php artisan test --compact tests/Feature/InboxTest.php tests/Feature/InboxChannelsTest.php tests/Feature/PublicCatalogTest.php tests/Feature/SiteBuilderTest.php` | regresi inbox dan katalog |
-| [ ] | 6 | `php artisan test --compact` | suite penuh, target 373 test hijau |
+| [ ] | 6 | `php artisan test --compact` | suite penuh, target 380 test hijau |
 | [ ] | 7 | `node tests/frontend/clientTransactionId.test.js && node tests/frontend/offlineQueue.test.js && npm run build` | frontend |
 
 Kalau ada yang gagal: tulis nama test, pesan error, dan dugaan penyebab di Ringkasan; jangan ubah isi test.

@@ -53,11 +53,11 @@ class AiSettings
         return (int) (config('rkasir.ai_quota')[$tenant->plan] ?? config('rkasir.ai_quota')['free']);
     }
 
-    /** Pertanyaan berhasil bulan ini (zona waktu toko). Pertanyaan gagal tidak dihitung. */
+    /** Pertanyaan berhasil bulan ini (zona waktu toko). Gagal dan ringkasan otomatis tidak dihitung. */
     public static function used(object $tenant): int
     {
         $start = Carbon::now($tenant->timezone)->startOfMonth()->utc();
 
-        return (int) DB::table('ai_requests')->where('tenant_id', $tenant->id)->where('status', 'ok')->where('created_at', '>=', $start)->count();
+        return (int) DB::table('ai_requests')->where('tenant_id', $tenant->id)->where('feature', 'assistant')->where('status', 'ok')->where('created_at', '>=', $start)->count();
     }
 }

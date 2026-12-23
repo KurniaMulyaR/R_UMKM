@@ -4,7 +4,7 @@
 @section('content')
 @php $left = max(0, $quota - $used); @endphp
 <div class="page-heading"><div><div class="eyebrow">ASISTEN AI</div><h1>Tanya data usaha Anda</h1><p>Tanya dengan bahasa biasa. AI hanya membaca laporan usaha ini, tidak mengubah data, dan setiap angka disertai tautan ke laporan asalnya.</p></div>
-    @if($isOwner)<a class="btn btn-secondary" href="{{ route('ai.settings') }}">Pengaturan</a>@endif</div>
+    <div style="display:flex;gap:8px"><a class="btn btn-secondary" href="{{ route('ai.summaries') }}">Ringkasan otomatis</a>@if($isOwner)<a class="btn btn-secondary" href="{{ route('ai.settings') }}">Pengaturan</a>@endif</div></div>
 @if($errors->any())<div class="alert error">{{ $errors->first() }}</div>@endif
 @if(! $ready)
     <div class="card section-card"><h2>Asisten belum aktif</h2><p class="muted">{{ $isOwner ? 'Isi kunci API Claude dan aktifkan asisten di Pengaturan.' : 'Minta pemilik usaha mengaktifkannya di Pengaturan Asisten AI.' }}</p></div>

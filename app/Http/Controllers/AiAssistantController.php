@@ -41,6 +41,18 @@ class AiAssistantController extends Controller
         return redirect()->route('ai.index');
     }
 
+    public function summaries(Request $request): View
+    {
+        $tenant = $request->attributes->get('tenant');
+        $summaries = DB::table('ai_summaries')->where('tenant_id', $tenant->id)->orderByDesc('period_from')->orderByDesc('created_at')->limit(30)->get()->map(function ($row) {
+            $row->figures = json_decode((string) $row->figures, true) ?: [];
+
+            return $row;
+        });
+
+        return view('ai.summaries', ['summaries' => $summaries]);
+    }
+
     public function settings(Request $request): View
     {
         $tenant = $request->attributes->get('tenant');
@@ -54,9 +66,9 @@ class AiAssistantController extends Controller
     public function saveSettings(Request $request): RedirectResponse
     {
         $tenant = $request->attributes->get('tenant');
-        $data = $request->validate(['model' => ['required', 'in:'.implode(',', array_keys(AiSettings::MODELS))], 'api_key' => ['nullable', 'string', 'min:20', 'max:300']]);
+        $data = $request->validate(['model' => ['required', 'in:'.implode(',', array_keys(AiSettings::MODELS))], 'api_key' => ['nullable', 'string', 'min:20', 'max:300'], 'summary_email' => ['nullable', 'email', 'max:190']]);
         $existing = AiSettings::find($tenant->id);
-        $values = ['enabled' => $request->boolean('enabled'), 'model' => $data['model'], 'updated_at' => now()];
+        $values = ['enabled' => $request->boolean('enabled'), 'model' => $data['model'], 'summary_daily' => $request->boolean('summary_daily'), 'summary_weekly' => $request->boolean('summary_weekly'), 'summary_email' => filled($data['summary_email'] ?? null) ? $data['summary_email'] : null, 'updated_at' => now()];
         if (filled($data['api_key'] ?? null)) {
             $key = trim($data['api_key']);
             $values['api_key'] = Crypt::encryptString($key);
@@ -68,7 +80,7 @@ class AiAssistantController extends Controller
             DB::table('ai_settings')->where('id', $existing->id)->update($values);
         }
         DB::table('audit_logs')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $request->attributes->get('outlet')->id ?? null, 'actor_user_id' => auth()->id(), 'action' => 'ai.settings_saved',
-            'subject_type' => 'ai_settings', 'subject_id' => $existing->id ?? $tenant->id, 'after' => json_encode(['enabled' => $values['enabled'], 'model' => $values['model'], 'key_changed' => isset($values['api_key'])]), 'occurred_at' => now()]);
+            'subject_type' => 'ai_settings', 'subject_id' => $existing->id ?? $tenant->id, 'after' => json_encode(['enabled' => $values['enabled'], 'model' => $values['model'], 'key_changed' => isset($values['api_key']), 'summary_daily' => $values['summary_daily'], 'summary_weekly' => $values['summary_weekly']]), 'occurred_at' => now()]);
 
         return redirect()->route('ai.settings')->with('success', 'Pengaturan Asisten AI disimpan.');
     }
