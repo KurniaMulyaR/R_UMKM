@@ -277,14 +277,18 @@ class PurchasingController extends Controller
 
     public function approve(Request $request, string $id): RedirectResponse
     {
-        $tenant = $request->attributes->get('tenant');
-        $outlet = $request->attributes->get('outlet');
+        $this->approveOrder($request->attributes->get('tenant'), $request->attributes->get('outlet'), $id);
+
+        return back()->with('success', 'Pesanan beli disetujui dan siap diterima barangnya.');
+    }
+
+    /** Setujui PO draf. Dipakai tombol setujui dan terima langsung dari nota. */
+    public function approveOrder(object $tenant, object $outlet, string $id): void
+    {
         $now = now($tenant->timezone);
         $updated = DB::table('purchase_orders')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('id', $id)->where('status', 'draft')->update(['status' => 'ordered', 'ordered_at' => $now, 'sent_at' => $now, 'approved_by_user_id' => auth()->id(), 'updated_at' => $now]);
         abort_unless($updated > 0, 422, 'Hanya pesanan berstatus draf yang bisa disetujui.');
         $this->audit($tenant->id, $outlet->id, 'purchase_order.approved', $id, ['status' => 'ordered'], $now);
-
-        return back()->with('success', 'Pesanan beli disetujui dan siap diterima barangnya.');
     }
 
     public function cancel(Request $request, string $id): RedirectResponse
@@ -307,6 +311,18 @@ class PurchasingController extends Controller
         $outlet = $request->attributes->get('outlet');
         $data = $request->validate(['quantities' => ['required', 'array'], 'quantities.*' => ['nullable', 'numeric', 'min:0', 'max:999999'],            'supplier_invoice_number' => ['nullable', 'string', 'max:128'],
             'batches' => ['nullable', 'array'], 'batches.*.number' => ['nullable', 'string', 'max:64'], 'batches.*.expires_on' => ['nullable', 'date_format:Y-m-d']]);
+        $this->receiveOrder($tenant, $outlet, $id, $data);
+
+        return redirect()->route('purchasing.index')->with('success', 'Barang diterima. Stok bertambah dan tagihan supplier sudah dibuat.');
+    }
+
+    /**
+     * Terima barang atas PO yang sudah disetujui: penerimaan, stok, tagihan, dan jurnal dalam satu transaksi.
+     *
+     * @param  array{quantities: array<string, mixed>, supplier_invoice_number?: ?string, batches?: array<string, array<string, mixed>>}  $data
+     */
+    public function receiveOrder(object $tenant, object $outlet, string $id, array $data): void
+    {
         DB::transaction(function () use ($tenant, $outlet, $id, $data) {
             $now = now($tenant->timezone);
             AccountingPeriod::assertOpen($tenant->id, $now);
@@ -373,8 +389,6 @@ class PurchasingController extends Controller
             DB::table('purchase_orders')->where('id', $id)->update(['status' => $fullyReceived ? 'received' : 'partially_received', 'updated_at' => $now]);
             $this->audit($tenant->id, $outlet->id, 'purchase_order.received', $id, ['receipt' => $receiptNumber, 'value' => $billTotal], $now);
         }, attempts: 3);
-
-        return redirect()->route('purchasing.index')->with('success', 'Barang diterima. Stok bertambah dan tagihan supplier sudah dibuat.');
     }
 
     public function pay(Request $request, string $billId): RedirectResponse

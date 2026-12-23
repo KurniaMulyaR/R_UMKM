@@ -152,6 +152,76 @@ class PurchaseScanTest extends TestCase
         $this->assertNotNull($line['note']);
     }
 
+    public function test_receive_now_approves_receives_and_creates_bill_and_journal(): void
+    {
+        $this->prepare();
+        $this->post(route('purchasing.scan.create'), ['supplier_id' => $this->supplierId, 'supplier_invoice_number' => 'INV-7', 'receive_now' => 1,
+            'items' => [['include' => 1, 'name' => 'Teh', 'variant_id' => $this->variantId, 'quantity' => 20, 'unit_cost' => 6000]]])->assertSessionHasNoErrors();
+
+        $order = DB::table('purchase_orders')->first();
+        $this->assertSame('received', $order->status);
+        $this->assertSame(25.0, (float) DB::table('stock_balances')->value('quantity_on_hand'));
+        $bill = DB::table('supplier_bills')->first();
+        $this->assertSame('INV-7', $bill->supplier_invoice_number);
+        $this->assertEquals(120000.0, (float) $bill->total);
+        $this->assertSame(1, DB::table('goods_receipts')->count());
+        $this->assertSame(1, DB::table('journal_entries')->where('source_type', 'goods_receipt')->count());
+    }
+
+    public function test_receive_now_failure_rolls_back_everything(): void
+    {
+        $this->prepare();
+        DB::table('products')->update(['track_batch' => true]);
+
+        $this->post(route('purchasing.scan.create'), ['supplier_id' => $this->supplierId, 'receive_now' => 1,
+            'items' => [['include' => 1, 'name' => 'Teh', 'variant_id' => $this->variantId, 'quantity' => 20, 'unit_cost' => 6000]]])->assertSessionHasErrors('batches');
+
+        $this->assertSame(0, DB::table('purchase_orders')->count());
+        $this->assertSame(0, DB::table('goods_receipts')->count());
+        $this->assertSame(5.0, (float) DB::table('stock_balances')->value('quantity_on_hand'));
+
+        $this->post(route('purchasing.scan.create'), ['supplier_id' => $this->supplierId, 'receive_now' => 1,
+            'items' => [['include' => 1, 'name' => 'Teh', 'variant_id' => $this->variantId, 'quantity' => 20, 'unit_cost' => 6000, 'expires_on' => '2027-06-01', 'batch_number' => 'B1']]])->assertSessionHasNoErrors();
+        $this->assertSame(25.0, (float) DB::table('stock_balances')->value('quantity_on_hand'));
+    }
+
+    public function test_unmatched_row_can_create_new_product_with_zero_stock_then_receive(): void
+    {
+        $this->prepare();
+        $unitId = (string) DB::table('units')->value('id');
+        $payload = ['supplier_id' => $this->supplierId, 'items' => [['include' => 1, 'name' => 'Kopi Bubuk 200g', 'variant_id' => '__new__', 'quantity' => 10, 'unit_cost' => 12000,
+            'new_name' => 'Kopi Bubuk 200g', 'new_unit_id' => $unitId, 'new_price' => 15000]]];
+
+        $this->post(route('purchasing.scan.create'), $payload + ['receive_now' => 1])->assertSessionHasNoErrors();
+
+        $product = DB::table('products')->where('name', 'Kopi Bubuk 200g')->first();
+        $variant = DB::table('product_variants')->where('product_id', $product->id)->first();
+        $this->assertTrue((bool) $product->track_stock);
+        $this->assertEquals(12000.0, (float) $variant->cost_price);
+        $this->assertEquals(15000.0, (float) DB::table('product_prices')->where('product_variant_id', $variant->id)->value('price'));
+        $this->assertSame(10.0, (float) DB::table('stock_balances')->where('product_variant_id', $variant->id)->value('quantity_on_hand'));
+        $this->assertSame($variant->id, DB::table('purchase_item_aliases')->value('product_variant_id'));
+    }
+
+    public function test_new_product_with_existing_name_is_rejected_and_nothing_is_saved(): void
+    {
+        $this->prepare();
+        $unitId = (string) DB::table('units')->value('id');
+
+        $this->post(route('purchasing.scan.create'), ['supplier_id' => $this->supplierId, 'items' => [['include' => 1, 'name' => 'x', 'variant_id' => '__new__', 'quantity' => 1, 'unit_cost' => 100,
+            'new_name' => 'teh botol 450ml', 'new_unit_id' => $unitId, 'new_price' => 200]]])->assertSessionHasErrors('items');
+
+        $this->assertSame(1, DB::table('products')->count());
+        $this->assertSame(0, DB::table('purchase_orders')->count());
+    }
+
+    public function test_new_product_requires_name_unit_and_price(): void
+    {
+        $this->prepare();
+        $this->post(route('purchasing.scan.create'), ['supplier_id' => $this->supplierId, 'items' => [['include' => 1, 'name' => 'x', 'variant_id' => '__new__', 'quantity' => 1, 'unit_cost' => 100]]])->assertSessionHasErrors('items');
+        $this->assertSame(1, DB::table('products')->count());
+    }
+
     public function test_review_without_scan_redirects_back(): void
     {
         $this->prepare();

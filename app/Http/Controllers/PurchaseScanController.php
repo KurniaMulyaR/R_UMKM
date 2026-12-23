@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\AiPurchaseDrafter;
+use App\Support\PriceAdvisor;
 use App\Support\ProductMatcher;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,6 +16,8 @@ use RuntimeException;
 
 class PurchaseScanController extends Controller
 {
+    private const NEW_PRODUCT = '__new__';
+
     /** Baca nota pemasok dari foto atau teks, cocokkan pemasok dan produk, lalu tampilkan halaman periksa. Belum menyimpan apa pun. */
     public function scan(Request $request): RedirectResponse
     {
@@ -42,7 +45,9 @@ class PurchaseScanController extends Controller
         $suppliers = DB::table('suppliers')->where('tenant_id', $tenant->id)->where('is_active', true)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name']);
         $catalog = $this->catalog($tenant->id);
 
-        return view('purchasing.scan-review', ['scan' => $scan, 'suppliers' => $suppliers, 'catalog' => $catalog]);
+        $units = DB::table('units')->where('tenant_id', $tenant->id)->orderBy('name')->get(['id', 'name', 'symbol']);
+
+        return view('purchasing.scan-review', ['scan' => $scan, 'suppliers' => $suppliers, 'catalog' => $catalog, 'units' => $units, 'newProduct' => self::NEW_PRODUCT]);
     }
 
     public function create(Request $request, PurchasingController $purchasing): RedirectResponse
@@ -51,8 +56,10 @@ class PurchaseScanController extends Controller
         $outlet = $request->attributes->get('outlet');
         $data = $request->validate([
             'supplier_id' => ['required', 'uuid'], 'supplier_invoice_number' => ['nullable', 'string', 'max:80'], 'supplier_invoice_date' => ['nullable', 'date', 'before_or_equal:today'],
-            'items' => ['required', 'array', 'min:1', 'max:100'], 'items.*.include' => ['nullable', 'boolean'], 'items.*.variant_id' => ['nullable', 'uuid'], 'items.*.name' => ['nullable', 'string', 'max:160'],
-            'items.*.quantity' => ['nullable', 'numeric', 'gt:0', 'max:999999'], 'items.*.unit_cost' => ['nullable', 'numeric', 'min:0', 'max:99999999999'],
+            'receive_now' => ['nullable', 'boolean'], 'items' => ['required', 'array', 'min:1', 'max:100'], 'items.*.include' => ['nullable', 'boolean'], 'items.*.variant_id' => ['nullable', 'string', 'max:40'],
+            'items.*.name' => ['nullable', 'string', 'max:160'], 'items.*.quantity' => ['nullable', 'numeric', 'gt:0', 'max:999999'], 'items.*.unit_cost' => ['nullable', 'numeric', 'min:0', 'max:99999999999'],
+            'items.*.new_name' => ['nullable', 'string', 'max:160'], 'items.*.new_unit_id' => ['nullable', 'uuid'], 'items.*.new_price' => ['nullable', 'numeric', 'min:0', 'max:99999999999'],
+            'items.*.batch_number' => ['nullable', 'string', 'max:64'], 'items.*.expires_on' => ['nullable', 'date_format:Y-m-d'],
         ]);
         abort_unless(DB::table('suppliers')->where('tenant_id', $tenant->id)->where('id', $data['supplier_id'])->exists(), 404);
         $rows = collect($data['items'])->filter(fn (array $row) => ! empty($row['include']))->values();
@@ -60,8 +67,12 @@ class PurchaseScanController extends Controller
             throw ValidationException::withMessages(['items' => 'Centang minimal satu baris untuk dimasukkan ke pesanan.']);
         }
         foreach ($rows as $row) {
-            if (empty($row['variant_id']) || ! isset($row['quantity'], $row['unit_cost'])) {
-                throw ValidationException::withMessages(['items' => 'Setiap baris yang dicentang harus punya produk, jumlah, dan harga. Pilih produk yang cocok atau hilangkan centangnya.']);
+            $variant = (string) ($row['variant_id'] ?? '');
+            if (($variant !== self::NEW_PRODUCT && ! Str::isUuid($variant)) || ! isset($row['quantity'], $row['unit_cost'])) {
+                throw ValidationException::withMessages(['items' => 'Setiap baris yang dicentang harus punya produk, jumlah, dan harga. Pilih produk yang cocok, pilih "Buat produk baru", atau hilangkan centangnya.']);
+            }
+            if ($variant === self::NEW_PRODUCT && (blank($row['new_name'] ?? null) || blank($row['new_unit_id'] ?? null) || ! isset($row['new_price']))) {
+                throw ValidationException::withMessages(['items' => 'Produk baru perlu nama, satuan, dan harga jual.']);
             }
         }
         $invoice = trim((string) ($data['supplier_invoice_number'] ?? ''));
@@ -71,21 +82,69 @@ class PurchaseScanController extends Controller
                 return back()->withInput()->withErrors(['items' => "Nota $invoice dari pemasok ini sudah tercatat di $existing. Centang \"tetap buat\" bila memang berbeda."])->with('duplicate_invoice', true);
             }
         }
-        $orderId = $purchasing->createDraftOrder($tenant, $outlet, [
-            'supplier_id' => $data['supplier_id'], 'supplier_invoice_number' => $invoice !== '' ? $invoice : null, 'supplier_invoice_date' => $data['supplier_invoice_date'] ?? null, 'source' => 'scan',
-            'items' => $rows->map(fn (array $row) => ['variant_id' => $row['variant_id'], 'quantity' => $row['quantity'], 'unit_cost' => $row['unit_cost']])->all(),
-        ]);
-        $now = now($tenant->timezone);
-        foreach ($rows as $row) {
-            $alias = ProductMatcher::normalize((string) ($row['name'] ?? ''));
-            if ($alias !== '') {
-                DB::table('purchase_item_aliases')->updateOrInsert(['tenant_id' => $tenant->id, 'supplier_id' => $data['supplier_id'], 'alias' => Str::limit($alias, 200, '')],
-                    ['id' => (string) Str::uuid(), 'product_variant_id' => $row['variant_id'], 'created_at' => $now, 'updated_at' => $now]);
+        $receiveNow = $request->boolean('receive_now');
+        $orderId = DB::transaction(function () use ($tenant, $outlet, $data, $rows, $invoice, $receiveNow, $purchasing) {
+            $now = now($tenant->timezone);
+            $rows = $rows->map(function (array $row) use ($tenant, $outlet, $now) {
+                if ($row['variant_id'] === self::NEW_PRODUCT) {
+                    $row['variant_id'] = $this->createProduct($tenant, $outlet, $row, $now);
+                }
+
+                return $row;
+            });
+            $orderId = $purchasing->createDraftOrder($tenant, $outlet, [
+                'supplier_id' => $data['supplier_id'], 'supplier_invoice_number' => $invoice !== '' ? $invoice : null, 'supplier_invoice_date' => $data['supplier_invoice_date'] ?? null, 'source' => 'scan',
+                'items' => $rows->map(fn (array $row) => ['variant_id' => $row['variant_id'], 'quantity' => $row['quantity'], 'unit_cost' => $row['unit_cost']])->all(),
+            ]);
+            foreach ($rows as $row) {
+                $alias = ProductMatcher::normalize((string) ($row['name'] ?? ''));
+                if ($alias !== '') {
+                    DB::table('purchase_item_aliases')->updateOrInsert(['tenant_id' => $tenant->id, 'supplier_id' => $data['supplier_id'], 'alias' => Str::limit($alias, 200, '')],
+                        ['id' => (string) Str::uuid(), 'product_variant_id' => $row['variant_id'], 'created_at' => $now, 'updated_at' => $now]);
+                }
             }
-        }
+            if ($receiveNow) {
+                $purchasing->approveOrder($tenant, $outlet, $orderId);
+                $quantities = [];
+                $batches = [];
+                foreach (DB::table('purchase_order_items')->where('purchase_order_id', $orderId)->get() as $item) {
+                    $quantities[$item->id] = (float) $item->ordered_quantity;
+                    $source = $rows->first(fn (array $row) => $row['variant_id'] === $item->product_variant_id && filled($row['expires_on'] ?? null));
+                    if ($source !== null) {
+                        $batches[$item->id] = ['number' => $source['batch_number'] ?? null, 'expires_on' => $source['expires_on']];
+                    }
+                }
+                $purchasing->receiveOrder($tenant, $outlet, $orderId, ['quantities' => $quantities, 'supplier_invoice_number' => $invoice !== '' ? $invoice : null, 'batches' => $batches]);
+            }
+
+            return $orderId;
+        }, attempts: 3);
         $request->session()->forget('purchase_scan');
 
-        return redirect()->route('purchasing.show', $orderId)->with('success', 'Draf pesanan dibuat dari nota. Periksa, lalu Setujui & pesan, dan terima barang saat tiba.');
+        return redirect()->route('purchasing.show', $orderId)->with('success', $receiveNow
+            ? 'Barang diterima langsung dari nota. Stok bertambah dan tagihan pemasok sudah dibuat.'
+            : 'Draf pesanan dibuat dari nota. Periksa, lalu Setujui & pesan, dan terima barang saat tiba.');
+    }
+
+    /** Buat produk baru (stok awal 0; stok masuk lewat penerimaan barang) dan kembalikan id variannya. */
+    private function createProduct(object $tenant, object $outlet, array $row, Carbon $now): string
+    {
+        $name = trim(strip_tags((string) $row['new_name']));
+        abort_unless(DB::table('units')->where('tenant_id', $tenant->id)->where('id', $row['new_unit_id'])->exists(), 422);
+        if (DB::table('products')->where('tenant_id', $tenant->id)->whereNull('deleted_at')->whereRaw('lower(name) = ?', [mb_strtolower($name)])->exists()) {
+            throw ValidationException::withMessages(['items' => "Produk \"$name\" sudah ada. Pilih dari daftar produk, jangan dibuat ulang."]);
+        }
+        $productId = (string) Str::uuid();
+        $variantId = (string) Str::uuid();
+        $sku = 'SKU-'.Str::upper(Str::random(8));
+        $cost = (float) $row['unit_cost'];
+        DB::table('products')->insert(['id' => $productId, 'tenant_id' => $tenant->id, 'category_id' => null, 'base_unit_id' => $row['new_unit_id'], 'sku' => $sku, 'name' => $name, 'product_type' => 'stocked', 'track_stock' => true, 'track_batch' => false,
+            'show_in_product_stock' => true, 'allow_negative_stock' => false, 'is_weighed' => false, 'is_serialized' => false, 'min_stock' => 0, 'is_favorite' => false, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
+        DB::table('product_variants')->insert(['id' => $variantId, 'tenant_id' => $tenant->id, 'product_id' => $productId, 'name' => 'Default', 'sku' => $sku, 'cost_price' => $cost, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
+        DB::table('product_prices')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'product_variant_id' => $variantId, 'outlet_id' => $outlet->id, 'unit_id' => $row['new_unit_id'], 'price_type' => 'retail', 'price' => $row['new_price'], 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
+        DB::table('stock_balances')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'product_variant_id' => $variantId, 'quantity_on_hand' => 0, 'inventory_value' => 0, 'average_cost' => $cost, 'version' => 0, 'created_at' => $now, 'updated_at' => $now]);
+
+        return $variantId;
     }
 
     /**
@@ -99,6 +158,7 @@ class PurchaseScanController extends Controller
         $catalog = $this->catalog($tenantId);
         $aliases = $supplier === null ? [] : DB::table('purchase_item_aliases')->where('tenant_id', $tenantId)->where('supplier_id', $supplier['id'])->pluck('product_variant_id', 'alias')->all();
         $packs = collect($catalog)->pluck('pack', 'id');
+        $units = DB::table('units')->where('tenant_id', $tenantId)->orderBy('name')->get(['id', 'name', 'symbol']);
         $lines = [];
         foreach ($draft['lines'] as $line) {
             $candidates = ProductMatcher::matchProducts($catalog, $line['name'], $aliases);
@@ -114,7 +174,10 @@ class PurchaseScanController extends Controller
             } elseif (in_array($line['unit'], AiPurchaseDrafter::PACK_WORDS, true)) {
                 $note = "Satuan nota \"{$line['unit']}\": pastikan jumlah dan harga sesuai satuan dasar produk.";
             }
-            $lines[] = ['name' => $line['name'], 'unit' => $line['unit'], 'quantity' => $quantity, 'unit_cost' => $unitCost, 'variant_id' => $variantId, 'candidates' => $candidates, 'note' => $note];
+            $guessedUnit = $units->first(fn ($unit) => mb_strtolower((string) $unit->symbol) === $line['unit'] || mb_strtolower((string) $unit->name) === $line['unit'])
+                ?? $units->first(fn ($unit) => mb_strtolower((string) $unit->symbol) === 'pcs') ?? $units->first();
+            $lines[] = ['name' => $line['name'], 'unit' => $line['unit'], 'quantity' => $quantity, 'unit_cost' => $unitCost, 'variant_id' => $variantId, 'candidates' => $candidates, 'note' => $note,
+                'new_unit_id' => $guessedUnit?->id, 'new_price' => $unitCost > 0 ? PriceAdvisor::roundUp($unitCost * 1.25) : 0];
         }
         $warnings = $draft['warnings'];
         if ($supplier === null) {
