@@ -101,6 +101,10 @@ class AiAssistant
                 'sumber' => ['label' => 'Dashboard', 'url' => route('dashboard')]],
             'tren_harian' => $period + ['harian' => BusinessMetrics::dailyTrend($tenant->id, $outlet->id, $from, $to)->take(62)->map(fn ($row) => ['tanggal' => $row->date, 'omzet' => $row->revenue, 'transaksi' => $row->transactions])->all(),
                 'sumber' => ['label' => "Penjualan $from s/d $to", 'url' => route('sales.index', ['from' => $from, 'to' => $to])]],
+            'rekomendasi_restock' => ['produk' => collect(RestockAdvisor::suggestions($tenant, $outlet->id))->take(max(1, min((int) ($input['jumlah'] ?? 10), 20)))
+                ->map(fn (array $row) => ['nama' => $row['name'], 'stok' => $row['on_hand'], 'sudah_dipesan' => $row['incoming'], 'rata_rata_terjual_per_hari' => $row['daily_rate'], 'perkiraan_habis_hari' => $row['days_left'],
+                    'saran_jumlah_pesan' => $row['quantity'], 'pemasok_terakhir' => $row['supplier_name'], 'mendesak' => $row['urgent']])->all(),
+                'catatan' => 'Hanya saran; draf PO dibuat pengguna di halaman Rekomendasi restock.', 'sumber' => ['label' => 'Rekomendasi restock', 'url' => route('purchasing.restock')]],
             default => ['error' => 'Fungsi tidak dikenal.'],
         };
     }
@@ -167,6 +171,7 @@ class AiAssistant
             $make('laba_rugi', 'Laba rugi dari pembukuan (semua outlet): pendapatan, HPP, beban operasional, laba bersih, beban terbesar.', $period),
             $make('stok_menipis', 'Produk yang stoknya sudah di batas minimum atau kurang.', ['jumlah' => ['type' => 'integer', 'description' => 'Maksimal 30']]),
             $make('posisi_keuangan', 'Piutang pelanggan, hutang ke pemasok, dan nilai persediaan saat ini.'),
+            $make('rekomendasi_restock', 'Produk yang sebaiknya dipesan ulang beserta saran jumlah dan pemasok terakhir (aturan titik pesan ulang, penjualan 28 hari terakhir).', ['jumlah' => ['type' => 'integer', 'description' => 'Maksimal 20']]),
             $make('tren_harian', 'Omzet dan jumlah transaksi per hari pada satu periode (maksimal 62 hari ditampilkan).', $period),
         ];
     }

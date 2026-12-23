@@ -3,7 +3,7 @@
 @section('crumb','Pesanan beli')
 @section('content')
 @php $labels = ['draft'=>'Draf','ordered'=>'Dipesan','partially_received'=>'Sebagian diterima','received'=>'Selesai','cancelled'=>'Dibatalkan']; @endphp
-<div class="page-heading"><div><div class="eyebrow">PEMBELIAN</div><h1>Pesanan beli</h1><p>Pesan barang ke supplier, terima stok, dan pantau hutang.</p></div><a class="btn btn-primary" href="{{ route('purchasing.create') }}">＋ Pesanan baru</a></div>
+<div class="page-heading"><div><div class="eyebrow">PEMBELIAN</div><h1>Pesanan beli</h1><p>Pesan barang ke supplier, terima stok, dan pantau hutang.</p></div><div style="display:flex;gap:8px">@if(in_array($currentRole->key ?? '', ['owner', 'manager'], true))<a class="btn btn-secondary" href="{{ route('purchasing.restock') }}">Rekomendasi restock</a>@endif<a class="btn btn-primary" href="{{ route('purchasing.create') }}">＋ Pesanan baru</a></div></div>
 <div class="feature-summary" style="grid-template-columns:repeat(2,minmax(0,1fr))">
     <div class="card feature-stat"><span class="feature-stat-icon partial-icon">Rp</span><div><small>Hutang supplier berjalan</small><b>Rp {{ number_format($payable,0,',','.') }}</b></div></div>
     <div class="card feature-stat"><span class="feature-stat-icon ready-icon">▤</span><div><small>Total pesanan</small><b>{{ $orders->total() }}</b></div></div>

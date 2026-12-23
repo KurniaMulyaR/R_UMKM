@@ -74,7 +74,7 @@ class AiSummary
      */
     public static function figures(object $tenant, object $outlet, Carbon $from, Carbon $to): array
     {
-        $days = $from->diffInDays($to) + 1;
+        $days = (int) $from->diffInDays($to) + 1;
         $prevFrom = $from->copy()->subDays($days);
         $prevTo = $from->copy()->subDay();
         $current = BusinessMetrics::salesSummary($tenant->id, $outlet->id, $from->toDateString(), $to->toDateString());

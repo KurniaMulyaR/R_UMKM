@@ -3,6 +3,7 @@
 use App\Http\Controllers\AssetController;
 use App\Http\Controllers\AiAssistantController;
 use App\Http\Controllers\AttendanceController;
+use App\Http\Controllers\RestockController;
 use App\Http\Controllers\PlatformController;
 use App\Http\Controllers\SerialController;
 use App\Http\Controllers\PromoController;
@@ -635,6 +636,8 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/{id}/dispose', [AssetController::class, 'dispose'])->name('dispose');
     });
     Route::middleware('role:owner,manager')->prefix('purchasing')->name('purchasing.')->group(function () {
+        Route::get('/restock', [RestockController::class, 'index'])->name('restock');
+        Route::post('/restock/draft', [RestockController::class, 'draft'])->name('restock.draft');
         Route::post('/orders/{id}/approve', [PurchasingController::class, 'approve'])->name('approve');
         Route::post('/orders/{id}/cancel', [PurchasingController::class, 'cancel'])->name('cancel');
         Route::post('/orders/{id}/bills/pay-all', [PurchasingController::class, 'payAllBills'])->name('pay-all');

@@ -134,6 +134,20 @@ class AiAssistantTest extends TestCase
         $this->assertSame('Fungsi tidak dikenal.', \App\Support\AiAssistant::run($mine, $outlet, 'hapus_semua', [])['error']);
     }
 
+    public function test_restock_tool_is_read_only_and_links_to_the_restock_page(): void
+    {
+        $this->prepare();
+        DB::table('products')->update(['min_stock' => 5]);
+        $mine = DB::table('tenants')->first();
+        $outlet = DB::table('outlets')->where('tenant_id', $mine->id)->first();
+
+        $result = \App\Support\AiAssistant::run($mine, $outlet, 'rekomendasi_restock', []);
+
+        $this->assertSame('Teh', $result['produk'][0]['nama']);
+        $this->assertStringContainsString('/restock', $result['sumber']['url']);
+        $this->assertSame(0, DB::table('purchase_orders')->count());
+    }
+
     public function test_cashier_cannot_use_assistant(): void
     {
         $this->prepare();

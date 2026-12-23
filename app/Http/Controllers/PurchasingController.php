@@ -177,7 +177,21 @@ class PurchasingController extends Controller
         $outlet = $request->attributes->get('outlet');
         $data = $request->validate(['supplier_id' => ['required', 'uuid'], 'needed_at' => ['nullable', 'date'],            'items' => ['required', 'array', 'min:1', 'max:100'], 'items.*.variant_id' => ['required', 'uuid'],            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999'],            'items.*.unit_cost' => ['required', 'numeric', 'min:0', 'max:99999999999']]);
         abort_unless(DB::table('suppliers')->where('tenant_id', $tenant->id)->where('id', $data['supplier_id'])->exists(), 404);
-        $orderId = DB::transaction(function () use ($tenant, $outlet, $data) {
+        $orderId = $this->createDraftOrder($tenant, $outlet, $data);
+
+        return redirect()->route('purchasing.show', $orderId)->with('success', 'Pesanan beli disimpan sebagai draf.');
+    }
+
+    /**
+     * Simpan satu pesanan beli berstatus draf. Dipakai form PO dan draf PO dari rekomendasi restock.
+     *
+     * @param  array{supplier_id: string, needed_at?: ?string, items: list<array{variant_id: string, quantity: float|int|string, unit_cost: float|int|string}>}  $data
+     */
+    public function createDraftOrder(object $tenant, object $outlet, array $data): string
+    {
+        abort_unless(DB::table('suppliers')->where('tenant_id', $tenant->id)->where('id', $data['supplier_id'])->exists(), 404);
+
+        return DB::transaction(function () use ($tenant, $outlet, $data) {
             $now = now($tenant->timezone);
             $orderId = (string) Str::uuid();
             $lines = [];
@@ -201,8 +215,6 @@ class PurchasingController extends Controller
 
             return $orderId;
         }, attempts: 3);
-
-        return redirect()->route('purchasing.show', $orderId)->with('success', 'Pesanan beli disimpan sebagai draf.');
     }
 
     public function show(Request $request, string $id): View
