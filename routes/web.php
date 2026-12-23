@@ -29,6 +29,7 @@ use App\Http\Controllers\RentalController;
 use App\Http\Controllers\RentalItemController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PurchaseReturnController;
+use App\Http\Controllers\PurchaseScanController;
 use App\Http\Controllers\PurchasingController;
 use App\Http\Controllers\AccountingPeriodController;
 use App\Http\Controllers\ChartOfAccountsController;
@@ -641,6 +642,9 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::middleware('role:owner,manager')->prefix('purchasing')->name('purchasing.')->group(function () {
         Route::get('/restock', [RestockController::class, 'index'])->name('restock');
         Route::post('/restock/draft', [RestockController::class, 'draft'])->name('restock.draft');
+        Route::post('/scan', [PurchaseScanController::class, 'scan'])->middleware('throttle:20,1')->name('scan');
+        Route::get('/scan/review', [PurchaseScanController::class, 'review'])->name('scan.review');
+        Route::post('/scan/create', [PurchaseScanController::class, 'create'])->name('scan.create');
         Route::post('/orders/{id}/approve', [PurchasingController::class, 'approve'])->name('approve');
         Route::post('/orders/{id}/whatsapp', [PurchasingController::class, 'whatsapp'])->name('whatsapp');
         Route::post('/orders/{id}/cancel', [PurchasingController::class, 'cancel'])->name('cancel');

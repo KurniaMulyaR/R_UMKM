@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Support\AiPurchaseDrafter;
+use App\Support\ProductMatcher;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+use RuntimeException;
+
+class PurchaseScanController extends Controller
+{
+    /** Baca nota pemasok dari foto atau teks, cocokkan pemasok dan produk, lalu tampilkan halaman periksa. Belum menyimpan apa pun. */
+    public function scan(Request $request): RedirectResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $data = $request->validate(['text' => ['nullable', 'string', 'max:4000', 'required_without:photo'], 'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:4096', 'required_without:text']]);
+        try {
+            $draft = $request->hasFile('photo')
+                ? AiPurchaseDrafter::fromImage($tenant, auth()->id(), $request->file('photo'))
+                : AiPurchaseDrafter::fromText($tenant, auth()->id(), trim((string) $data['text']));
+        } catch (RuntimeException $e) {
+            return redirect()->route('purchasing.index')->withErrors(['scan' => $e->getMessage()]);
+        }
+        $request->session()->put('purchase_scan', $this->match($tenant->id, $draft));
+
+        return redirect()->route('purchasing.scan.review');
+    }
+
+    public function review(Request $request): View|RedirectResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $scan = $request->session()->get('purchase_scan');
+        if (! is_array($scan)) {
+            return redirect()->route('purchasing.index')->withErrors(['scan' => 'Tidak ada nota yang sedang diperiksa. Baca nota dulu.']);
+        }
+        $suppliers = DB::table('suppliers')->where('tenant_id', $tenant->id)->where('is_active', true)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name']);
+        $catalog = $this->catalog($tenant->id);
+
+        return view('purchasing.scan-review', ['scan' => $scan, 'suppliers' => $suppliers, 'catalog' => $catalog]);
+    }
+
+    public function create(Request $request, PurchasingController $purchasing): RedirectResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $outlet = $request->attributes->get('outlet');
+        $data = $request->validate([
+            'supplier_id' => ['required', 'uuid'], 'supplier_invoice_number' => ['nullable', 'string', 'max:80'], 'supplier_invoice_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'items' => ['required', 'array', 'min:1', 'max:100'], 'items.*.include' => ['nullable', 'boolean'], 'items.*.variant_id' => ['nullable', 'uuid'], 'items.*.name' => ['nullable', 'string', 'max:160'],
+            'items.*.quantity' => ['nullable', 'numeric', 'gt:0', 'max:999999'], 'items.*.unit_cost' => ['nullable', 'numeric', 'min:0', 'max:99999999999'],
+        ]);
+        abort_unless(DB::table('suppliers')->where('tenant_id', $tenant->id)->where('id', $data['supplier_id'])->exists(), 404);
+        $rows = collect($data['items'])->filter(fn (array $row) => ! empty($row['include']))->values();
+        if ($rows->isEmpty()) {
+            throw ValidationException::withMessages(['items' => 'Centang minimal satu baris untuk dimasukkan ke pesanan.']);
+        }
+        foreach ($rows as $row) {
+            if (empty($row['variant_id']) || ! isset($row['quantity'], $row['unit_cost'])) {
+                throw ValidationException::withMessages(['items' => 'Setiap baris yang dicentang harus punya produk, jumlah, dan harga. Pilih produk yang cocok atau hilangkan centangnya.']);
+            }
+        }
+        $invoice = trim((string) ($data['supplier_invoice_number'] ?? ''));
+        if ($invoice !== '') {
+            $existing = DB::table('purchase_orders')->where('tenant_id', $tenant->id)->where('supplier_id', $data['supplier_id'])->where('supplier_invoice_number', $invoice)->where('status', '!=', 'cancelled')->value('po_number');
+            if ($existing !== null && ! $request->boolean('confirm_duplicate')) {
+                return back()->withInput()->withErrors(['items' => "Nota $invoice dari pemasok ini sudah tercatat di $existing. Centang \"tetap buat\" bila memang berbeda."])->with('duplicate_invoice', true);
+            }
+        }
+        $orderId = $purchasing->createDraftOrder($tenant, $outlet, [
+            'supplier_id' => $data['supplier_id'], 'supplier_invoice_number' => $invoice !== '' ? $invoice : null, 'supplier_invoice_date' => $data['supplier_invoice_date'] ?? null, 'source' => 'scan',
+            'items' => $rows->map(fn (array $row) => ['variant_id' => $row['variant_id'], 'quantity' => $row['quantity'], 'unit_cost' => $row['unit_cost']])->all(),
+        ]);
+        $now = now($tenant->timezone);
+        foreach ($rows as $row) {
+            $alias = ProductMatcher::normalize((string) ($row['name'] ?? ''));
+            if ($alias !== '') {
+                DB::table('purchase_item_aliases')->updateOrInsert(['tenant_id' => $tenant->id, 'supplier_id' => $data['supplier_id'], 'alias' => Str::limit($alias, 200, '')],
+                    ['id' => (string) Str::uuid(), 'product_variant_id' => $row['variant_id'], 'created_at' => $now, 'updated_at' => $now]);
+            }
+        }
+        $request->session()->forget('purchase_scan');
+
+        return redirect()->route('purchasing.show', $orderId)->with('success', 'Draf pesanan dibuat dari nota. Periksa, lalu Setujui & pesan, dan terima barang saat tiba.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $draft
+     * @return array<string, mixed>
+     */
+    private function match(string $tenantId, array $draft): array
+    {
+        $suppliers = DB::table('suppliers')->where('tenant_id', $tenantId)->where('is_active', true)->whereNull('deleted_at')->get(['id', 'name']);
+        $supplier = $draft['supplier_name'] !== '' ? ProductMatcher::matchSupplier($suppliers, $draft['supplier_name']) : null;
+        $catalog = $this->catalog($tenantId);
+        $aliases = $supplier === null ? [] : DB::table('purchase_item_aliases')->where('tenant_id', $tenantId)->where('supplier_id', $supplier['id'])->pluck('product_variant_id', 'alias')->all();
+        $packs = collect($catalog)->pluck('pack', 'id');
+        $lines = [];
+        foreach ($draft['lines'] as $line) {
+            $candidates = ProductMatcher::matchProducts($catalog, $line['name'], $aliases);
+            $variantId = ProductMatcher::autoPick($candidates);
+            $quantity = $line['quantity'];
+            $unitCost = $line['unit_cost'];
+            $note = null;
+            $pack = $variantId !== null ? (int) ($packs[$variantId] ?? 0) : 0;
+            if ($pack > 1 && in_array($line['unit'], AiPurchaseDrafter::PACK_WORDS, true)) {
+                $quantity = round($quantity * $pack, 4);
+                $unitCost = round($unitCost / $pack, 2);
+                $note = "Nota {$line['quantity']} {$line['unit']} dikonversi ke $quantity satuan dasar (isi $pack per kemasan).";
+            } elseif (in_array($line['unit'], AiPurchaseDrafter::PACK_WORDS, true)) {
+                $note = "Satuan nota \"{$line['unit']}\": pastikan jumlah dan harga sesuai satuan dasar produk.";
+            }
+            $lines[] = ['name' => $line['name'], 'unit' => $line['unit'], 'quantity' => $quantity, 'unit_cost' => $unitCost, 'variant_id' => $variantId, 'candidates' => $candidates, 'note' => $note];
+        }
+        $warnings = $draft['warnings'];
+        if ($supplier === null) {
+            $warnings[] = $draft['supplier_name'] !== '' ? "Pemasok \"{$draft['supplier_name']}\" belum cocok dengan daftar pemasok. Pilih sendiri atau tambahkan di halaman pemasok." : 'Nama pemasok tidak terbaca, pilih sendiri.';
+        }
+        if (collect($lines)->contains(fn (array $line) => $line['variant_id'] === null)) {
+            $warnings[] = 'Sebagian barang belum cocok dengan produk. Pilih produknya, atau hilangkan centang baris itu.';
+        }
+
+        return ['supplier_id' => $supplier['id'] ?? null, 'supplier_name' => $draft['supplier_name'], 'invoice_number' => $draft['invoice_number'], 'invoice_date' => $draft['invoice_date'], 'total' => $draft['total'], 'lines' => $lines, 'warnings' => $warnings];
+    }
+
+    /**
+     * @return list<array{id: string, label: string, sku: ?string, pack: int}>
+     */
+    private function catalog(string $tenantId): array
+    {
+        return DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')
+            ->where('products.tenant_id', $tenantId)->where('products.track_stock', true)->whereNull('products.deleted_at')->orderBy('products.name')->limit(3000)
+            ->get(['product_variants.id', 'products.name as product_name', 'product_variants.name as variant_name', 'product_variants.sku as variant_sku', 'products.purchase_pack_size'])
+            ->map(fn ($row) => ['id' => (string) $row->id, 'label' => $row->product_name.($row->variant_name && $row->variant_name !== 'Default' ? ' — '.$row->variant_name : ''), 'sku' => $row->variant_sku, 'pack' => (int) $row->purchase_pack_size])->all();
+    }
+}

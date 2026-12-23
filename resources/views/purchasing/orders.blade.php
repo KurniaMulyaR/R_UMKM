@@ -4,6 +4,15 @@
 @section('content')
 @php $labels = ['draft'=>'Draf','ordered'=>'Dipesan','partially_received'=>'Sebagian diterima','received'=>'Selesai','cancelled'=>'Dibatalkan']; @endphp
 <div class="page-heading"><div><div class="eyebrow">PEMBELIAN</div><h1>Pesanan beli</h1><p>Pesan barang ke supplier, terima stok, dan pantau hutang.</p></div><div style="display:flex;gap:8px">@if(in_array($currentRole->key ?? '', ['owner', 'manager'], true))<a class="btn btn-secondary" href="{{ route('purchasing.restock') }}">Rekomendasi restock</a>@endif<a class="btn btn-primary" href="{{ route('purchasing.create') }}">＋ Pesanan baru</a></div></div>
+@if(in_array($currentRole->key ?? '', ['owner', 'manager'], true))
+<details class="card section-card" style="margin-bottom:14px" @if($errors->has('scan')) open @endif><summary><b>Baca nota pembelian (AI)</b> <small class="muted">foto atau teks nota pemasok → draf pesanan</small></summary>
+    <form method="post" action="{{ route('purchasing.scan') }}" enctype="multipart/form-data" class="form-grid" style="margin-top:12px">@csrf
+        <label>Foto nota<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+        <label>Atau tempel teks nota<textarea name="text" rows="3" maxlength="4000"></textarea></label>
+        <div><button class="btn btn-primary">Baca nota</button> <small class="muted">Foto tidak disimpan. Hasilnya diperiksa dulu sebelum jadi draf PO.</small></div>
+    </form>
+</details>
+@endif
 <div class="feature-summary" style="grid-template-columns:repeat(2,minmax(0,1fr))">
     <div class="card feature-stat"><span class="feature-stat-icon partial-icon">Rp</span><div><small>Hutang supplier berjalan</small><b>Rp {{ number_format($payable,0,',','.') }}</b></div></div>
     <div class="card feature-stat"><span class="feature-stat-icon ready-icon">▤</span><div><small>Total pesanan</small><b>{{ $orders->total() }}</b></div></div>

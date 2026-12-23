@@ -58,6 +58,6 @@ class AiSettings
     {
         $start = Carbon::now($tenant->timezone)->startOfMonth()->utc();
 
-        return (int) DB::table('ai_requests')->where('tenant_id', $tenant->id)->whereIn('feature', ['assistant', 'draft_text', 'draft_receipt'])->where('status', 'ok')->where('created_at', '>=', $start)->count();
+        return (int) DB::table('ai_requests')->where('tenant_id', $tenant->id)->whereIn('feature', ['assistant', 'draft_text', 'draft_receipt', 'draft_purchase'])->where('status', 'ok')->where('created_at', '>=', $start)->count();
     }
 }

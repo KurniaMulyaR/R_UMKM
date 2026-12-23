@@ -19,7 +19,7 @@ class Features
         'rental' => ['label' => 'Sewa alat', 'routes' => ['rentals.']],
         'installment' => ['label' => 'Cicilan syariah', 'routes' => ['installments.']],
         'dinein' => ['label' => 'Dine-in dan dapur', 'routes' => ['dinein.']],
-        'ai' => ['label' => 'Asisten AI', 'routes' => ['ai.', 'expenses.draft']],
+        'ai' => ['label' => 'Asisten AI', 'routes' => ['ai.', 'expenses.draft', 'purchasing.scan']],
         'api' => ['label' => 'REST API dan portal pelanggan', 'routes' => ['api-tokens.']],
     ];
 
