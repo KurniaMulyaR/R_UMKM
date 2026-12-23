@@ -11,8 +11,14 @@
     <div class="card feature-stat"><span class="feature-stat-icon partial-icon">Rp</span><div><small>Total uang keluar</small><b>{{ $rp($cashOutflowTotal) }}</b><small>Operasional {{ $rp($total) }} · Supplier {{ $rp($supplierPaymentsTotal) }}</small></div></div>
     <div class="card feature-stat"><span class="feature-stat-icon {{ $netProfit >= 0 ? 'ready-icon' : 'partial-icon' }}">=</span><div><small>Untung bersih</small><b>{{ $netProfit < 0 ? '− ' : '' }}{{ $rp(abs($netProfit)) }}</b><small>Untung kotor setelah biaya operasional</small></div></div>
 </div>
-<div id="expense-form" class="card form-card product-form">
+<div id="expense-form" class="card form-card product-form {{ session('ai_notice') ? 'open' : '' }}">
     <h2>Pengeluaran baru</h2>
+    @if(session('ai_notice'))<div class="notice">Draf dari AI, periksa semua isian sebelum menyimpan. @foreach(session('ai_notice')['warnings'] as $warning)<div>• {{ $warning }}</div>@endforeach</div>@endif
+    <form method="post" action="{{ route('expenses.draft') }}" enctype="multipart/form-data" class="form-grid" style="margin-bottom:14px">@csrf
+        <label style="grid-column:1/-1">Input cepat dengan AI <span class="optional">ketik biasa, mis. "bayar listrik 350rb kemarin transfer", atau foto nota (tidak disimpan)</span><input name="text" maxlength="600" placeholder="bayar listrik 350rb kemarin transfer"></label>
+        <label>Foto nota <span class="optional">JPG, PNG, WebP, maks 4 MB</span><input type="file" name="receipt" accept="image/jpeg,image/png,image/webp"></label>
+        <div class="form-actions" style="align-self:end"><button class="btn btn-secondary">Isi form otomatis</button></div>
+    </form>
     <form method="post" action="{{ route('expenses.store') }}">@csrf
         <div class="form-grid">
             <label>Kategori<select name="category">@foreach($categories as $code => $label)<option value="{{ $code }}" @selected(old('category') === $code)>{{ $label }}</option>@endforeach</select></label>

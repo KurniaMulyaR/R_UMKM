@@ -184,7 +184,7 @@ class ExpenseController extends Controller
     /**
      * @return array<string, string>
      */
-    private function categoriesFor(string $tenantId): array
+    public function categoriesFor(string $tenantId): array
     {
         $custom = DB::table('chart_of_accounts')->where('tenant_id', $tenantId)->where('account_type', 'expense')->where('is_active', true)
             ->whereBetween('code', [(string) StarterPacks::EXPENSE_CODE_MIN, (string) StarterPacks::EXPENSE_CODE_MAX])

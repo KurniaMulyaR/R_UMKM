@@ -3,6 +3,7 @@
 use App\Http\Controllers\AssetController;
 use App\Http\Controllers\AiAssistantController;
 use App\Http\Controllers\AttendanceController;
+use App\Http\Controllers\ExpenseDraftController;
 use App\Http\Controllers\RestockController;
 use App\Http\Controllers\PlatformController;
 use App\Http\Controllers\SerialController;
@@ -492,6 +493,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::middleware('role:owner,manager')->prefix('expenses')->name('expenses.')->group(function () {
         Route::get('/', [ExpenseController::class, 'index'])->name('index');
         Route::post('/', [ExpenseController::class, 'store'])->name('store');
+        Route::post('/draft', [ExpenseDraftController::class, 'draft'])->middleware('throttle:20,1')->name('draft');
         Route::post('/{id}/void', [ExpenseController::class, 'void'])->name('void');
     });
     Route::middleware('role:owner,manager')->prefix('recipes')->name('recipes.')->group(function () {

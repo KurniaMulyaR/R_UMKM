@@ -48,6 +48,7 @@ class CashierRoleAccessTest extends TestCase
             fn () => $this->get(route('ai.index')),
             fn () => $this->get(route('ai.summaries')),
             fn () => $this->get(route('ai.insights')),
+            fn () => $this->post(route('expenses.draft'), ['text' => 'bensin 50rb']),
             fn () => $this->get(route('purchasing.restock')),
             fn () => $this->post(route('purchasing.whatsapp', $missingId)),
             fn () => $this->post(route('purchasing.restock.draft'), ['items' => []]),
