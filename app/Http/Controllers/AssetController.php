@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\AccountingPeriod;
+use App\Support\AssetDepreciation;
+use App\Support\AssetRegistry;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -13,7 +15,7 @@ use Illuminate\View\View;
 
 class AssetController extends Controller
 {
-    private const CATEGORIES = ['equipment' => 'Peralatan', 'vehicle' => 'Kendaraan', 'electronics' => 'Elektronik',        'furniture' => 'Perabot', 'building' => 'Bangunan', 'other' => 'Lainnya'];
+    public const CATEGORIES = ['equipment' => 'Peralatan', 'vehicle' => 'Kendaraan', 'electronics' => 'Elektronik',        'furniture' => 'Perabot', 'building' => 'Bangunan', 'other' => 'Lainnya'];
 
     public function index(Request $request): View
     {
@@ -35,18 +37,23 @@ class AssetController extends Controller
         $summary = ['count' => $active->count(),            'cost' => (float) $active->sum('purchase_cost'),            'bookValue' => (float) $active->sum('book_value'),            'dueSoon' => $active->filter(fn ($asset) => $asset->maintenance_state !== 'ok' || $asset->reminders !== [])->count()];
         $deletedCount = DB::table('business_assets')->where('tenant_id', $tenant->id)->where('status', 'deleted')->count();
 
-        return view('assets.index', ['assets' => $assets, 'summary' => $summary, 'categories' => self::CATEGORIES, 'showDeleted' => $showDeleted, 'deletedCount' => $deletedCount]);
+        return view('assets.index', ['fiscalGroups' => DB::table('asset_fiscal_groups')->orderBy('life_years')->get(), 'threshold' => AssetRegistry::capitalizationThreshold($tenant->id), 'assets' => $assets, 'summary' => $summary, 'categories' => self::CATEGORIES, 'showDeleted' => $showDeleted, 'deletedCount' => $deletedCount]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $tenant = $request->attributes->get('tenant');
         $outlet = $request->attributes->get('outlet');
-        $data = $request->validate([ 'warranty_until' => ['nullable', 'date'], 'vehicle_tax_due' => ['nullable', 'date'], 'vehicle_permit_due' => ['nullable', 'date'], 'name' => ['required', 'string', 'max:160'], 'category' => ['required', 'in:'.implode(',', array_keys(self::CATEGORIES))],            'serial_number' => ['nullable', 'string', 'max:128'], 'location' => ['nullable', 'string', 'max:160'],            'purchase_date' => ['required', 'date', 'before_or_equal:today'], 'purchase_cost' => ['required', 'numeric', 'min:0', 'max:99999999999999'],            'useful_life_months' => ['required', 'integer', 'min:1', 'max:600'], 'salvage_value' => ['nullable', 'numeric', 'min:0', 'lte:purchase_cost'],            'maintenance_interval_days' => ['nullable', 'integer', 'min:1', 'max:3650'], 'notes' => ['nullable', 'string', 'max:2000'],            'funding' => ['required', 'in:none,cash,bank_transfer,owner_equity']]);
+        $data = $request->validate([ 'fiscal_group' => ['nullable', 'exists:asset_fiscal_groups,code'], 'depreciation_method' => ['nullable', 'in:straight_line,declining_balance'], 'warranty_until' => ['nullable', 'date'], 'vehicle_tax_due' => ['nullable', 'date'], 'vehicle_permit_due' => ['nullable', 'date'], 'name' => ['required', 'string', 'max:160'], 'category' => ['required', 'in:'.implode(',', array_keys(self::CATEGORIES))],            'serial_number' => ['nullable', 'string', 'max:128'], 'location' => ['nullable', 'string', 'max:160'],            'purchase_date' => ['required', 'date', 'before_or_equal:today'], 'purchase_cost' => ['required', 'numeric', 'min:0', 'max:99999999999999'],            'useful_life_months' => ['required', 'integer', 'min:1', 'max:600'], 'salvage_value' => ['nullable', 'numeric', 'min:0', 'lte:purchase_cost'],            'maintenance_interval_days' => ['nullable', 'integer', 'min:1', 'max:3650'], 'notes' => ['nullable', 'string', 'max:2000'],            'funding' => ['required', 'in:none,cash,bank_transfer,owner_equity']]);
+        $this->assertDepreciationChoice($data);
+        $threshold = AssetRegistry::capitalizationThreshold($tenant->id);
+        if ($threshold > 0 && (float) $data['purchase_cost'] < $threshold) {
+            throw ValidationException::withMessages(['purchase_cost' => 'Harga di bawah batas kapitalisasi (Rp '.number_format($threshold, 0, ',', '.').'). Catat sebagai pengeluaran biasa, bukan aset.']);
+        }
         $now = now($tenant->timezone);
         $interval = $data['maintenance_interval_days'] ?? null;
         $assetId = (string) Str::uuid();
-        DB::table('business_assets')->insert(['id' => $assetId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'code' => $this->nextCode($tenant->id),            'warranty_until' => $data['warranty_until'] ?? null, 'vehicle_tax_due' => $data['vehicle_tax_due'] ?? null, 'vehicle_permit_due' => $data['vehicle_permit_due'] ?? null, 'name' => $data['name'], 'category' => $data['category'], 'serial_number' => $data['serial_number'] ?? null,            'location' => $data['location'] ?? null, 'purchase_date' => $data['purchase_date'], 'purchase_cost' => $data['purchase_cost'],            'useful_life_months' => $data['useful_life_months'], 'salvage_value' => $data['salvage_value'] ?? 0,            'maintenance_interval_days' => $interval,            'next_maintenance_due' => $interval ? Carbon::parse($data['purchase_date'])->addDays($interval)->toDateString() : null,            'status' => 'active', 'notes' => $data['notes'] ?? null, 'created_by_user_id' => auth()->id(),            'created_at' => $now, 'updated_at' => $now]);
+        DB::table('business_assets')->insert(['id' => $assetId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'code' => $this->nextCode($tenant->id),            'fiscal_group' => $data['fiscal_group'] ?? null, 'depreciation_method' => $data['depreciation_method'] ?? 'straight_line', 'warranty_until' => $data['warranty_until'] ?? null, 'vehicle_tax_due' => $data['vehicle_tax_due'] ?? null, 'vehicle_permit_due' => $data['vehicle_permit_due'] ?? null, 'name' => $data['name'], 'category' => $data['category'], 'serial_number' => $data['serial_number'] ?? null,            'location' => $data['location'] ?? null, 'purchase_date' => $data['purchase_date'], 'purchase_cost' => $data['purchase_cost'],            'useful_life_months' => $data['useful_life_months'], 'salvage_value' => $data['salvage_value'] ?? 0,            'maintenance_interval_days' => $interval,            'next_maintenance_due' => $interval ? Carbon::parse($data['purchase_date'])->addDays($interval)->toDateString() : null,            'status' => 'active', 'notes' => $data['notes'] ?? null, 'created_by_user_id' => auth()->id(),            'created_at' => $now, 'updated_at' => $now]);
         if ($data['funding'] !== 'none') {
             DB::transaction(fn () => $this->postAcquisition($tenant, $outlet, $assetId, $data['funding'], $now), attempts: 3);
         }
@@ -67,10 +74,14 @@ class AssetController extends Controller
     public function update(Request $request, string $id): RedirectResponse
     {
         $tenant = $request->attributes->get('tenant');
-        $data = $request->validate([ 'warranty_until' => ['nullable', 'date'], 'vehicle_tax_due' => ['nullable', 'date'], 'vehicle_permit_due' => ['nullable', 'date'], 'name' => ['required', 'string', 'max:160'], 'category' => ['required', 'in:'.implode(',', array_keys(self::CATEGORIES))],            'serial_number' => ['nullable', 'string', 'max:128'], 'location' => ['nullable', 'string', 'max:160'],            'purchase_date' => ['required', 'date', 'before_or_equal:today'], 'purchase_cost' => ['required', 'numeric', 'min:0', 'max:99999999999999'],            'useful_life_months' => ['required', 'integer', 'min:1', 'max:600'], 'salvage_value' => ['nullable', 'numeric', 'min:0', 'lte:purchase_cost'],            'maintenance_interval_days' => ['nullable', 'integer', 'min:1', 'max:3650'], 'notes' => ['nullable', 'string', 'max:2000']]);
+        $data = $request->validate([ 'fiscal_group' => ['nullable', 'exists:asset_fiscal_groups,code'], 'depreciation_method' => ['nullable', 'in:straight_line,declining_balance'], 'warranty_until' => ['nullable', 'date'], 'vehicle_tax_due' => ['nullable', 'date'], 'vehicle_permit_due' => ['nullable', 'date'], 'name' => ['required', 'string', 'max:160'], 'category' => ['required', 'in:'.implode(',', array_keys(self::CATEGORIES))],            'serial_number' => ['nullable', 'string', 'max:128'], 'location' => ['nullable', 'string', 'max:160'],            'purchase_date' => ['required', 'date', 'before_or_equal:today'], 'purchase_cost' => ['required', 'numeric', 'min:0', 'max:99999999999999'],            'useful_life_months' => ['required', 'integer', 'min:1', 'max:600'], 'salvage_value' => ['nullable', 'numeric', 'min:0', 'lte:purchase_cost'],            'maintenance_interval_days' => ['nullable', 'integer', 'min:1', 'max:3650'], 'notes' => ['nullable', 'string', 'max:2000']]);
+        $this->assertDepreciationChoice($data);
         DB::transaction(function () use ($tenant, $id, $data) {
             $asset = DB::table('business_assets')->where('tenant_id', $tenant->id)->where('id', $id)->lockForUpdate()->first();
             abort_unless($asset && ! in_array($asset->status, ['disposed', 'deleted'], true), 404);
+            if (($data['depreciation_method'] ?? 'straight_line') !== ($asset->depreciation_method ?? 'straight_line') && DB::table('asset_depreciation_entries')->where('business_asset_id', $asset->id)->exists()) {
+                throw ValidationException::withMessages(['depreciation_method' => 'Metode penyusutan tidak bisa diubah setelah ada jurnal penyusutan.']);
+            }
             $hasFinancialHistory = $asset->acquisition_journal_entry_id || DB::table('asset_depreciation_entries')->where('business_asset_id', $asset->id)->exists();
             if ($hasFinancialHistory && ($data['purchase_date'] !== $asset->purchase_date || abs((float) $data['purchase_cost'] - (float) $asset->purchase_cost) > 0.004 || (int) $data['useful_life_months'] !== (int) $asset->useful_life_months || abs((float) ($data['salvage_value'] ?? 0) - (float) $asset->salvage_value) > 0.004)) {
                 throw ValidationException::withMessages(['purchase_cost' => 'Tanggal dan nilai perolehan tidak bisa diubah setelah jurnal perolehan atau penyusutan dicatat.']);
@@ -83,7 +94,7 @@ class AssetController extends Controller
                     $lastService = DB::table('asset_maintenance_records')->where('business_asset_id', $asset->id)->max('performed_at');
                     $dueDate = Carbon::parse($lastService ?: $data['purchase_date'])->addDays((int) $interval)->toDateString();
                 }
-            }            DB::table('business_assets')->where('id', $asset->id)->update(['warranty_until' => $data['warranty_until'] ?? null, 'vehicle_tax_due' => $data['vehicle_tax_due'] ?? null, 'vehicle_permit_due' => $data['vehicle_permit_due'] ?? null, 'name' => $data['name'], 'category' => $data['category'], 'serial_number' => $data['serial_number'] ?? null,                'location' => $data['location'] ?? null, 'purchase_date' => $data['purchase_date'],                'purchase_cost' => $data['purchase_cost'], 'useful_life_months' => $data['useful_life_months'],                'salvage_value' => $data['salvage_value'] ?? 0, 'maintenance_interval_days' => $interval,                'next_maintenance_due' => $dueDate, 'notes' => $data['notes'] ?? null, 'updated_at' => now($tenant->timezone)]);
+            }            DB::table('business_assets')->where('id', $asset->id)->update(['fiscal_group' => $data['fiscal_group'] ?? null, 'depreciation_method' => $data['depreciation_method'] ?? 'straight_line', 'fiscal_group' => $data['fiscal_group'] ?? null, 'depreciation_method' => $data['depreciation_method'] ?? 'straight_line', 'warranty_until' => $data['warranty_until'] ?? null, 'vehicle_tax_due' => $data['vehicle_tax_due'] ?? null, 'vehicle_permit_due' => $data['vehicle_permit_due'] ?? null, 'name' => $data['name'], 'category' => $data['category'], 'serial_number' => $data['serial_number'] ?? null,                'location' => $data['location'] ?? null, 'purchase_date' => $data['purchase_date'],                'purchase_cost' => $data['purchase_cost'], 'useful_life_months' => $data['useful_life_months'],                'salvage_value' => $data['salvage_value'] ?? 0, 'maintenance_interval_days' => $interval,                'next_maintenance_due' => $dueDate, 'notes' => $data['notes'] ?? null, 'updated_at' => now($tenant->timezone)]);
             DB::table('audit_logs')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $asset->outlet_id,                'actor_user_id' => auth()->id(), 'action' => 'asset.updated', 'subject_type' => 'business_asset', 'subject_id' => $asset->id,                'after' => json_encode(['name' => $data['name'], 'category' => $data['category']]), 'occurred_at' => now($tenant->timezone)]);
         }, attempts: 3);
 
@@ -162,13 +173,13 @@ class AssetController extends Controller
             $expense = $this->systemAccount($tenant->id, '6080', 'Beban Penyusutan', 'expense', 'debit', $now);
             $accumulated = $this->systemAccount($tenant->id, '1590', 'Akumulasi Penyusutan', 'asset', 'credit', $now);
             $count = 0;
+            $declineRates = DB::table('asset_fiscal_groups')->whereNotNull('declining_balance_rate')->pluck('declining_balance_rate', 'code')->map(fn ($rate) => (float) $rate / 100)->all();
             $assets = DB::table('business_assets')->where('tenant_id', $tenant->id)->where('status', '!=', 'deleted')->lockForUpdate()->get();
             foreach ($assets as $asset) {
                 $depreciable = round(max(0.0, (float) $asset->purchase_cost - (float) $asset->salvage_value), 2);
                 if ($depreciable <= 0) {
                     continue;
-                }                $monthly = round($depreciable / max(1, (int) $asset->useful_life_months), 2);
-                $postedTotal = (float) DB::table('asset_depreciation_entries')->where('business_asset_id', $asset->id)->sum('amount');
+                }                $postedTotal = (float) DB::table('asset_depreciation_entries')->where('business_asset_id', $asset->id)->sum('amount');
                 $postedPeriods = DB::table('asset_depreciation_entries')->where('business_asset_id', $asset->id)->pluck('period')->all();
                 $cursor = Carbon::parse($asset->purchase_date, $tenant->timezone)->startOfMonth()->addMonth();
                 $last = $asset->disposed_at ? Carbon::parse($asset->disposed_at, $tenant->timezone)->startOfMonth() : $target->copy();
@@ -177,7 +188,7 @@ class AssetController extends Controller
                     $period = $cursor->format('Y-m');
                     if (in_array($period, $postedPeriods, true)) {
                         continue;
-                    }                    $amount = round(min($monthly, $depreciable - $postedTotal), 2);
+                    }                    $amount = AssetDepreciation::monthly((string) ($asset->depreciation_method ?? 'straight_line'), (float) $asset->purchase_cost, (float) $asset->salvage_value, (int) $asset->useful_life_months, $postedTotal, isset($declineRates[$asset->fiscal_group ?? '']) ? $declineRates[$asset->fiscal_group] : null);
                     if ($amount <= 0) {
                         break;
                     }                    $entryId = (string) Str::uuid();
@@ -291,9 +302,11 @@ class AssetController extends Controller
         if ((clone $entries)->where('period', '>', $disposalMonth->format('Y-m'))->exists()) {
             throw ValidationException::withMessages(['disposed_at' => 'Penyusutan sudah diposting setelah tanggal itu. Pilih tanggal pelepasan yang lebih akhir.']);
         }
-        $expected = $depreciable > 0 ? min((int) $asset->useful_life_months, (int) $purchaseMonth->diffInMonths($disposalMonth)) : 0;
-        if ((clone $entries)->count() < $expected) {
-            throw ValidationException::withMessages(['disposed_at' => 'Posting penyusutan sampai bulan '.$disposalMonth->format('Y-m').' dulu dari halaman daftar aset, lalu lepas asetnya.']);
+        $lastRequired = $purchaseMonth->copy()->addMonths((int) $asset->useful_life_months)->min($disposalMonth);
+        $accumulatedSoFar = round((float) (clone $entries)->sum('amount'), 2);
+        $lastPosted = (clone $entries)->max('period');
+        if ($depreciable > 0 && $purchaseMonth->lt($disposalMonth) && $accumulatedSoFar < $depreciable - 0.01 && ($lastPosted === null || $lastPosted < $lastRequired->format('Y-m'))) {
+            throw ValidationException::withMessages(['disposed_at' => 'Posting penyusutan sampai bulan '.$lastRequired->format('Y-m').' dulu dari halaman daftar aset, lalu lepas asetnya.']);
         }
         AccountingPeriod::assertOpen($tenant->id, $date);
         $cost = round((float) $asset->purchase_cost, 2);
@@ -349,8 +362,16 @@ class AssetController extends Controller
         $ratio = min(1.0, $months / max(1, (int) $asset->useful_life_months));
         $asset->age_months = $months;
         $asset->age_label = intdiv($months, 12) > 0 ? intdiv($months, 12).' th '.($months % 12).' bln' : $months.' bln';
-        $asset->book_value = round((float) $asset->purchase_cost - $depreciable * $ratio, 2);
-        $asset->accumulated = round($depreciable * $ratio, 2);
+        $estimatedAccumulated = round($depreciable * $ratio, 2);
+        if (($asset->depreciation_method ?? 'straight_line') === 'declining_balance') {
+            $estimatedAccumulated = 0.0;
+            for ($month = 0; $month < min($months, 1200); $month++) {
+                $estimatedAccumulated += AssetDepreciation::monthly('declining_balance', (float) $asset->purchase_cost, (float) $asset->salvage_value, (int) $asset->useful_life_months, $estimatedAccumulated);
+            }
+            $estimatedAccumulated = round($estimatedAccumulated, 2);
+        }
+        $asset->book_value = round((float) $asset->purchase_cost - $estimatedAccumulated, 2);
+        $asset->accumulated = $estimatedAccumulated;
         $asset->life_used_percent = (int) round($ratio * 100);
         $total = (float) ($asset->maintenance_total ?? 0);
         $asset->replace_hint = $asset->status !== 'disposed' && (float) $asset->purchase_cost > 0 && $total >= (float) $asset->purchase_cost * 0.7;
@@ -374,6 +395,25 @@ class AssetController extends Controller
         return $asset;
     }
 
+    /** Bangunan hanya boleh garis lurus (PMK 72 Tahun 2023). */
+    private function assertDepreciationChoice(array $data): void
+    {
+        $method = $data['depreciation_method'] ?? 'straight_line';
+        $group = ! empty($data['fiscal_group']) ? DB::table('asset_fiscal_groups')->where('code', $data['fiscal_group'])->first() : null;
+        if ($method === 'declining_balance' && (($data['category'] ?? '') === 'building' || ($group && $group->is_building))) {
+            throw ValidationException::withMessages(['depreciation_method' => 'Bangunan hanya boleh memakai garis lurus.']);
+        }
+    }
+
+    public function saveSettings(Request $request): RedirectResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $data = $request->validate(['capitalization_threshold' => ['required', 'numeric', 'min:0', 'max:99999999999']]);
+        AssetRegistry::setCapitalizationThreshold($tenant->id, (float) $data['capitalization_threshold']);
+
+        return back()->with('success', 'Batas kapitalisasi disimpan.');
+    }
+
     /**
      * Total biaya perawatan dan jumlah servis berbiaya 180 hari terakhir per aset.
      *
@@ -390,21 +430,11 @@ class AssetController extends Controller
 
     private function systemAccount(string $tenantId, string $code, string $name, string $type, string $normal, $now): object
     {
-        $account = DB::table('chart_of_accounts')->where('tenant_id', $tenantId)->where('code', $code)->first();
-        if ($account) {
-            return $account;
-        }        DB::table('chart_of_accounts')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'code' => $code, 'name' => $name, 'account_type' => $type,            'normal_balance' => $normal, 'is_system' => true, 'allow_manual_posting' => false, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
-
-        return DB::table('chart_of_accounts')->where('tenant_id', $tenantId)->where('code', $code)->first();
+        return AssetRegistry::account($tenantId, $code, $name, $type, $normal, $now);
     }
 
     private function nextCode(string $tenantId): string
     {
-        $next = (int) DB::table('business_assets')->where('tenant_id', $tenantId)->count() + 1;
-        do {
-            $code = 'AST-'.str_pad((string) $next++, 4, '0', STR_PAD_LEFT);
-        } while (DB::table('business_assets')->where('tenant_id', $tenantId)->where('code', $code)->exists());
-
-        return $code;
+        return AssetRegistry::nextCode($tenantId);
     }
 }

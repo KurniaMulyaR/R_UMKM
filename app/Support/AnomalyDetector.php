@@ -137,7 +137,7 @@ class AnomalyDetector
     private static function purchaseCostRises(string $tenantId, string $outletId, string $from, string $to, float $percent): array
     {
         $inPeriod = DB::table('purchase_order_items')->join('purchase_orders', 'purchase_orders.id', '=', 'purchase_order_items.purchase_order_id')->where('purchase_orders.tenant_id', $tenantId)->where('purchase_orders.outlet_id', $outletId)
-            ->where('purchase_orders.status', '!=', 'cancelled')->whereDate('purchase_orders.created_at', '>=', $from)->whereDate('purchase_orders.created_at', '<=', $to)->orderBy('purchase_orders.created_at')
+            ->where('purchase_orders.status', '!=', 'cancelled')->whereNotNull('purchase_order_items.product_variant_id')->whereDate('purchase_orders.created_at', '>=', $from)->whereDate('purchase_orders.created_at', '<=', $to)->orderBy('purchase_orders.created_at')
             ->get(['purchase_order_items.product_variant_id as variant_id', 'purchase_order_items.name_snapshot as name', 'purchase_order_items.unit_cost', 'purchase_orders.id as order_id', 'purchase_orders.created_at'])
             ->groupBy('variant_id')->map(fn (Collection $group) => $group->last());
         $out = [];

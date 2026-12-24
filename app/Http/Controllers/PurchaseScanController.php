@@ -20,6 +20,8 @@ class PurchaseScanController extends Controller
 {
     private const NEW_PRODUCT = '__new__';
 
+    private const ASSET = '__asset__';
+
     /** Baca nota pemasok dari foto atau teks, cocokkan pemasok dan produk, lalu tampilkan halaman periksa. Belum menyimpan apa pun. */
     public function scan(Request $request): RedirectResponse
     {
@@ -62,6 +64,7 @@ class PurchaseScanController extends Controller
             'items.*.name' => ['nullable', 'string', 'max:160'], 'items.*.quantity' => ['nullable', 'numeric', 'gt:0', 'max:999999'], 'items.*.unit_cost' => ['nullable', 'numeric', 'min:0', 'max:99999999999'],
             'items.*.new_name' => ['nullable', 'string', 'max:160'], 'items.*.new_unit_id' => ['nullable', 'uuid'], 'items.*.new_price' => ['nullable', 'numeric', 'min:0', 'max:99999999999'],
             'items.*.new_category_id' => ['nullable', 'uuid'], 'items.*.new_sku' => ['nullable', 'string', 'max:80'], 'items.*.new_barcode' => ['nullable', 'string', 'max:128'],
+            'items.*.asset_category' => ['nullable', 'in:'.implode(',', array_keys(AssetController::CATEGORIES))], 'items.*.useful_life_months' => ['nullable', 'integer', 'min:1', 'max:600'],
             'items.*.batch_number' => ['nullable', 'string', 'max:64'], 'items.*.expires_on' => ['nullable', 'date_format:Y-m-d'],
         ]);
         abort_unless(DB::table('suppliers')->where('tenant_id', $tenant->id)->where('id', $data['supplier_id'])->exists(), 404);
@@ -71,7 +74,7 @@ class PurchaseScanController extends Controller
         }
         foreach ($rows as $row) {
             $variant = (string) ($row['variant_id'] ?? '');
-            if (($variant !== self::NEW_PRODUCT && ! Str::isUuid($variant)) || ! isset($row['quantity'], $row['unit_cost'])) {
+            if (($variant !== self::NEW_PRODUCT && $variant !== self::ASSET && ! Str::isUuid($variant)) || ! isset($row['quantity'], $row['unit_cost'])) {
                 throw ValidationException::withMessages(['items' => 'Setiap baris yang dicentang harus punya produk, jumlah, dan harga. Pilih produk yang cocok, pilih "Buat produk baru", atau hilangkan centangnya.']);
             }
             if ($variant === self::NEW_PRODUCT && (blank($row['new_name'] ?? null) || blank($row['new_unit_id'] ?? null) || ! isset($row['new_price']))) {
@@ -89,6 +92,9 @@ class PurchaseScanController extends Controller
         $orderId = DB::transaction(function () use ($tenant, $outlet, $data, $rows, $invoice, $receiveNow, $purchasing) {
             $now = now($tenant->timezone);
             $rows = $rows->map(function (array $row) use ($tenant, $outlet, $now) {
+                if ($row['variant_id'] === self::ASSET) {
+                    return $row;
+                }
                 if ($row['variant_id'] === self::NEW_PRODUCT) {
                     $row['variant_id'] = $this->createProduct($tenant, $outlet, $row, $now);
                 }
@@ -97,11 +103,13 @@ class PurchaseScanController extends Controller
             });
             $orderId = $purchasing->createDraftOrder($tenant, $outlet, [
                 'supplier_id' => $data['supplier_id'], 'supplier_invoice_number' => $invoice !== '' ? $invoice : null, 'supplier_invoice_date' => $data['supplier_invoice_date'] ?? null, 'source' => 'scan',
-                'items' => $rows->map(fn (array $row) => ['variant_id' => $row['variant_id'], 'quantity' => $row['quantity'], 'unit_cost' => $row['unit_cost']])->all(),
+                'items' => $rows->map(fn (array $row) => $row['variant_id'] === self::ASSET
+                    ? ['asset' => true, 'name' => $row['name'] ?? 'Aset', 'asset_category' => $row['asset_category'] ?? 'other', 'useful_life_months' => $row['useful_life_months'] ?? 60, 'quantity' => $row['quantity'], 'unit_cost' => $row['unit_cost']]
+                    : ['variant_id' => $row['variant_id'], 'quantity' => $row['quantity'], 'unit_cost' => $row['unit_cost']])->all(),
             ]);
             foreach ($rows as $row) {
                 $alias = ProductMatcher::normalize((string) ($row['name'] ?? ''));
-                if ($alias !== '') {
+                if ($alias !== '' && $row['variant_id'] !== self::ASSET) {
                     DB::table('purchase_item_aliases')->updateOrInsert(['tenant_id' => $tenant->id, 'supplier_id' => $data['supplier_id'], 'alias' => Str::limit($alias, 200, '')],
                         ['id' => (string) Str::uuid(), 'product_variant_id' => $row['variant_id'], 'created_at' => $now, 'updated_at' => $now]);
                 }

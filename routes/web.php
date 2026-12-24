@@ -630,6 +630,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::get('/', [AssetController::class, 'index'])->name('index');
         Route::post('/', [AssetController::class, 'store'])->name('store');
         Route::post('/depreciation', [AssetController::class, 'postDepreciation'])->name('depreciation.store');
+        Route::post('/settings', [AssetController::class, 'saveSettings'])->name('settings.save');
         Route::post('/{id}/acquisition', [AssetController::class, 'acquisition'])->name('acquisition.store');
         Route::get('/{id}', [AssetController::class, 'show'])->name('show');
         Route::put('/{id}', [AssetController::class, 'update'])->name('update');

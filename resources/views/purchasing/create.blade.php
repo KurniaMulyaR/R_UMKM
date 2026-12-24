@@ -13,7 +13,7 @@
     </div>
     <div class="divider"></div>
     @if($repeatSource)<div class="notice" style="margin-bottom:16px">Draf ini disalin dari {{ $repeatSource->po_number }}. Pesanan lama tidak diubah.</div>@endif
-    <div class="section-title"><h2>Barang</h2><button type="button" class="small-link" id="add-line">＋ Tambah baris</button></div>
+    <div class="section-title"><h2>Barang</h2><div><button type="button" class="small-link" id="add-line">＋ Tambah baris</button> <button type="button" class="small-link" id="add-asset-line">＋ Tambah aset (bukan stok)</button></div></div>
     <div class="po-line-head" aria-hidden="true"><span>Barang</span><span>Jumlah</span><span>Harga beli per unit (Rp)</span><span></span></div>
     <p class="muted" style="margin:0 0 8px">Harga terisi otomatis dari pembelian terakhir ke supplier yang dipilih (bila ada); selain itu dari modal produk. Harga yang sudah Anda ubah sendiri tidak ditimpa.</p>
     <div id="po-lines" class="form-stack"></div>
@@ -32,6 +32,7 @@
     const variants = @json($variantOptions);
     const initialItems = @json($initialItems);
     const supplierCosts = @json($supplierCosts);
+    const assetCategories = @json(\App\Http\Controllers\AssetController::CATEGORIES);
     const supplierSelect = document.getElementById('po-supplier');
     const costFor = (variantId, fallback) => supplierCosts[supplierSelect?.value]?.[variantId] ?? fallback;
     const host = document.getElementById('po-lines');
@@ -89,6 +90,23 @@
         });
         recalc();
     });
+    function addAssetLine() {
+        const i = index++;
+        const row = document.createElement('div');
+        row.className = 'payment-row';
+        row.style.gridTemplateColumns = '2fr 1fr 1fr auto';
+        row.innerHTML = '<div><input type="hidden" name="items[' + i + '][asset]" value="1"><input name="items[' + i + '][name]" placeholder="Nama aset, mis. Freezer 2 pintu" maxlength="160" required>'
+            + '<div style="display:flex;gap:6px;margin-top:6px"><select name="items[' + i + '][asset_category]">' + Object.entries(assetCategories).map(([key, label]) => '<option value="' + key + '">' + label + '</option>').join('') + '</select>'
+            + '<input type="number" name="items[' + i + '][useful_life_months]" min="1" max="600" value="60" title="Umur pakai (bulan)" style="max-width:110px"></div></div>'
+            + '<input class="q" type="number" name="items[' + i + '][quantity]" min="1" step="1" value="1" required aria-label="Jumlah">'
+            + '<input class="c" type="number" name="items[' + i + '][unit_cost]" min="0" step="1" required aria-label="Harga beli">'
+            + '<button type="button" aria-label="Hapus baris">×</button>';
+        row.addEventListener('input', recalc);
+        row.querySelector('button').addEventListener('click', () => { row.remove(); recalc(); });
+        host.appendChild(row);
+        recalc();
+    }
+    document.getElementById('add-asset-line').addEventListener('click', addAssetLine);
     document.getElementById('add-line').addEventListener('click', addLine);
     if (initialItems.length) initialItems.forEach((item) => addLine(item));
     else addLine();

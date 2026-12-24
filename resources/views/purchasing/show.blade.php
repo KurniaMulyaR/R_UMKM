@@ -22,11 +22,11 @@
         <tbody>
         @foreach($items as $item)
             @php $remaining = (float) $item->ordered_quantity - (float) $item->received_quantity; @endphp
-            <tr><td class="td-main">{{ $item->name_snapshot }}<span class="td-sub">{{ $item->sku_snapshot }}</span></td><td>{{ $qty($item->ordered_quantity) }}</td><td>{{ $qty($item->received_quantity) }}</td><td>Rp {{ number_format($item->unit_cost,0,',','.') }}</td><td class="money text-right">Rp {{ number_format($item->line_total,0,',','.') }}</td>
+            <tr><td class="td-main">{{ $item->name_snapshot }}@if(($item->line_type ?? 'stock') === 'asset') <span class="status">Aset</span>@endif<span class="td-sub">{{ $item->sku_snapshot }}</span></td><td>{{ $qty($item->ordered_quantity) }}</td><td>{{ $qty($item->received_quantity) }}</td><td>Rp {{ number_format($item->unit_cost,0,',','.') }}</td><td class="money text-right">Rp {{ number_format($item->line_total,0,',','.') }}</td>
             @if($canReceive)
                 <td>
                     @if($remaining > 0)
-                        <input type="number" name="quantities[{{ $item->id }}]" min="0" max="{{ $remaining }}" step="0.0001" value="{{ $remaining }}" style="max-width:130px">
+                        <input type="number" name="quantities[{{ $item->id }}]" min="0" max="{{ $remaining }}" step="{{ ($item->line_type ?? 'stock') === 'asset' ? '1' : '0.0001' }}" value="{{ $remaining }}" style="max-width:130px">
                         @if(in_array($item->product_variant_id, $batchTracked, true))
                             <div class="receipt-batch-fields" style="margin-top:8px">
                                 <label>No. batch <span class="optional">opsional</span><input name="batches[{{ $item->id }}][number]" maxlength="64" placeholder="Mis. LOT-001"></label>

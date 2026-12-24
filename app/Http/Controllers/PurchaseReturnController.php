@@ -136,7 +136,7 @@ class PurchaseReturnController extends Controller
     {
         $returned = DB::table('purchase_return_items')->join('purchase_returns', 'purchase_returns.id', '=', 'purchase_return_items.purchase_return_id')->where('purchase_return_items.tenant_id', $tenantId)->where('purchase_returns.status', 'posted')->groupBy('purchase_return_items.supplier_bill_item_id')->selectRaw('purchase_return_items.supplier_bill_item_id as item_id, SUM(purchase_return_items.quantity) as qty')->pluck('qty', 'item_id');
 
-        return DB::table('supplier_bill_items')->where('tenant_id', $tenantId)->where('supplier_bill_id', $billId)->orderBy('created_at')->get()->map(function ($item) use ($returned) {
+        return DB::table('supplier_bill_items')->where('tenant_id', $tenantId)->where('supplier_bill_id', $billId)->whereNotNull('product_variant_id')->orderBy('created_at')->get()->map(function ($item) use ($returned) {
             $item->returned = (float) ($returned[$item->id] ?? 0);
             $item->remaining = round((float) $item->quantity - $item->returned, 4);
 

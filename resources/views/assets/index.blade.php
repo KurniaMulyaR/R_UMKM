@@ -10,6 +10,11 @@
     <div class="card feature-stat"><span class="feature-stat-icon ready-icon">Rp</span><div><small>Nilai buku</small><b>{{ $rp($summary['bookValue']) }}</b></div></div>
     <div class="card feature-stat"><span class="feature-stat-icon partial-icon">!</span><div><small>Perlu perawatan / pengingat</small><b>{{ $summary['dueSoon'] }}</b></div></div>
 </div>
+<form method="post" action="{{ route('assets.settings.save') }}" class="card section-card" style="display:flex;gap:12px;align-items:end;flex-wrap:wrap">@csrf
+    <label style="max-width:260px">Batas kapitalisasi (Rp)<input type="number" name="capitalization_threshold" min="0" step="1" value="{{ (int) $threshold }}"></label>
+    <button class="btn btn-secondary">Simpan</button>
+    <p class="muted" style="flex:1;min-width:220px;margin:0;font-size:12px">Barang di bawah nilai ini dibebankan sebagai biaya, bukan dicatat sebagai aset. 0 berarti tanpa batas. Angka yang tepat sebaiknya ditentukan akuntan Anda.</p>
+</form>
 <form method="post" action="{{ route('assets.depreciation.store') }}" class="card section-card" style="display:flex;gap:12px;align-items:end;flex-wrap:wrap">@csrf
     <label style="max-width:200px">Posting penyusutan sampai bulan<input type="month" name="period" value="{{ now()->format('Y-m') }}" max="{{ now()->format('Y-m') }}" required></label>
     <button class="btn btn-secondary">Posting penyusutan ke jurnal</button>
@@ -30,6 +35,8 @@
             <label>Pembelian dibayar dari<select name="funding"><option value="bank_transfer" @selected(old('funding') === 'bank_transfer')>Rekening bank</option><option value="cash" @selected(old('funding') === 'cash')>Kas tunai</option><option value="owner_equity" @selected(old('funding') === 'owner_equity')>Modal pemilik (aset disetor)</option><option value="none" @selected(old('funding') === 'none')>Jangan buat jurnal</option></select></label>
             <label>Lokasi <span class="optional">opsional</span><input name="location" maxlength="160" value="{{ old('location') }}"></label>
             <label>Nomor seri <span class="optional">opsional</span><input name="serial_number" maxlength="128" value="{{ old('serial_number') }}"></label>
+            <label>Kelompok fiskal (PMK 72/2023) <span class="optional">opsional</span><select name="fiscal_group"><option value="">Belum ditentukan</option>@foreach($fiscalGroups as $group)<option value="{{ $group->code }}" @selected(old('fiscal_group') === $group->code)>{{ $group->name }} — {{ $group->examples }}</option>@endforeach</select></label>
+            <label>Metode penyusutan<select name="depreciation_method"><option value="straight_line" @selected(old('depreciation_method', 'straight_line') === 'straight_line')>Garis lurus</option><option value="declining_balance" @selected(old('depreciation_method') === 'declining_balance')>Saldo menurun (bukan untuk bangunan)</option></select></label>
             <label>Garansi pemasok sampai <span class="optional">opsional</span><input type="date" name="warranty_until" value="{{ old('warranty_until') }}"></label>
             <label>Pajak kendaraan jatuh tempo <span class="optional">kendaraan</span><input type="date" name="vehicle_tax_due" value="{{ old('vehicle_tax_due') }}"></label>
             <label>STNK / KIR berlaku sampai <span class="optional">kendaraan</span><input type="date" name="vehicle_permit_due" value="{{ old('vehicle_permit_due') }}"></label>
@@ -83,6 +90,8 @@
                 <label>Umur pakai (bulan)<input type="number" name="useful_life_months" required min="1" max="600" value="{{ $asset->useful_life_months }}" @readonly($financialLocked)></label>
                 <label>Nilai sisa<input type="number" name="salvage_value" min="0" step="1" value="{{ $asset->salvage_value }}" @readonly($financialLocked)></label>
                 <label>Servis tiap (hari)<input type="number" name="maintenance_interval_days" min="1" max="3650" value="{{ $asset->maintenance_interval_days }}"></label>
+                <label>Kelompok fiskal<select name="fiscal_group"><option value="">Belum ditentukan</option>@foreach($fiscalGroups as $group)<option value="{{ $group->code }}" @selected($asset->fiscal_group === $group->code)>{{ $group->name }}</option>@endforeach</select></label>
+                <label>Metode penyusutan<select name="depreciation_method"><option value="straight_line" @selected(($asset->depreciation_method ?? 'straight_line') === 'straight_line')>Garis lurus</option><option value="declining_balance" @selected(($asset->depreciation_method ?? '') === 'declining_balance')>Saldo menurun</option></select></label>
                 <label>Garansi pemasok sampai<input type="date" name="warranty_until" value="{{ $asset->warranty_until }}"></label>
                 <label>Pajak kendaraan jatuh tempo<input type="date" name="vehicle_tax_due" value="{{ $asset->vehicle_tax_due }}"></label>
                 <label>STNK / KIR berlaku sampai<input type="date" name="vehicle_permit_due" value="{{ $asset->vehicle_permit_due }}"></label>

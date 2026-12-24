@@ -18,10 +18,13 @@
             <tr>
                 <td><input type="checkbox" name="items[{{ $i }}][include]" value="1" @checked(old('items') ? old("items.$i.include") : $line['variant_id'] !== null)></td>
                 <td>{{ $line['name'] }}@if($line['unit']) <small class="muted">({{ $line['unit'] }})</small>@endif<input type="hidden" name="items[{{ $i }}][name]" value="{{ $line['name'] }}">@if($line['note'])<br><small class="muted">{{ $line['note'] }}</small>@endif</td>
-                <td><select name="items[{{ $i }}][variant_id]"><option value="">— Pilih produk —</option><option value="{{ $newProduct }}" @selected($variantId === $newProduct)>＋ Buat produk baru</option>
+                <td><select name="items[{{ $i }}][variant_id]"><option value="">— Pilih produk —</option><option value="{{ $newProduct }}" @selected($variantId === $newProduct)>＋ Buat produk baru</option><option value="__asset__" @selected($variantId === '__asset__')>Catat sebagai aset (bukan stok)</option>
                     @foreach($line['candidates'] as $candidate)<option value="{{ $candidate['id'] }}" @selected($variantId === $candidate['id'])>{{ $candidate['label'] }} ({{ round($candidate['score'] * 100) }}%)</option>@endforeach
                     <optgroup label="Semua produk">@foreach($catalog as $product)<option value="{{ $product['id'] }}" @selected($variantId === $product['id'])>{{ $product['label'] }}</option>@endforeach</optgroup></select>
-                    <div style="margin-top:6px;font-size:12px"><small class="muted">Bila "Buat produk baru":</small>
+                    <div style="margin-top:6px;font-size:12px"><small class="muted">Bila "Catat sebagai aset":</small>
+                        <select name="items[{{ $i }}][asset_category]">@foreach(\App\Http\Controllers\AssetController::CATEGORIES as $key => $label)<option value="{{ $key }}" @selected(old("items.$i.asset_category") === $key)>{{ $label }}</option>@endforeach</select>
+                        <input type="number" name="items[{{ $i }}][useful_life_months]" min="1" max="600" value="{{ old("items.$i.useful_life_months", 60) }}" title="Umur pakai (bulan)" style="width:90px">
+                        <br><small class="muted">Bila "Buat produk baru":</small>
                         <input name="items[{{ $i }}][new_name]" value="{{ old("items.$i.new_name", $line['name']) }}" maxlength="160" placeholder="Nama produk" style="width:100%">
                         <select name="items[{{ $i }}][new_unit_id]">@foreach($units as $unit)<option value="{{ $unit->id }}" @selected(old("items.$i.new_unit_id", $line['new_unit_id']) === $unit->id)>{{ $unit->name }} ({{ $unit->symbol }})</option>@endforeach</select>
                         <input type="number" step="any" min="0" name="items[{{ $i }}][new_price]" value="{{ old("items.$i.new_price", $line['new_price']) }}" placeholder="Harga jual" style="width:110px">

@@ -1,0 +1,159 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Support\AssetDepreciation;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class AssetPurchaseTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function prepare(): void
+    {
+        $this->post('/setup', [
+            'owner_name' => 'Pemilik Uji', 'business_name' => 'Warung Uji', 'business_type' => 'grocery',
+            'phone' => '081234567890', 'password' => 'rahasia123', 'password_confirmation' => 'rahasia123',
+        ])->assertRedirect(route('dashboard'));
+        $this->post(route('purchasing.suppliers.store'), ['name' => 'CV Sumber Rejeki', 'payment_terms_days' => 14])->assertRedirect();
+    }
+
+    private function orderWithAssetLine(float $unitCost = 3000000, int $quantity = 2): object
+    {
+        $this->prepare();
+        $this->post(route('purchasing.store'), [
+            'supplier_id' => DB::table('suppliers')->value('id'),
+            'items' => [['asset' => 1, 'name' => 'Freezer 2 Pintu', 'asset_category' => 'equipment', 'useful_life_months' => 60, 'quantity' => $quantity, 'unit_cost' => $unitCost]],
+        ])->assertSessionHasNoErrors();
+        $order = DB::table('purchase_orders')->first();
+        $this->post(route('purchasing.approve', $order->id))->assertRedirect();
+
+        return $order;
+    }
+
+    private function accountBalance(string $code): float
+    {
+        return (float) DB::table('journal_lines')
+            ->join('journal_entries', 'journal_entries.id', '=', 'journal_lines.journal_entry_id')
+            ->join('chart_of_accounts', 'chart_of_accounts.id', '=', 'journal_lines.account_id')
+            ->where('chart_of_accounts.code', $code)->whereIn('journal_entries.status', ['posted', 'reversed'])
+            ->sum(DB::raw('journal_lines.debit - journal_lines.credit'));
+    }
+
+    public function test_receiving_asset_line_creates_one_asset_per_unit_with_balanced_journal(): void
+    {
+        $order = $this->orderWithAssetLine();
+        $item = DB::table('purchase_order_items')->first();
+        $this->assertSame('asset', $item->line_type);
+        $this->assertNull($item->product_variant_id);
+
+        $this->post(route('purchasing.receive', $order->id), ['quantities' => [$item->id => 2]])->assertRedirect(route('purchasing.index'));
+
+        $this->assertSame(2, DB::table('business_assets')->count());
+        $asset = DB::table('business_assets')->first();
+        $this->assertEquals(3000000.0, (float) $asset->purchase_cost);
+        $this->assertSame('equipment', $asset->category);
+        $this->assertSame(60, (int) $asset->useful_life_months);
+        $this->assertNotNull($asset->acquisition_journal_entry_id);
+        $this->assertEquals(0, DB::table('stock_movements')->count());
+        $this->assertEquals(6000000.0, $this->accountBalance('1500'));
+        $this->assertEquals(-6000000.0, $this->accountBalance('2010'));
+        $this->assertEquals(0.0, $this->accountBalance('1100'));
+    }
+
+    public function test_asset_quantity_must_be_whole_units(): void
+    {
+        $order = $this->orderWithAssetLine();
+        $item = DB::table('purchase_order_items')->first();
+
+        $this->post(route('purchasing.receive', $order->id), ['quantities' => [$item->id => 1.5]])->assertSessionHasErrors();
+        $this->assertSame(0, DB::table('business_assets')->count());
+    }
+
+    public function test_line_below_capitalization_threshold_becomes_expense_not_asset(): void
+    {
+        $this->prepare();
+        $this->post(route('assets.settings.save'), ['capitalization_threshold' => 5000000])->assertRedirect();
+        $this->post(route('purchasing.store'), [
+            'supplier_id' => DB::table('suppliers')->value('id'),
+            'items' => [['asset' => 1, 'name' => 'Rak Kecil', 'asset_category' => 'equipment', 'useful_life_months' => 48, 'quantity' => 2, 'unit_cost' => 1000000]],
+        ])->assertSessionHasNoErrors();
+        $order = DB::table('purchase_orders')->first();
+        $this->post(route('purchasing.approve', $order->id))->assertRedirect();
+        $item = DB::table('purchase_order_items')->first();
+
+        $this->post(route('purchasing.receive', $order->id), ['quantities' => [$item->id => 2]])->assertRedirect();
+
+        $this->assertSame(0, DB::table('business_assets')->count());
+        $this->assertEquals(2000000.0, $this->accountBalance('6060'));
+        $this->assertEquals(0.0, $this->accountBalance('1500'));
+        $this->assertEquals(-2000000.0, $this->accountBalance('2010'));
+    }
+
+    public function test_manual_asset_below_threshold_is_rejected(): void
+    {
+        $this->prepare();
+        $this->post(route('assets.settings.save'), ['capitalization_threshold' => 5000000])->assertRedirect();
+
+        $this->post(route('assets.store'), [
+            'name' => 'Kipas', 'category' => 'equipment', 'purchase_date' => now()->toDateString(),
+            'purchase_cost' => 750000, 'useful_life_months' => 48, 'salvage_value' => 0, 'funding' => 'none',
+        ])->assertSessionHasErrors('purchase_cost');
+        $this->assertSame(0, DB::table('business_assets')->count());
+    }
+
+    public function test_declining_balance_is_stored_and_rejected_for_buildings(): void
+    {
+        $this->prepare();
+        $base = ['name' => 'Mesin Giling', 'category' => 'equipment', 'purchase_date' => now()->toDateString(), 'purchase_cost' => 12000000, 'useful_life_months' => 60, 'salvage_value' => 0, 'funding' => 'none'];
+
+        $this->post(route('assets.store'), $base + ['fiscal_group' => 'group2', 'depreciation_method' => 'declining_balance'])->assertSessionHasNoErrors();
+        $this->assertSame('declining_balance', DB::table('business_assets')->value('depreciation_method'));
+        $this->assertSame('group2', DB::table('business_assets')->value('fiscal_group'));
+
+        $this->post(route('assets.store'), ['name' => 'Ruko'] + $base + ['fiscal_group' => 'building', 'depreciation_method' => 'declining_balance'])->assertSessionHasErrors();
+        $this->assertSame(1, DB::table('business_assets')->count());
+    }
+
+    public function test_asset_lines_are_excluded_from_purchase_return_list(): void
+    {
+        $order = $this->orderWithAssetLine();
+        $item = DB::table('purchase_order_items')->first();
+        $this->post(route('purchasing.receive', $order->id), ['quantities' => [$item->id => 2]])->assertRedirect();
+
+        $this->get(route('purchase-returns.create'))->assertOk()->assertDontSee('Freezer 2 Pintu');
+    }
+
+    public function test_declining_balance_monthly_amount_uses_double_straight_line_rate(): void
+    {
+        $this->assertEquals(400000.0, AssetDepreciation::monthly('declining_balance', 12000000, 0, 60, 0));
+        $this->assertEquals(240000.0, AssetDepreciation::monthly('declining_balance', 12000000, 0, 60, 4800000, 0.4));
+        $this->assertEquals(200000.0, AssetDepreciation::monthly('straight_line', 12000000, 0, 60, 0));
+        $this->assertEquals(0.0, AssetDepreciation::monthly('straight_line', 12000000, 0, 60, 12000000));
+        $this->assertEquals(1666.67, AssetDepreciation::monthly('declining_balance', 12000000, 0, 60, 11950000));
+    }
+
+    public function test_fiscal_depreciation_prorates_first_year_and_writes_off_by_final_year(): void
+    {
+        $group1 = ['life_years' => 4, 'straight_line_rate' => 25.0, 'declining_balance_rate' => 50.0];
+        $this->assertEquals(2500000.0, AssetDepreciation::fiscalForYear(12000000, '2026-03-10', $group1, 'straight_line', 2026));
+        $this->assertEquals(3000000.0, AssetDepreciation::fiscalForYear(12000000, '2026-03-10', $group1, 'straight_line', 2027));
+        $this->assertEquals(0.0, AssetDepreciation::fiscalForYear(12000000, '2026-03-10', $group1, 'straight_line', 2025));
+        $this->assertEquals(0.0, AssetDepreciation::fiscalForYear(12000000, '2026-03-10', $group1, 'straight_line', 2031));
+
+        $total = 0.0;
+        foreach (range(2026, 2030) as $year) {
+            $total += AssetDepreciation::fiscalForYear(12000000, '2026-03-10', $group1, 'straight_line', $year);
+        }
+        $this->assertEquals(12000000.0, round($total, 2));
+
+        $declining = 0.0;
+        foreach (range(2026, 2030) as $year) {
+            $declining += AssetDepreciation::fiscalForYear(12000000, '2026-03-10', $group1, 'declining_balance', $year);
+        }
+        $this->assertEquals(12000000.0, round($declining, 2));
+        $this->assertEquals(6000000.0, AssetDepreciation::fiscalForYear(12000000, '2026-01-05', $group1, 'declining_balance', 2026));
+    }
+}

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AccountingPeriod;
+use App\Support\AssetRegistry;
 use App\Support\PublicCatalog;
 use App\Support\StockBatches;
 use Illuminate\Http\RedirectResponse;
@@ -178,7 +179,8 @@ class PurchasingController extends Controller
     {
         $tenant = $request->attributes->get('tenant');
         $outlet = $request->attributes->get('outlet');
-        $data = $request->validate(['supplier_id' => ['required', 'uuid'], 'needed_at' => ['nullable', 'date'],            'items' => ['required', 'array', 'min:1', 'max:100'], 'items.*.variant_id' => ['required', 'uuid'],            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999'],            'items.*.unit_cost' => ['required', 'numeric', 'min:0', 'max:99999999999']]);
+        $data = $request->validate(['supplier_id' => ['required', 'uuid'], 'needed_at' => ['nullable', 'date'],            'items' => ['required', 'array', 'min:1', 'max:100'], 'items.*.variant_id' => ['required_without:items.*.asset', 'nullable', 'uuid'], 'items.*.asset' => ['nullable', 'boolean'], 'items.*.name' => ['required_with:items.*.asset', 'nullable', 'string', 'max:160'],
+            'items.*.asset_category' => ['nullable', 'in:'.implode(',', array_keys(AssetController::CATEGORIES))], 'items.*.useful_life_months' => ['nullable', 'integer', 'min:1', 'max:600'],            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999'],            'items.*.unit_cost' => ['required', 'numeric', 'min:0', 'max:99999999999']]);
         abort_unless(DB::table('suppliers')->where('tenant_id', $tenant->id)->where('id', $data['supplier_id'])->exists(), 404);
         $orderId = $this->createDraftOrder($tenant, $outlet, $data);
 
@@ -200,6 +202,23 @@ class PurchasingController extends Controller
             $lines = [];
             $subtotal = 0.0;
             foreach ($data['items'] as $row) {
+                if (! empty($row['asset'])) {
+                    $quantity = (float) $row['quantity'];
+                    if ($quantity < 1 || fmod($quantity, 1.0) !== 0.0) {
+                        throw ValidationException::withMessages(['items' => 'Jumlah aset harus bilangan bulat.']);
+                    }
+                    $assetName = trim(strip_tags((string) ($row['name'] ?? '')));
+                    if ($assetName === '') {
+                        throw ValidationException::withMessages(['items' => 'Aset perlu nama.']);
+                    }
+                    $lineTotal = round($quantity * (float) $row['unit_cost'], 2);
+                    $subtotal += $lineTotal;
+                    $lines[] = ['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'purchase_order_id' => $orderId, 'product_variant_id' => null, 'sku_snapshot' => null, 'name_snapshot' => $assetName, 'ordered_quantity' => $quantity, 'unit_id' => null,
+                        'unit_cost' => $row['unit_cost'], 'received_quantity' => 0, 'line_total' => $lineTotal, 'line_type' => 'asset', 'asset_category' => $row['asset_category'] ?? 'other', 'asset_useful_life_months' => (int) ($row['useful_life_months'] ?? 60),
+                        'created_at' => $now, 'updated_at' => $now];
+
+                    continue;
+                }
                 $variant = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')->join('units', 'units.id', '=', 'products.base_unit_id')->where('products.tenant_id', $tenant->id)->where('product_variants.id', $row['variant_id'])->first(['product_variants.id', 'product_variants.sku', 'products.name', 'products.base_unit_id', 'units.precision']);
                 if (! $variant) {
                     throw ValidationException::withMessages(['items' => 'Ada produk yang tidak ditemukan di usaha ini.']);
@@ -211,7 +230,7 @@ class PurchasingController extends Controller
                 }
                 $lineTotal = round($quantity * (float) $row['unit_cost'], 2);
                 $subtotal += $lineTotal;
-                $lines[] = ['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'purchase_order_id' => $orderId,                    'product_variant_id' => $variant->id, 'sku_snapshot' => $variant->sku, 'name_snapshot' => $variant->name,                    'ordered_quantity' => $quantity, 'unit_id' => $variant->base_unit_id, 'unit_cost' => $row['unit_cost'],                    'received_quantity' => 0, 'line_total' => $lineTotal, 'created_at' => $now, 'updated_at' => $now];
+                $lines[] = ['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'purchase_order_id' => $orderId,                    'product_variant_id' => $variant->id, 'sku_snapshot' => $variant->sku, 'name_snapshot' => $variant->name,                    'ordered_quantity' => $quantity, 'unit_id' => $variant->base_unit_id, 'unit_cost' => $row['unit_cost'],                    'received_quantity' => 0, 'line_total' => $lineTotal, 'line_type' => 'stock', 'asset_category' => null, 'asset_useful_life_months' => null, 'created_at' => $now, 'updated_at' => $now];
             }            DB::table('purchase_orders')->insert(['id' => $orderId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'supplier_id' => $data['supplier_id'], 'supplier_invoice_number' => $data['supplier_invoice_number'] ?? null, 'supplier_invoice_date' => $data['supplier_invoice_date'] ?? null, 'source' => $data['source'] ?? 'manual',                'po_number' => $this->nextNumber($tenant->id, $outlet->id, 'purchase_order', 'PO', $now),                'status' => 'draft', 'needed_at' => $data['needed_at'] ?? null, 'subtotal' => $subtotal, 'discount_total' => 0,                'total' => $subtotal, 'created_by_user_id' => auth()->id(), 'created_at' => $now, 'updated_at' => $now]);
             DB::table('purchase_order_items')->insert($lines);
             $this->audit($tenant->id, $outlet->id, 'purchase_order.created', $orderId, ['total' => $subtotal], $now);
@@ -349,13 +368,18 @@ class PurchasingController extends Controller
             }
             $batchProducts = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')
                 ->leftJoin('product_categories', 'product_categories.id', '=', 'products.category_id')->where('products.tenant_id', $tenant->id)
-                ->whereIn('product_variants.id', collect($receiveLines)->map(fn ($line) => $line[0]->product_variant_id)->unique()->all())
+                ->whereIn('product_variants.id', collect($receiveLines)->map(fn ($line) => $line[0]->product_variant_id)->filter()->unique()->all())
                 ->get(['product_variants.id as variant_id', 'products.id as product_id', 'products.track_stock', 'products.track_batch', 'product_categories.name as category_name'])->keyBy('variant_id');
             $autoTrackedProducts = [];
             $receiptId = (string) Str::uuid();
             $receiptNumber = $this->nextNumber($tenant->id, $outlet->id, 'goods_receipt', 'GRN', $now);
             DB::table('goods_receipts')->insert(['id' => $receiptId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'purchase_order_id' => $id,                'supplier_id' => $order->supplier_id, 'receipt_number' => $receiptNumber, 'status' => 'posted', 'received_at' => $now,                'created_by_user_id' => auth()->id(), 'created_at' => $now, 'updated_at' => $now]);
             $billTotal = 0.0;
+            $stockTotal = 0.0;
+            $assetTotal = 0.0;
+            $expenseTotal = 0.0;
+            $newAssetIds = [];
+            $threshold = AssetRegistry::capitalizationThreshold($tenant->id);
             $billItems = [];
             foreach ($receiveLines as [$item, $quantity]) {
                 $lineValue = round($quantity * (float) $item->unit_cost, 2);
@@ -364,19 +388,36 @@ class PurchasingController extends Controller
                 DB::table('goods_receipt_items')->insert(['id' => $receiptItemId, 'tenant_id' => $tenant->id, 'goods_receipt_id' => $receiptId, 'purchase_order_item_id' => $item->id,                    'product_variant_id' => $item->product_variant_id, 'name_snapshot' => $item->name_snapshot, 'quantity' => $quantity,                    'unit_id' => $item->unit_id, 'base_quantity' => $quantity, 'unit_cost' => $item->unit_cost, 'condition' => 'good',                    'created_at' => $now, 'updated_at' => $now]);
                 DB::table('purchase_order_items')->where('id', $item->id)->update(['received_quantity' => round((float) $item->received_quantity + $quantity, 4), 'updated_at' => $now]);
                 $billItems[] = ['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'goods_receipt_item_id' => $receiptItemId,                    'product_variant_id' => $item->product_variant_id, 'description_snapshot' => $item->name_snapshot,                    'quantity' => $quantity, 'unit_cost' => $item->unit_cost, 'line_total' => $lineValue, 'created_at' => $now, 'updated_at' => $now];
-                $batchProduct = $batchProducts->get($item->product_variant_id);
-                if ($batchProduct && (bool) $batchProduct->track_stock && StockBatches::categoryRequiresExpiry($batchProduct->category_name) && ! (bool) $batchProduct->track_batch && ! isset($autoTrackedProducts[$batchProduct->product_id])) {
-                    StockBatches::enable($tenant->id, $batchProduct->product_id, $now);
-                    $autoTrackedProducts[$batchProduct->product_id] = true;
-                }
-                $movementId = $this->increaseStock($tenant->id, $outlet->id, $item, $quantity, $lineValue, $receiptId, $receiptItemId, $now);
-                if ($item->product_variant_id && StockBatches::tracked($tenant->id, $item->product_variant_id)) {
-                    $batchInput = $data['batches'][$item->id] ?? [];
-                    if (empty($batchInput['expires_on'])) {
-                        throw ValidationException::withMessages(['batches' => $item->name_snapshot.': isi tanggal kedaluwarsa karena produk ini dilacak batch.']);
+                if (($item->line_type ?? 'stock') === 'asset') {
+                    if (fmod((float) $quantity, 1.0) !== 0.0) {
+                        throw ValidationException::withMessages(['quantities' => $item->name_snapshot.': aset hanya bisa diterima dalam jumlah bulat.']);
                     }
-                    StockBatches::receive($tenant->id, $outlet->id, $item->product_variant_id, $quantity, (float) $item->unit_cost, $batchInput['number'] ?? $receiptNumber, $batchInput['expires_on'], 'goods_receipt', $receiptId, $movementId, $now);
+                    if ($threshold > 0 && (float) $item->unit_cost < $threshold) {
+                        $expenseTotal += $lineValue;
+                    } else {
+                        $assetTotal += $lineValue;
+                        for ($unitNumber = 0; $unitNumber < (int) $quantity; $unitNumber++) {
+                            $newAssetIds[] = AssetRegistry::create($tenant, $outlet->id, ['name' => $item->name_snapshot, 'category' => $item->asset_category ?: 'other', 'purchase_date' => $now->toDateString(), 'purchase_cost' => (float) $item->unit_cost,
+                                'useful_life_months' => (int) ($item->asset_useful_life_months ?: 60), 'supplier_id' => $order->supplier_id], $now);
+                        }
+                    }
+
+                    continue;
                 }
+                $stockTotal += $lineValue;
+                    $batchProduct = $batchProducts->get($item->product_variant_id);
+                    if ($batchProduct && (bool) $batchProduct->track_stock && StockBatches::categoryRequiresExpiry($batchProduct->category_name) && ! (bool) $batchProduct->track_batch && ! isset($autoTrackedProducts[$batchProduct->product_id])) {
+                        StockBatches::enable($tenant->id, $batchProduct->product_id, $now);
+                        $autoTrackedProducts[$batchProduct->product_id] = true;
+                    }
+                    $movementId = $this->increaseStock($tenant->id, $outlet->id, $item, $quantity, $lineValue, $receiptId, $receiptItemId, $now);
+                    if ($item->product_variant_id && StockBatches::tracked($tenant->id, $item->product_variant_id)) {
+                        $batchInput = $data['batches'][$item->id] ?? [];
+                        if (empty($batchInput['expires_on'])) {
+                            throw ValidationException::withMessages(['batches' => $item->name_snapshot.': isi tanggal kedaluwarsa karena produk ini dilacak batch.']);
+                        }
+                        StockBatches::receive($tenant->id, $outlet->id, $item->product_variant_id, $quantity, (float) $item->unit_cost, $batchInput['number'] ?? $receiptNumber, $batchInput['expires_on'], 'goods_receipt', $receiptId, $movementId, $now);
+                    }
             }            $billId = (string) Str::uuid();
             $terms = (int) ($supplier->payment_terms_days ?? 0);
             DB::table('supplier_bills')->insert(['id' => $billId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'supplier_id' => $order->supplier_id,                'purchase_order_id' => $id, 'bill_number' => $this->nextNumber($tenant->id, $outlet->id, 'supplier_bill', 'BILL', $now),                'supplier_invoice_number' => $data['supplier_invoice_number'] ?? null, 'status' => 'open', 'billed_at' => $now,                'due_at' => $now->copy()->addDays($terms)->toDateString(), 'subtotal' => $billTotal, 'discount_total' => 0,                'total' => $billTotal, 'paid_total' => 0, 'balance_due' => $billTotal, 'created_at' => $now, 'updated_at' => $now]);
@@ -386,7 +427,21 @@ class PurchasingController extends Controller
             $payable = DB::table('chart_of_accounts')->where('tenant_id', $tenant->id)->where('code', '2010')->first();
             if (! $inventory || ! $payable) {
                 throw ValidationException::withMessages(['quantities' => 'Akun persediaan atau hutang supplier belum disiapkan.']);
-            }            $this->postJournal($tenant->id, $outlet->id, 'PUR-'.$receiptNumber, 'Penerimaan barang '.$receiptNumber, 'goods_receipt', $receiptId, 'goods-receipt:'.$receiptId.':journal', [[$inventory->id, $billTotal, 0], [$payable->id, 0, $billTotal]], $now);
+            }            $journalLines = [];
+            if ($stockTotal > 0) {
+                $journalLines[] = [$inventory->id, $stockTotal, 0];
+            }
+            if ($assetTotal > 0) {
+                $journalLines[] = [AssetRegistry::account($tenant->id, '1500', 'Aset Tetap', 'asset', 'debit', $now)->id, $assetTotal, 0];
+            }
+            if ($expenseTotal > 0) {
+                $journalLines[] = [AssetRegistry::account($tenant->id, '6060', 'Perlengkapan & kemasan', 'expense', 'debit', $now)->id, $expenseTotal, 0];
+            }
+            $journalLines[] = [$payable->id, 0, $billTotal];
+            $receiptJournalId = $this->postJournal($tenant->id, $outlet->id, 'PUR-'.$receiptNumber, 'Penerimaan barang '.$receiptNumber, 'goods_receipt', $receiptId, 'goods-receipt:'.$receiptId.':journal', $journalLines, $now);
+            if ($newAssetIds !== []) {
+                DB::table('business_assets')->whereIn('id', $newAssetIds)->update(['acquisition_journal_entry_id' => $receiptJournalId]);
+            }
             $fullyReceived = DB::table('purchase_order_items')->where('purchase_order_id', $id)->whereColumn('received_quantity', '<', 'ordered_quantity')->doesntExist();
             DB::table('purchase_orders')->where('id', $id)->update(['status' => $fullyReceived ? 'received' : 'partially_received', 'updated_at' => $now]);
             $this->audit($tenant->id, $outlet->id, 'purchase_order.received', $id, ['receipt' => $receiptNumber, 'value' => $billTotal], $now);
@@ -567,13 +622,15 @@ class PurchasingController extends Controller
     }
 
     /**     * @param  array<int, array{0: string, 1: float, 2: float}>  $lines  [account_id, debit, credit]     */
-    private function postJournal(string $tenantId, string $outletId, string $number, string $description, string $sourceType, string $sourceId, string $idempotencyKey, array $lines, $now): void
+    private function postJournal(string $tenantId, string $outletId, string $number, string $description, string $sourceType, string $sourceId, string $idempotencyKey, array $lines, $now): string
     {
         $entryId = (string) Str::uuid();
         DB::table('journal_entries')->insert(['id' => $entryId, 'tenant_id' => $tenantId, 'outlet_id' => $outletId, 'entry_number' => $number, 'entry_date' => $now->toDateString(),            'status' => 'posted', 'description' => $description, 'source_type' => $sourceType, 'source_id' => $sourceId,            'idempotency_key' => $idempotencyKey, 'posted_at' => $now, 'posted_by_user_id' => auth()->id(),            'created_by_user_id' => auth()->id(), 'created_at' => $now, 'updated_at' => $now]);
         foreach ($lines as [$accountId, $debit, $credit]) {
             DB::table('journal_lines')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'journal_entry_id' => $entryId, 'account_id' => $accountId,                'description' => $description, 'debit' => round($debit, 2), 'credit' => round($credit, 2), 'created_at' => $now, 'updated_at' => $now]);
         }
+
+        return $entryId;
     }
 
     private function nextNumber(string $tenantId, string $outletId, string $type, string $prefix, $now): string
