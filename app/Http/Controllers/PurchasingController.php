@@ -169,7 +169,9 @@ class PurchasingController extends Controller
             'precision' => (int) $variant->precision,
         ])->values()->all();
 
-        return view('purchasing.create', compact('suppliers', 'variantOptions', 'repeatSource', 'initialItems'));
+        $supplierCosts = \App\Support\SupplierPrices::lastCostMap($tenant->id);
+
+        return view('purchasing.create', compact('suppliers', 'variantOptions', 'repeatSource', 'initialItems', 'supplierCosts'));
     }
 
     public function store(Request $request): RedirectResponse

@@ -232,6 +232,43 @@ class RestockTest extends TestCase
         $this->assertNull(DB::table('purchase_orders')->value('whatsapp_opened_at'));
     }
 
+    public function test_cheaper_supplier_is_suggested_but_not_switched(): void
+    {
+        $this->prepare(5, 10, 4);
+        $this->post(route('purchasing.suppliers.store'), ['name' => 'Grosir Murah', 'phone' => '081200000011'])->assertSessionHasNoErrors();
+        $cheapId = (string) DB::table('suppliers')->where('name', 'Grosir Murah')->value('id');
+        $this->post(route('purchasing.store'), ['supplier_id' => $cheapId, 'items' => [['variant_id' => $this->variantId, 'quantity' => 1, 'unit_cost' => 5800]]])->assertSessionHasNoErrors();
+        $this->post(route('purchasing.store'), ['supplier_id' => $this->supplierId, 'items' => [['variant_id' => $this->variantId, 'quantity' => 1, 'unit_cost' => 6500]]])->assertSessionHasNoErrors();
+        DB::table('purchase_orders')->update(['status' => 'received']);
+        DB::table('products')->update(['primary_supplier_id' => $this->supplierId]);
+
+        $row = $this->suggestions()[0];
+
+        $this->assertSame($this->supplierId, $row['supplier_id']);
+        $this->assertEquals(6500.0, $row['unit_cost']);
+        $this->assertCount(2, $row['offers']);
+        $this->assertSame($cheapId, $row['cheaper']['supplier_id']);
+        $this->assertEquals(10.8, $row['cheaper']['saving_percent']);
+    }
+
+    public function test_cheaper_offer_needs_three_percent_saving(): void
+    {
+        $offers = [['supplier_id' => 'b', 'supplier_name' => 'B', 'unit_cost' => 98.0], ['supplier_id' => 'a', 'supplier_name' => 'A', 'unit_cost' => 100.0]];
+        $this->assertNull(RestockAdvisor::cheaperOffer($offers, 'a', 100.0));
+        $this->assertSame('b', RestockAdvisor::cheaperOffer([['supplier_id' => 'b', 'supplier_name' => 'B', 'unit_cost' => 90.0]], 'a', 100.0)['supplier_id']);
+        $this->assertNull(RestockAdvisor::cheaperOffer([['supplier_id' => 'a', 'supplier_name' => 'A', 'unit_cost' => 50.0]], 'a', 100.0));
+    }
+
+    public function test_po_form_carries_last_cost_per_supplier(): void
+    {
+        $this->prepare(5, 10, 4);
+        $this->post(route('purchasing.store'), ['supplier_id' => $this->supplierId, 'items' => [['variant_id' => $this->variantId, 'quantity' => 1, 'unit_cost' => 6500]]])->assertSessionHasNoErrors();
+        $this->get(route('purchasing.create'))->assertOk()->assertDontSee('"'.$this->variantId.'":6500', false);
+        DB::table('purchase_orders')->update(['status' => 'ordered']);
+
+        $this->get(route('purchasing.create'))->assertOk()->assertSee('"'.$this->supplierId.'":{"'.$this->variantId.'":6500', false);
+    }
+
     public function test_cashier_cannot_use_restock(): void
     {
         $this->prepare(5, 10, 4);

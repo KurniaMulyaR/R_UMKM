@@ -8,13 +8,14 @@
 @else
 <form method="post" action="{{ route('purchasing.store') }}" class="card form-card">@csrf
     <div class="form-grid">
-        <label>Supplier<select name="supplier_id" required>@foreach($suppliers as $supplier)<option value="{{ $supplier->id }}" @selected(old('supplier_id', $repeatSource->supplier_id ?? null) === $supplier->id)>{{ $supplier->name }}</option>@endforeach</select></label>
+        <label>Supplier<select name="supplier_id" id="po-supplier" required>@foreach($suppliers as $supplier)<option value="{{ $supplier->id }}" @selected(old('supplier_id', $repeatSource->supplier_id ?? null) === $supplier->id)>{{ $supplier->name }}</option>@endforeach</select></label>
         <label>Dibutuhkan pada <span class="optional">opsional</span><input type="date" name="needed_at" value="{{ old('needed_at') }}"></label>
     </div>
     <div class="divider"></div>
     @if($repeatSource)<div class="notice" style="margin-bottom:16px">Draf ini disalin dari {{ $repeatSource->po_number }}. Pesanan lama tidak diubah.</div>@endif
     <div class="section-title"><h2>Barang</h2><button type="button" class="small-link" id="add-line">＋ Tambah baris</button></div>
     <div class="po-line-head" aria-hidden="true"><span>Barang</span><span>Jumlah</span><span>Harga beli per unit (Rp)</span><span></span></div>
+    <p class="muted" style="margin:0 0 8px">Harga terisi otomatis dari pembelian terakhir ke supplier yang dipilih (bila ada); selain itu dari modal produk. Harga yang sudah Anda ubah sendiri tidak ditimpa.</p>
     <div id="po-lines" class="form-stack"></div>
     <div class="total-row grand" style="margin-top:16px"><span>Total pesanan</span><b id="po-total">Rp 0</b></div>
     <div class="form-actions"><a class="btn btn-secondary" href="{{ route('purchasing.index') }}">Batal</a><button class="btn btn-primary">{{ $repeatSource ? 'Simpan draf pembelian ulang' : 'Simpan sebagai draf' }}</button></div>
@@ -30,6 +31,9 @@
 (function () {
     const variants = @json($variantOptions);
     const initialItems = @json($initialItems);
+    const supplierCosts = @json($supplierCosts);
+    const supplierSelect = document.getElementById('po-supplier');
+    const costFor = (variantId, fallback) => supplierCosts[supplierSelect?.value]?.[variantId] ?? fallback;
     const host = document.getElementById('po-lines');
     if (!host) return;
     let index = 0;
@@ -57,7 +61,8 @@
         const select = row.querySelector('select');
         const cost = row.querySelector('.c');
         const quantity = row.querySelector('.q');
-        cost.value = item?.unit_cost ?? (variants.find((variant) => variant.id === selectedVariantId)?.cost ?? 0);
+        cost.value = item?.unit_cost ?? costFor(selectedVariantId, variants.find((variant) => variant.id === selectedVariantId)?.cost ?? 0);
+        cost.addEventListener('input', () => { cost.dataset.touched = '1'; });
         select.addEventListener('change', () => {
             const selected = variants.find((variant) => variant.id === select.value);
             const selectedPrecision = Number(selected?.precision ?? 0);
@@ -66,7 +71,8 @@
             quantity.step = selectedStep;
             quantity.min = selectedStep;
             quantity.value = selectedPrecision === 0 ? String(Math.round(currentQuantity)) : String(Number(currentQuantity.toFixed(selectedPrecision)));
-            cost.value = select.selectedOptions[0].dataset.cost;
+            cost.value = costFor(select.value, select.selectedOptions[0].dataset.cost);
+            delete cost.dataset.touched;
             recalc();
         });
         row.addEventListener('input', recalc);
@@ -74,6 +80,15 @@
         host.appendChild(row);
         recalc();
     }
+    supplierSelect?.addEventListener('change', () => {
+        host.querySelectorAll('.payment-row').forEach((row) => {
+            const cost = row.querySelector('.c');
+            if (cost.dataset.touched) return;
+            const select = row.querySelector('select');
+            cost.value = costFor(select.value, select.selectedOptions[0].dataset.cost);
+        });
+        recalc();
+    });
     document.getElementById('add-line').addEventListener('click', addLine);
     if (initialItems.length) initialItems.forEach((item) => addLine(item));
     else addLine();

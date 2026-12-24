@@ -23,7 +23,9 @@
     @foreach($rows as $i => $row)
         <tr>
             <td><input type="checkbox" name="items[{{ $i }}][include]" value="1" @checked($row['supplier_id'] !== null)><input type="hidden" name="items[{{ $i }}][variant_id]" value="{{ $row['variant_id'] }}"></td>
-            <td class="td-main">{{ $row['name'] }} @if($row['primary_supplier'])<span class="status">Pemasok utama</span> @endif @if($row['urgent'])<span class="status voided">Mendesak</span>@endif<div class="muted">{{ $row['reason'] }}</div></td>
+            <td class="td-main">{{ $row['name'] }} @if($row['primary_supplier'])<span class="status">Pemasok utama</span> @endif @if($row['urgent'])<span class="status voided">Mendesak</span>@endif<div class="muted">{{ $row['reason'] }}</div>
+                @if(count($row['offers']) > 1)<div class="muted">Harga terakhir: @foreach($row['offers'] as $offer){{ $offer['supplier_name'] }} {{ $rp($offer['unit_cost']) }}@if(! $loop->last) · @endif @endforeach</div>@endif
+                @if($row['cheaper'])<div><span class="status">Lebih murah</span> {{ $row['cheaper']['supplier_name'] }} {{ $rp($row['cheaper']['unit_cost']) }} (hemat {{ $num($row['cheaper']['saving_percent']) }}%) <button type="button" class="small-link" data-use-offer data-supplier="{{ $row['cheaper']['supplier_id'] }}" data-cost="{{ $row['cheaper']['unit_cost'] }}">Pakai pemasok ini</button></div>@endif</td>
             <td class="text-right">{{ $num($row['on_hand']) }} {{ $row['unit'] }}</td>
             <td class="text-right">{{ $num($row['daily_rate']) }}</td>
             <td class="text-right"><input type="number" name="items[{{ $i }}][quantity]" value="{{ $row['quantity'] }}" min="0" step="{{ $row['precision'] > 0 ? '0.'.str_repeat('0', $row['precision'] - 1).'1' : '1' }}" style="width:90px"></td>
@@ -36,4 +38,14 @@
     <div class="form-actions"><button class="btn btn-primary">Buat draf PO untuk yang dicentang</button></div>
 </form>
 @endif
+@push('scripts')
+<script>
+document.querySelectorAll('[data-use-offer]').forEach((button) => button.addEventListener('click', () => {
+    const row = button.closest('tr');
+    row.querySelector('select[name$="[supplier_id]"]').value = button.dataset.supplier;
+    row.querySelector('input[name$="[unit_cost]"]').value = button.dataset.cost;
+    button.textContent = 'Dipakai';
+}));
+</script>
+@endpush
 @endsection

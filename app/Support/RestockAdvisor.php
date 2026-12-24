@@ -49,6 +49,7 @@ class RestockAdvisor
             ->orderByDesc('purchase_orders.created_at')->get(['purchase_order_items.product_variant_id as id', 'purchase_order_items.unit_cost', 'suppliers.id as supplier_id', 'suppliers.name as supplier_name']);
         $lastPurchase = $purchases->unique('id')->keyBy('id');
         $lastFromSupplier = $purchases->unique(fn ($row) => $row->id.'|'.$row->supplier_id)->keyBy(fn ($row) => $row->id.'|'.$row->supplier_id);
+        $offersByVariant = $lastFromSupplier->groupBy('id');
 
         $rows = [];
         foreach ($variants as $variant) {
@@ -81,15 +82,37 @@ class RestockAdvisor
             $supplierName = $primaryName ?? ($lastPurchase[$variant->id]->supplier_name ?? null);
             $last = $supplierId !== null ? ($lastFromSupplier[$variant->id.'|'.$supplierId] ?? null) : null;
             $unitCost = $last !== null ? (float) $last->unit_cost : (float) $variant->cost_price;
+            $offers = ($offersByVariant[$variant->id] ?? collect())->map(fn ($offer) => ['supplier_id' => $offer->supplier_id, 'supplier_name' => $offer->supplier_name, 'unit_cost' => round((float) $offer->unit_cost, 2)])->sortBy('unit_cost')->values()->all();
+            $cheaper = self::cheaperOffer($offers, $supplierId, $unitCost);
             $daysLeft = $rate > 0 ? round($onHand / $rate, 1) : null;
             $name = $variant->product_name.($variant->variant_name && $variant->variant_name !== 'Default' ? ' — '.$variant->variant_name : '');
             $rows[] = ['variant_id' => $variant->id, 'name' => $name, 'sku' => $variant->sku, 'unit' => $variant->symbol, 'precision' => $precision, 'on_hand' => round($onHand, 4), 'incoming' => round($open, 4), 'min_stock' => round($minStock, 4),
                 'daily_rate' => round($baseRate, 3), 'season_factor' => $seasonFactor, 'pack_size' => $pack, 'primary_supplier' => $primaryName !== null, 'days_left' => $daysLeft, 'urgent' => $onHand <= 0 || ($daysLeft !== null && $daysLeft <= $leadDays), 'quantity' => $quantity, 'unit_cost' => round($unitCost, 2), 'line_total' => round($quantity * $unitCost, 2),
-                'supplier_id' => $supplierId, 'supplier_name' => $supplierName, 'reason' => self::reason($onHand, $open, $minStock, $baseRate, $daysLeft, $windowDays, $seasonFactor, $pack)];
+                'supplier_id' => $supplierId, 'supplier_name' => $supplierName, 'offers' => $offers, 'cheaper' => $cheaper, 'reason' => self::reason($onHand, $open, $minStock, $baseRate, $daysLeft, $windowDays, $seasonFactor, $pack)];
         }
         usort($rows, fn (array $a, array $b) => [$b['urgent'], $a['days_left'] ?? INF, $a['name']] <=> [$a['urgent'], $b['days_left'] ?? INF, $b['name']]);
 
         return $rows;
+    }
+
+    /**
+     * Pemasok lain yang harga terakhirnya minimal 3% lebih murah dari harga yang dipakai. Hanya saran: pemasok tidak diganti otomatis.
+     *
+     * @param  list<array{supplier_id: string, supplier_name: string, unit_cost: float}>  $offers  urut dari termurah
+     * @return array{supplier_id: string, supplier_name: string, unit_cost: float, saving_percent: float}|null
+     */
+    public static function cheaperOffer(array $offers, ?string $chosenSupplierId, float $chosenCost): ?array
+    {
+        if ($chosenCost <= 0) {
+            return null;
+        }
+        foreach ($offers as $offer) {
+            if ($offer['supplier_id'] !== $chosenSupplierId && $offer['unit_cost'] > 0 && $offer['unit_cost'] <= $chosenCost * 0.97) {
+                return $offer + ['saving_percent' => round(($chosenCost - $offer['unit_cost']) / $chosenCost * 100, 1)];
+            }
+        }
+
+        return null;
     }
 
     /**
