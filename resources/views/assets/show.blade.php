@@ -14,13 +14,22 @@
         <div class="detail-row"><span>Total biaya perawatan</span><b>{{ $rp($maintenanceCost) }}</b></div>
         @if($asset->next_maintenance_due)<div class="detail-row"><span>Perawatan berikutnya</span><b>{{ \Illuminate\Support\Carbon::parse($asset->next_maintenance_due)->format('d M Y') }}</b></div>@endif
         @if($asset->status === 'disposed')<div class="detail-row"><span>Dilepas</span><b>{{ \Illuminate\Support\Carbon::parse($asset->disposed_at)->format('d M Y') }} · {{ $asset->disposal_reason }}</b></div>@endif
-    </div><p class="muted" style="margin-top:12px;font-size:12px">Nilai buku dihitung garis lurus. Jurnal penyusutan diposting dari halaman daftar aset.</p></div>
+        @if($asset->status === 'disposed' && $asset->disposal_type)<div class="detail-row"><span>Jenis pelepasan</span><b>{{ ['sold' => 'Dijual', 'broken' => 'Rusak', 'lost' => 'Hilang', 'donated' => 'Dihibahkan'][$asset->disposal_type] ?? $asset->disposal_type }}@if($asset->disposal_proceeds > 0) · hasil {{ $rp($asset->disposal_proceeds) }}@endif</b></div>@endif
+        @if($asset->warranty_until)<div class="detail-row"><span>Garansi pemasok sampai</span><b>{{ \Illuminate\Support\Carbon::parse($asset->warranty_until)->format('d M Y') }}</b></div>@endif
+        @if($asset->vehicle_tax_due)<div class="detail-row"><span>Pajak kendaraan</span><b>{{ \Illuminate\Support\Carbon::parse($asset->vehicle_tax_due)->format('d M Y') }}</b></div>@endif
+        @if($asset->vehicle_permit_due)<div class="detail-row"><span>STNK / KIR</span><b>{{ \Illuminate\Support\Carbon::parse($asset->vehicle_permit_due)->format('d M Y') }}</b></div>@endif
+    </div>
+    @foreach($asset->reminders as $reminder)<div class="alert">{{ $reminder['label'] }} {{ $reminder['state'] === 'overdue' ? 'sudah lewat' : 'segera' }}: {{ \Illuminate\Support\Carbon::parse($reminder['date'])->format('d M Y') }}</div>@endforeach
+    @if($asset->replace_hint)<div class="alert">Total biaya perawatan {{ $rp($maintenanceCost) }} sudah mendekati harga beli. Pertimbangkan mengganti aset ini.</div>@endif
+    @if($asset->frequent_repairs)<div class="alert">Aset ini diservis berbiaya 3 kali atau lebih dalam 180 hari terakhir. Tinjau apakah masih layak dipakai.</div>@endif
+    <p class="muted" style="margin-top:12px;font-size:12px">Nilai buku dihitung garis lurus. Jurnal penyusutan diposting dari halaman daftar aset.</p></div>
     @if(! in_array($asset->status, ['disposed','deleted'], true))
     <div class="card section-card"><div class="section-title"><h2>Catat perawatan</h2></div>
         <form method="post" action="{{ route('assets.maintenance.store',$asset->id) }}" class="form-stack">@csrf
             <label>Tanggal<input type="date" name="performed_at" required max="{{ now()->toDateString() }}" value="{{ old('performed_at', now()->toDateString()) }}"></label>
             <label>Pekerjaan<input name="description" required maxlength="500" value="{{ old('description') }}"></label>
             <div class="form-grid"><label>Biaya<input type="number" name="cost" min="0" step="1" value="{{ old('cost', 0) }}"></label><label>Dikerjakan oleh<input name="performed_by" maxlength="160" value="{{ old('performed_by') }}"></label></div>
+            <label>Biaya dibayar dari<select name="paid_from"><option value="cash">Kas tunai (masuk pembukuan)</option><option value="bank_transfer">Rekening bank (masuk pembukuan)</option><option value="none">Jangan dijurnal (sudah dicatat di pengeluaran)</option></select></label>
             <button class="btn btn-primary">Simpan perawatan</button>
         </form>
     </div>
@@ -48,6 +57,13 @@
 @if(! in_array($asset->status, ['disposed','deleted'], true))
 <details class="card section-card"><summary class="small-link">Lepas aset (dijual, rusak, atau hilang)</summary>
     <form method="post" action="{{ route('assets.dispose',$asset->id) }}" class="form-stack" style="margin-top:14px">@csrf
+        <div class="form-grid">
+            <label>Jenis pelepasan<select name="type"><option value="sold">Dijual</option><option value="broken">Rusak</option><option value="lost">Hilang</option><option value="donated">Dihibahkan</option></select></label>
+            <label>Tanggal pelepasan<input type="date" name="disposed_at" max="{{ now()->toDateString() }}" value="{{ now()->toDateString() }}"></label>
+            <label>Hasil penjualan <span class="optional">bila dijual</span><input type="number" name="proceeds" min="0" step="1" value="0"></label>
+            <label>Diterima di<select name="proceeds_to"><option value="bank_transfer">Rekening bank</option><option value="cash">Kas tunai</option></select></label>
+        </div>
+        <p class="muted" style="font-size:12px">Bila aset sudah dijurnal, laba atau rugi pelepasan diposting otomatis. Penyusutan sampai bulan pelepasan harus sudah diposting.</p>
         <label>Alasan<input name="reason" required minlength="3" maxlength="500"></label>
         <button class="btn btn-danger" data-confirm="Tandai aset ini sudah dilepas?">Lepas aset</button>
     </form>

@@ -8,7 +8,7 @@
     <div class="card feature-stat"><span class="feature-stat-icon ready-icon">▤</span><div><small>Aset aktif</small><b>{{ $summary['count'] }}</b></div></div>
     <div class="card feature-stat"><span class="feature-stat-icon planned-icon">Rp</span><div><small>Harga perolehan</small><b>{{ $rp($summary['cost']) }}</b></div></div>
     <div class="card feature-stat"><span class="feature-stat-icon ready-icon">Rp</span><div><small>Nilai buku</small><b>{{ $rp($summary['bookValue']) }}</b></div></div>
-    <div class="card feature-stat"><span class="feature-stat-icon partial-icon">!</span><div><small>Perlu perawatan</small><b>{{ $summary['dueSoon'] }}</b></div></div>
+    <div class="card feature-stat"><span class="feature-stat-icon partial-icon">!</span><div><small>Perlu perawatan / pengingat</small><b>{{ $summary['dueSoon'] }}</b></div></div>
 </div>
 <form method="post" action="{{ route('assets.depreciation.store') }}" class="card section-card" style="display:flex;gap:12px;align-items:end;flex-wrap:wrap">@csrf
     <label style="max-width:200px">Posting penyusutan sampai bulan<input type="month" name="period" value="{{ now()->format('Y-m') }}" max="{{ now()->format('Y-m') }}" required></label>
@@ -30,6 +30,9 @@
             <label>Pembelian dibayar dari<select name="funding"><option value="bank_transfer" @selected(old('funding') === 'bank_transfer')>Rekening bank</option><option value="cash" @selected(old('funding') === 'cash')>Kas tunai</option><option value="owner_equity" @selected(old('funding') === 'owner_equity')>Modal pemilik (aset disetor)</option><option value="none" @selected(old('funding') === 'none')>Jangan buat jurnal</option></select></label>
             <label>Lokasi <span class="optional">opsional</span><input name="location" maxlength="160" value="{{ old('location') }}"></label>
             <label>Nomor seri <span class="optional">opsional</span><input name="serial_number" maxlength="128" value="{{ old('serial_number') }}"></label>
+            <label>Garansi pemasok sampai <span class="optional">opsional</span><input type="date" name="warranty_until" value="{{ old('warranty_until') }}"></label>
+            <label>Pajak kendaraan jatuh tempo <span class="optional">kendaraan</span><input type="date" name="vehicle_tax_due" value="{{ old('vehicle_tax_due') }}"></label>
+            <label>STNK / KIR berlaku sampai <span class="optional">kendaraan</span><input type="date" name="vehicle_permit_due" value="{{ old('vehicle_permit_due') }}"></label>
         </div>
         <div class="form-actions"><button class="btn btn-primary">Simpan aset</button></div>
     </form>
@@ -45,7 +48,10 @@
                 <td>{{ $asset->age_label }}<span class="td-sub">{{ $asset->life_used_percent }}% masa pakai</span></td>
                 <td class="money text-right">{{ $rp($asset->purchase_cost) }}</td>
                 <td class="money text-right">{{ $rp($asset->book_value) }}</td>
-                <td><a class="small-link" href="{{ route('assets.show',$asset->id) }}#maintenance-history">{{ $asset->maintenance_count }} riwayat</a>@if($asset->status === 'disposed')<span class="td-sub">Dilepas</span>@elseif($asset->next_maintenance_due)<span class="status {{ $asset->maintenance_state === 'ok' ? '' : 'pending' }}">{{ $stateLabel[$asset->maintenance_state] }}</span><span class="td-sub">Berikutnya {{ \Illuminate\Support\Carbon::parse($asset->next_maintenance_due)->format('d M Y') }}</span>@else<span class="td-sub">Tanpa jadwal</span>@endif</td>
+                <td><a class="small-link" href="{{ route('assets.show',$asset->id) }}#maintenance-history">{{ $asset->maintenance_count }} riwayat</a>@if($asset->status === 'disposed')<span class="td-sub">Dilepas</span>@elseif($asset->next_maintenance_due)<span class="status {{ $asset->maintenance_state === 'ok' ? '' : 'pending' }}">{{ $stateLabel[$asset->maintenance_state] }}</span><span class="td-sub">Berikutnya {{ \Illuminate\Support\Carbon::parse($asset->next_maintenance_due)->format('d M Y') }}</span>@else<span class="td-sub">Tanpa jadwal</span>@endif
+                    @foreach($asset->reminders as $reminder)<span class="status {{ $reminder['state'] === 'overdue' ? 'voided' : 'pending' }}">{{ $reminder['label'] }} {{ $reminder['state'] === 'overdue' ? 'lewat' : 'segera' }}</span><span class="td-sub">{{ \Illuminate\Support\Carbon::parse($reminder['date'])->format('d M Y') }}</span>@endforeach
+                    @if($asset->replace_hint)<span class="status pending" title="Biaya perawatan sudah mendekati harga beli">Pertimbangkan ganti</span>@endif
+                    @if($asset->frequent_repairs)<span class="status pending" title="3 kali servis berbiaya atau lebih dalam 180 hari">Sering diservis</span>@endif</td>
                 <td><div class="asset-row-actions">
                     @if(! $showDeleted && ! in_array($asset->status, ['disposed','deleted'], true))
                         <button class="sale-icon-action" type="button" data-open-asset="edit-asset-{{ $asset->id }}" title="Edit aset" aria-label="Edit aset {{ $asset->name }}"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="m16.5 3.5 4 4L8 20l-5 1 1-5Z"/></svg></button>
@@ -77,6 +83,9 @@
                 <label>Umur pakai (bulan)<input type="number" name="useful_life_months" required min="1" max="600" value="{{ $asset->useful_life_months }}" @readonly($financialLocked)></label>
                 <label>Nilai sisa<input type="number" name="salvage_value" min="0" step="1" value="{{ $asset->salvage_value }}" @readonly($financialLocked)></label>
                 <label>Servis tiap (hari)<input type="number" name="maintenance_interval_days" min="1" max="3650" value="{{ $asset->maintenance_interval_days }}"></label>
+                <label>Garansi pemasok sampai<input type="date" name="warranty_until" value="{{ $asset->warranty_until }}"></label>
+                <label>Pajak kendaraan jatuh tempo<input type="date" name="vehicle_tax_due" value="{{ $asset->vehicle_tax_due }}"></label>
+                <label>STNK / KIR berlaku sampai<input type="date" name="vehicle_permit_due" value="{{ $asset->vehicle_permit_due }}"></label>
                 <label class="wide-field">Catatan<textarea name="notes" maxlength="2000">{{ $asset->notes }}</textarea></label>
             </div>@if($financialLocked)<p class="muted" style="margin:12px 0 0;font-size:11px">Tanggal beli dan nilai perolehan dikunci karena sudah memiliki catatan akuntansi.</p>@endif<div class="sale-dialog-actions"><button type="button" class="btn btn-secondary" data-close-asset>Batal</button><button class="btn btn-primary">Simpan perubahan</button></div></form>
         </dialog>

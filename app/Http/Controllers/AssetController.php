@@ -22,14 +22,17 @@ class AssetController extends Controller
         $showDeleted = $request->boolean('show_deleted');
         $assetQuery = DB::table('business_assets')->where('tenant_id', $tenant->id);
         $showDeleted ? $assetQuery->where('status', 'deleted') : $assetQuery->where('status', '!=', 'deleted');
-        $assets = $assetQuery->orderByRaw("CASE status WHEN 'disposed' THEN 1 ELSE 0 END")->orderBy('name')->get()->map(function ($asset) use ($today) {
+        $stats = $this->maintenanceStats($tenant->id, $today);
+        $assets = $assetQuery->orderByRaw("CASE status WHEN 'disposed' THEN 1 ELSE 0 END")->orderBy('name')->get()->map(function ($asset) use ($today, $stats) {
+            $asset->maintenance_total = $stats[$asset->id]['total'] ?? 0;
+            $asset->recent_repairs = $stats[$asset->id]['recent'] ?? 0;
             $asset->maintenance_count = DB::table('asset_maintenance_records')->where('business_asset_id', $asset->id)->count();
             $asset->has_financial_history = (bool) $asset->acquisition_journal_entry_id || DB::table('asset_depreciation_entries')->where('business_asset_id', $asset->id)->exists();
 
             return $this->present($asset, $today);
         });
         $active = $assets->where('status', 'active');
-        $summary = ['count' => $active->count(),            'cost' => (float) $active->sum('purchase_cost'),            'bookValue' => (float) $active->sum('book_value'),            'dueSoon' => $active->filter(fn ($asset) => $asset->maintenance_state !== 'ok')->count()];
+        $summary = ['count' => $active->count(),            'cost' => (float) $active->sum('purchase_cost'),            'bookValue' => (float) $active->sum('book_value'),            'dueSoon' => $active->filter(fn ($asset) => $asset->maintenance_state !== 'ok' || $asset->reminders !== [])->count()];
         $deletedCount = DB::table('business_assets')->where('tenant_id', $tenant->id)->where('status', 'deleted')->count();
 
         return view('assets.index', ['assets' => $assets, 'summary' => $summary, 'categories' => self::CATEGORIES, 'showDeleted' => $showDeleted, 'deletedCount' => $deletedCount]);
@@ -39,11 +42,11 @@ class AssetController extends Controller
     {
         $tenant = $request->attributes->get('tenant');
         $outlet = $request->attributes->get('outlet');
-        $data = $request->validate(['name' => ['required', 'string', 'max:160'], 'category' => ['required', 'in:'.implode(',', array_keys(self::CATEGORIES))],            'serial_number' => ['nullable', 'string', 'max:128'], 'location' => ['nullable', 'string', 'max:160'],            'purchase_date' => ['required', 'date', 'before_or_equal:today'], 'purchase_cost' => ['required', 'numeric', 'min:0', 'max:99999999999999'],            'useful_life_months' => ['required', 'integer', 'min:1', 'max:600'], 'salvage_value' => ['nullable', 'numeric', 'min:0', 'lte:purchase_cost'],            'maintenance_interval_days' => ['nullable', 'integer', 'min:1', 'max:3650'], 'notes' => ['nullable', 'string', 'max:2000'],            'funding' => ['required', 'in:none,cash,bank_transfer,owner_equity']]);
+        $data = $request->validate([ 'warranty_until' => ['nullable', 'date'], 'vehicle_tax_due' => ['nullable', 'date'], 'vehicle_permit_due' => ['nullable', 'date'], 'name' => ['required', 'string', 'max:160'], 'category' => ['required', 'in:'.implode(',', array_keys(self::CATEGORIES))],            'serial_number' => ['nullable', 'string', 'max:128'], 'location' => ['nullable', 'string', 'max:160'],            'purchase_date' => ['required', 'date', 'before_or_equal:today'], 'purchase_cost' => ['required', 'numeric', 'min:0', 'max:99999999999999'],            'useful_life_months' => ['required', 'integer', 'min:1', 'max:600'], 'salvage_value' => ['nullable', 'numeric', 'min:0', 'lte:purchase_cost'],            'maintenance_interval_days' => ['nullable', 'integer', 'min:1', 'max:3650'], 'notes' => ['nullable', 'string', 'max:2000'],            'funding' => ['required', 'in:none,cash,bank_transfer,owner_equity']]);
         $now = now($tenant->timezone);
         $interval = $data['maintenance_interval_days'] ?? null;
         $assetId = (string) Str::uuid();
-        DB::table('business_assets')->insert(['id' => $assetId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'code' => $this->nextCode($tenant->id),            'name' => $data['name'], 'category' => $data['category'], 'serial_number' => $data['serial_number'] ?? null,            'location' => $data['location'] ?? null, 'purchase_date' => $data['purchase_date'], 'purchase_cost' => $data['purchase_cost'],            'useful_life_months' => $data['useful_life_months'], 'salvage_value' => $data['salvage_value'] ?? 0,            'maintenance_interval_days' => $interval,            'next_maintenance_due' => $interval ? Carbon::parse($data['purchase_date'])->addDays($interval)->toDateString() : null,            'status' => 'active', 'notes' => $data['notes'] ?? null, 'created_by_user_id' => auth()->id(),            'created_at' => $now, 'updated_at' => $now]);
+        DB::table('business_assets')->insert(['id' => $assetId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'code' => $this->nextCode($tenant->id),            'warranty_until' => $data['warranty_until'] ?? null, 'vehicle_tax_due' => $data['vehicle_tax_due'] ?? null, 'vehicle_permit_due' => $data['vehicle_permit_due'] ?? null, 'name' => $data['name'], 'category' => $data['category'], 'serial_number' => $data['serial_number'] ?? null,            'location' => $data['location'] ?? null, 'purchase_date' => $data['purchase_date'], 'purchase_cost' => $data['purchase_cost'],            'useful_life_months' => $data['useful_life_months'], 'salvage_value' => $data['salvage_value'] ?? 0,            'maintenance_interval_days' => $interval,            'next_maintenance_due' => $interval ? Carbon::parse($data['purchase_date'])->addDays($interval)->toDateString() : null,            'status' => 'active', 'notes' => $data['notes'] ?? null, 'created_by_user_id' => auth()->id(),            'created_at' => $now, 'updated_at' => $now]);
         if ($data['funding'] !== 'none') {
             DB::transaction(fn () => $this->postAcquisition($tenant, $outlet, $assetId, $data['funding'], $now), attempts: 3);
         }
@@ -64,7 +67,7 @@ class AssetController extends Controller
     public function update(Request $request, string $id): RedirectResponse
     {
         $tenant = $request->attributes->get('tenant');
-        $data = $request->validate(['name' => ['required', 'string', 'max:160'], 'category' => ['required', 'in:'.implode(',', array_keys(self::CATEGORIES))],            'serial_number' => ['nullable', 'string', 'max:128'], 'location' => ['nullable', 'string', 'max:160'],            'purchase_date' => ['required', 'date', 'before_or_equal:today'], 'purchase_cost' => ['required', 'numeric', 'min:0', 'max:99999999999999'],            'useful_life_months' => ['required', 'integer', 'min:1', 'max:600'], 'salvage_value' => ['nullable', 'numeric', 'min:0', 'lte:purchase_cost'],            'maintenance_interval_days' => ['nullable', 'integer', 'min:1', 'max:3650'], 'notes' => ['nullable', 'string', 'max:2000']]);
+        $data = $request->validate([ 'warranty_until' => ['nullable', 'date'], 'vehicle_tax_due' => ['nullable', 'date'], 'vehicle_permit_due' => ['nullable', 'date'], 'name' => ['required', 'string', 'max:160'], 'category' => ['required', 'in:'.implode(',', array_keys(self::CATEGORIES))],            'serial_number' => ['nullable', 'string', 'max:128'], 'location' => ['nullable', 'string', 'max:160'],            'purchase_date' => ['required', 'date', 'before_or_equal:today'], 'purchase_cost' => ['required', 'numeric', 'min:0', 'max:99999999999999'],            'useful_life_months' => ['required', 'integer', 'min:1', 'max:600'], 'salvage_value' => ['nullable', 'numeric', 'min:0', 'lte:purchase_cost'],            'maintenance_interval_days' => ['nullable', 'integer', 'min:1', 'max:3650'], 'notes' => ['nullable', 'string', 'max:2000']]);
         DB::transaction(function () use ($tenant, $id, $data) {
             $asset = DB::table('business_assets')->where('tenant_id', $tenant->id)->where('id', $id)->lockForUpdate()->first();
             abort_unless($asset && ! in_array($asset->status, ['disposed', 'deleted'], true), 404);
@@ -80,7 +83,7 @@ class AssetController extends Controller
                     $lastService = DB::table('asset_maintenance_records')->where('business_asset_id', $asset->id)->max('performed_at');
                     $dueDate = Carbon::parse($lastService ?: $data['purchase_date'])->addDays((int) $interval)->toDateString();
                 }
-            }            DB::table('business_assets')->where('id', $asset->id)->update(['name' => $data['name'], 'category' => $data['category'], 'serial_number' => $data['serial_number'] ?? null,                'location' => $data['location'] ?? null, 'purchase_date' => $data['purchase_date'],                'purchase_cost' => $data['purchase_cost'], 'useful_life_months' => $data['useful_life_months'],                'salvage_value' => $data['salvage_value'] ?? 0, 'maintenance_interval_days' => $interval,                'next_maintenance_due' => $dueDate, 'notes' => $data['notes'] ?? null, 'updated_at' => now($tenant->timezone)]);
+            }            DB::table('business_assets')->where('id', $asset->id)->update(['warranty_until' => $data['warranty_until'] ?? null, 'vehicle_tax_due' => $data['vehicle_tax_due'] ?? null, 'vehicle_permit_due' => $data['vehicle_permit_due'] ?? null, 'name' => $data['name'], 'category' => $data['category'], 'serial_number' => $data['serial_number'] ?? null,                'location' => $data['location'] ?? null, 'purchase_date' => $data['purchase_date'],                'purchase_cost' => $data['purchase_cost'], 'useful_life_months' => $data['useful_life_months'],                'salvage_value' => $data['salvage_value'] ?? 0, 'maintenance_interval_days' => $interval,                'next_maintenance_due' => $dueDate, 'notes' => $data['notes'] ?? null, 'updated_at' => now($tenant->timezone)]);
             DB::table('audit_logs')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $asset->outlet_id,                'actor_user_id' => auth()->id(), 'action' => 'asset.updated', 'subject_type' => 'business_asset', 'subject_id' => $asset->id,                'after' => json_encode(['name' => $data['name'], 'category' => $data['category']]), 'occurred_at' => now($tenant->timezone)]);
         }, attempts: 3);
 
@@ -201,38 +204,139 @@ class AssetController extends Controller
         $asset = DB::table('business_assets')->where('tenant_id', $tenant->id)->where('id', $id)->first();
         abort_unless($asset !== null, 404);
         $records = DB::table('asset_maintenance_records')->where('tenant_id', $tenant->id)->where('business_asset_id', $id)->orderByDesc('performed_at')->orderByDesc('created_at')->get();
+        $today = Carbon::now($tenant->timezone)->startOfDay();
+        $stats = $this->maintenanceStats($tenant->id, $today, $id);
+        $asset->maintenance_total = $stats[$id]['total'] ?? 0;
+        $asset->recent_repairs = $stats[$id]['recent'] ?? 0;
 
-        return view('assets.show', ['asset' => $this->present($asset, Carbon::now($tenant->timezone)->startOfDay()), 'records' => $records,            'depreciations' => DB::table('asset_depreciation_entries')->where('business_asset_id', $id)->orderByDesc('period')->get(),            'categories' => self::CATEGORIES, 'maintenanceCost' => (float) $records->sum('cost')]);
+        return view('assets.show', ['asset' => $this->present($asset, $today), 'records' => $records,            'depreciations' => DB::table('asset_depreciation_entries')->where('business_asset_id', $id)->orderByDesc('period')->get(),            'categories' => self::CATEGORIES, 'maintenanceCost' => (float) $records->sum('cost')]);
     }
 
     public function storeMaintenance(Request $request, string $id): RedirectResponse
     {
         $tenant = $request->attributes->get('tenant');
+        $outlet = $request->attributes->get('outlet');
         $asset = DB::table('business_assets')->where('tenant_id', $tenant->id)->where('id', $id)->first();
         abort_unless($asset && ! in_array($asset->status, ['disposed', 'deleted'], true), 404);
-        $data = $request->validate(['performed_at' => ['required', 'date', 'before_or_equal:today'], 'description' => ['required', 'string', 'max:500'],            'cost' => ['nullable', 'numeric', 'min:0', 'max:99999999999999'], 'performed_by' => ['nullable', 'string', 'max:160']]);
+        $data = $request->validate(['performed_at' => ['required', 'date', 'before_or_equal:today'], 'description' => ['required', 'string', 'max:500'],            'cost' => ['nullable', 'numeric', 'min:0', 'max:99999999999999'], 'performed_by' => ['nullable', 'string', 'max:160'],
+            'paid_from' => ['nullable', 'in:cash,bank_transfer,none']]);
         $now = now($tenant->timezone);
-        DB::transaction(function () use ($tenant, $asset, $data, $now) {
-            DB::table('asset_maintenance_records')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'business_asset_id' => $asset->id, 'performed_at' => $data['performed_at'],                'description' => $data['description'], 'cost' => $data['cost'] ?? 0, 'performed_by' => $data['performed_by'] ?? null,                'created_by_user_id' => auth()->id(), 'created_at' => $now, 'updated_at' => $now]);
+        $cost = round((float) ($data['cost'] ?? 0), 2);
+        $paidFrom = $data['paid_from'] ?? 'none';
+        DB::transaction(function () use ($tenant, $outlet, $asset, $data, $now, $cost, $paidFrom) {
+            $recordId = (string) Str::uuid();
+            $journalId = null;
+            if ($cost > 0 && $paidFrom !== 'none') {
+                AccountingPeriod::assertOpen($tenant->id, $data['performed_at']);
+                $expense = $this->systemAccount($tenant->id, '6070', 'Perawatan & perbaikan', 'expense', 'debit', $now);
+                $journalId = $this->postJournal($tenant, $outlet, 'MNT-'.$asset->code.'-'.Str::upper(Str::random(5)), $data['performed_at'], 'Perawatan '.$asset->name.': '.Str::limit($data['description'], 120, ''), 'asset_maintenance', $recordId, 'asset-maintenance:'.$recordId,
+                    [[$expense->id, $cost, 0], [$this->cashAccountId($tenant->id, $outlet->id, $paidFrom), 0, $cost]], $now, $paidFrom === 'cash');
+            }
+            DB::table('asset_maintenance_records')->insert(['id' => $recordId, 'tenant_id' => $tenant->id, 'business_asset_id' => $asset->id, 'performed_at' => $data['performed_at'],                'description' => $data['description'], 'cost' => $cost, 'performed_by' => $data['performed_by'] ?? null, 'journal_entry_id' => $journalId,
+                'created_by_user_id' => auth()->id(), 'created_at' => $now, 'updated_at' => $now]);
             if ($asset->maintenance_interval_days) {
                 $next = Carbon::parse($data['performed_at'])->addDays($asset->maintenance_interval_days)->toDateString();
                 if (! $asset->next_maintenance_due || $next > $asset->next_maintenance_due || $asset->next_maintenance_due <= $data['performed_at']) {
                     DB::table('business_assets')->where('id', $asset->id)->update(['next_maintenance_due' => $next, 'updated_at' => $now]);
                 }
             }
-        });
+        }, attempts: 3);
 
-        return back()->with('success', 'Riwayat perawatan dicatat.');
+        return back()->with('success', $cost > 0 && $paidFrom !== 'none' ? 'Riwayat perawatan dicatat dan biayanya masuk pembukuan.' : 'Riwayat perawatan dicatat.');
     }
 
     public function dispose(Request $request, string $id): RedirectResponse
     {
         $tenant = $request->attributes->get('tenant');
-        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500']]);
-        $updated = DB::table('business_assets')->where('tenant_id', $tenant->id)->where('id', $id)->whereNotIn('status', ['disposed', 'deleted'])->update(['status' => 'disposed', 'disposed_at' => now($tenant->timezone)->toDateString(), 'disposal_reason' => $data['reason'],            'next_maintenance_due' => null, 'updated_at' => now()]);
-        abort_unless($updated > 0, 422, 'Aset ini sudah dilepas.');
+        $outlet = $request->attributes->get('outlet');
+        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:500'], 'type' => ['nullable', 'in:sold,broken,lost,donated'], 'disposed_at' => ['nullable', 'date', 'before_or_equal:today'],
+            'proceeds' => ['nullable', 'numeric', 'min:0', 'max:99999999999999'], 'proceeds_to' => ['nullable', 'in:cash,bank_transfer']]);
+        $proceeds = round((float) ($data['proceeds'] ?? 0), 2);
+        $type = $data['type'] ?? null;
+        if ($proceeds > 0 && $type !== 'sold') {
+            throw ValidationException::withMessages(['proceeds' => 'Hasil penjualan hanya diisi untuk aset yang dijual.']);
+        }
+        DB::transaction(function () use ($tenant, $outlet, $id, $data, $proceeds, $type) {
+            $now = now($tenant->timezone);
+            $asset = DB::table('business_assets')->where('tenant_id', $tenant->id)->where('id', $id)->lockForUpdate()->first();
+            abort_unless($asset && ! in_array($asset->status, ['disposed', 'deleted'], true), 422, 'Aset ini sudah dilepas.');
+            $date = $data['disposed_at'] ?? $now->toDateString();
+            if ($date < $asset->purchase_date) {
+                throw ValidationException::withMessages(['disposed_at' => 'Tanggal pelepasan tidak boleh sebelum tanggal beli.']);
+            }
+            $journalId = null;
+            $cost = round((float) $asset->purchase_cost, 2);
+            if ($asset->acquisition_journal_entry_id && $cost > 0) {
+                $journalId = $this->postDisposal($tenant, $outlet, $asset, $date, $type, $proceeds, $data['proceeds_to'] ?? 'bank_transfer', $now);
+            } elseif ($proceeds > 0) {
+                throw ValidationException::withMessages(['proceeds' => 'Posting jurnal perolehan aset dulu sebelum mencatat hasil penjualan.']);
+            }
+            DB::table('business_assets')->where('id', $asset->id)->update(['status' => 'disposed', 'disposed_at' => $date, 'disposal_reason' => $data['reason'], 'disposal_type' => $type, 'disposal_proceeds' => $proceeds,
+                'disposal_journal_entry_id' => $journalId, 'next_maintenance_due' => null, 'updated_at' => $now]);
+        }, attempts: 3);
 
-        return back()->with('success', 'Aset ditandai sudah dilepas.');
+        return back()->with('success', 'Aset dilepas.'.(DB::table('business_assets')->where('id', $id)->value('disposal_journal_entry_id') ? ' Jurnal laba/rugi pelepasan sudah diposting.' : ''));
+    }
+
+    /**
+     * Jurnal pelepasan: Dr Akumulasi Penyusutan, Dr Kas/Bank (hasil jual), Dr Rugi atau Cr Laba pelepasan, Cr Aset Tetap.
+     * Penyusutan sampai bulan pelepasan harus sudah diposting agar nilai buku di jurnal benar.
+     */
+    private function postDisposal(object $tenant, object $outlet, object $asset, string $date, ?string $type, float $proceeds, string $proceedsTo, $now): string
+    {
+        $purchaseMonth = Carbon::parse($asset->purchase_date, $tenant->timezone)->startOfMonth();
+        $disposalMonth = Carbon::parse($date, $tenant->timezone)->startOfMonth();
+        $depreciable = round(max(0.0, (float) $asset->purchase_cost - (float) $asset->salvage_value), 2);
+        $entries = DB::table('asset_depreciation_entries')->where('business_asset_id', $asset->id);
+        if ((clone $entries)->where('period', '>', $disposalMonth->format('Y-m'))->exists()) {
+            throw ValidationException::withMessages(['disposed_at' => 'Penyusutan sudah diposting setelah tanggal itu. Pilih tanggal pelepasan yang lebih akhir.']);
+        }
+        $expected = $depreciable > 0 ? min((int) $asset->useful_life_months, (int) $purchaseMonth->diffInMonths($disposalMonth)) : 0;
+        if ((clone $entries)->count() < $expected) {
+            throw ValidationException::withMessages(['disposed_at' => 'Posting penyusutan sampai bulan '.$disposalMonth->format('Y-m').' dulu dari halaman daftar aset, lalu lepas asetnya.']);
+        }
+        AccountingPeriod::assertOpen($tenant->id, $date);
+        $cost = round((float) $asset->purchase_cost, 2);
+        $accumulated = round((float) (clone $entries)->sum('amount'), 2);
+        $book = round($cost - $accumulated, 2);
+        $lines = [];
+        $lines[] = [$this->systemAccount($tenant->id, '1590', 'Akumulasi Penyusutan', 'asset', 'credit', $now)->id, $accumulated, 0];
+        if ($proceeds > 0) {
+            $lines[] = [$this->cashAccountId($tenant->id, $outlet->id, $proceedsTo), $proceeds, 0];
+        }
+        $difference = round($proceeds - $book, 2);
+        if ($difference < 0) {
+            $lines[] = [$this->systemAccount($tenant->id, '6085', 'Rugi Pelepasan Aset', 'expense', 'debit', $now)->id, -$difference, 0];
+        } elseif ($difference > 0) {
+            $lines[] = [$this->systemAccount($tenant->id, '4050', 'Laba Pelepasan Aset', 'revenue', 'credit', $now)->id, 0, $difference];
+        }
+        $lines[] = [$this->systemAccount($tenant->id, '1500', 'Aset Tetap', 'asset', 'debit', $now)->id, 0, $cost];
+
+        return $this->postJournal($tenant, $outlet, 'DSP-'.$asset->code, $date, 'Pelepasan aset '.$asset->name.' ('.(['sold' => 'dijual', 'broken' => 'rusak', 'lost' => 'hilang', 'donated' => 'dihibahkan'][$type ?? ''] ?? 'dilepas').')', 'asset_disposal', $asset->id, 'asset-disposal:'.$asset->id, $lines, $now, $proceeds > 0 && $proceedsTo === 'cash');
+    }
+
+    /** @param  list<array{0: string, 1: float, 2: float}>  $lines  [account_id, debit, credit] */
+    private function postJournal(object $tenant, object $outlet, string $number, string $date, string $description, string $sourceType, string $sourceId, string $key, array $lines, $now, bool $linkOpenShift): string
+    {
+        $entryId = (string) Str::uuid();
+        $shift = $linkOpenShift ? DB::table('cash_shifts')->where('tenant_id', $tenant->id)->where('outlet_id', $outlet->id)->where('cashier_user_id', auth()->id())->where('status', 'open')->first() : null;
+        DB::table('journal_entries')->insert(['id' => $entryId, 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'entry_number' => $number, 'entry_date' => $date, 'status' => 'posted', 'description' => $description,
+            'source_type' => $sourceType, 'source_id' => $sourceId, 'idempotency_key' => $key, 'cash_shift_id' => $shift?->id, 'posted_at' => $now, 'posted_by_user_id' => auth()->id(), 'created_by_user_id' => auth()->id(), 'created_at' => $now, 'updated_at' => $now]);
+        foreach ($lines as [$accountId, $debit, $credit]) {
+            DB::table('journal_lines')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'journal_entry_id' => $entryId, 'account_id' => $accountId, 'description' => $description, 'debit' => $debit, 'credit' => $credit, 'created_at' => $now, 'updated_at' => $now]);
+        }
+
+        return $entryId;
+    }
+
+    private function cashAccountId(string $tenantId, string $outletId, string $funding): string
+    {
+        $account = DB::table('cash_accounts')->where('tenant_id', $tenantId)->where('outlet_id', $outletId)->where('type', $funding === 'cash' ? 'cash' : 'bank')->where('is_active', true)->first();
+        if (! $account || ! $account->chart_account_id) {
+            throw ValidationException::withMessages(['paid_from' => 'Akun kas atau bank belum disiapkan.']);
+        }
+
+        return (string) $account->chart_account_id;
     }
 
     /**     * Umur dan nilai buku garis lurus dihitung saat ditampilkan; belum ada jurnal penyusutan.     */
@@ -248,6 +352,19 @@ class AssetController extends Controller
         $asset->book_value = round((float) $asset->purchase_cost - $depreciable * $ratio, 2);
         $asset->accumulated = round($depreciable * $ratio, 2);
         $asset->life_used_percent = (int) round($ratio * 100);
+        $total = (float) ($asset->maintenance_total ?? 0);
+        $asset->replace_hint = $asset->status !== 'disposed' && (float) $asset->purchase_cost > 0 && $total >= (float) $asset->purchase_cost * 0.7;
+        $asset->frequent_repairs = $asset->status !== 'disposed' && (int) ($asset->recent_repairs ?? 0) >= 3;
+        $asset->reminders = [];
+        foreach (['warranty_until' => ['Garansi pemasok habis', 30], 'vehicle_tax_due' => ['Pajak kendaraan', 30], 'vehicle_permit_due' => ['STNK/KIR', 30]] as $column => [$label, $window]) {
+            if ($asset->status === 'disposed' || ! $asset->{$column}) {
+                continue;
+            }
+            $due = Carbon::parse($asset->{$column}, $today->timezone)->startOfDay();
+            if ($due->lte($today->copy()->addDays($window))) {
+                $asset->reminders[] = ['label' => $label, 'date' => $due->toDateString(), 'state' => $due->lt($today) ? 'overdue' : 'soon'];
+            }
+        }
         $asset->maintenance_state = 'ok';
         if ($asset->status !== 'disposed' && $asset->next_maintenance_due) {
             $due = Carbon::parse($asset->next_maintenance_due, $today->timezone)->startOfDay();
@@ -255,6 +372,20 @@ class AssetController extends Controller
         }
 
         return $asset;
+    }
+
+    /**
+     * Total biaya perawatan dan jumlah servis berbiaya 180 hari terakhir per aset.
+     *
+     * @return array<string, array{total: float, recent: int}>
+     */
+    private function maintenanceStats(string $tenantId, Carbon $today, ?string $assetId = null): array
+    {
+        $since = $today->copy()->subDays(180)->toDateString();
+        $rows = DB::table('asset_maintenance_records')->where('tenant_id', $tenantId)->when($assetId !== null, fn ($query) => $query->where('business_asset_id', $assetId))
+            ->groupBy('business_asset_id')->selectRaw('business_asset_id, SUM(cost) as total, SUM(CASE WHEN performed_at >= ? AND cost > 0 THEN 1 ELSE 0 END) as recent', [$since])->get();
+
+        return $rows->mapWithKeys(fn ($row) => [$row->business_asset_id => ['total' => (float) $row->total, 'recent' => (int) $row->recent]])->all();
     }
 
     private function systemAccount(string $tenantId, string $code, string $name, string $type, string $normal, $now): object
