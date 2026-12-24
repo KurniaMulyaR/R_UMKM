@@ -40,6 +40,46 @@ class AssetController extends Controller
         return view('assets.index', ['fiscalGroups' => DB::table('asset_fiscal_groups')->orderBy('life_years')->get(), 'threshold' => AssetRegistry::capitalizationThreshold($tenant->id), 'assets' => $assets, 'summary' => $summary, 'categories' => self::CATEGORIES, 'showDeleted' => $showDeleted, 'deletedCount' => $deletedCount]);
     }
 
+    public function report(Request $request): View
+    {
+        $tenant = $request->attributes->get('tenant');
+        $today = Carbon::now($tenant->timezone)->startOfDay();
+        $year = max(2000, min((int) $request->query('year', $today->year), $today->year + 1));
+        $stats = $this->maintenanceStats($tenant->id, $today);
+        $groups = DB::table('asset_fiscal_groups')->get()->keyBy('code');
+        $yearCosts = DB::table('asset_maintenance_records')->where('tenant_id', $tenant->id)->whereBetween('performed_at', [$year.'-01-01', $year.'-12-31'])
+            ->selectRaw('business_asset_id, SUM(cost) as total')->groupBy('business_asset_id')->pluck('total', 'business_asset_id');
+        $postedByAsset = DB::table('asset_depreciation_entries')->where('tenant_id', $tenant->id)->where('period', 'like', $year.'-%')
+            ->selectRaw('business_asset_id, SUM(amount) as total')->groupBy('business_asset_id')->pluck('total', 'business_asset_id');
+        $assets = DB::table('business_assets')->where('tenant_id', $tenant->id)->where('status', '!=', 'deleted')->orderBy('name')->get()->map(function ($asset) use ($today, $stats, $groups, $yearCosts, $postedByAsset, $year) {
+            $asset->maintenance_total = $stats[$asset->id]['total'] ?? 0;
+            $asset->recent_repairs = $stats[$asset->id]['recent'] ?? 0;
+            $asset = $this->present($asset, $today);
+            $asset->year_maintenance = (float) ($yearCosts[$asset->id] ?? 0);
+            $asset->year_commercial = (float) ($postedByAsset[$asset->id] ?? 0);
+            $group = $asset->fiscal_group ? $groups->get($asset->fiscal_group) : null;
+            $asset->year_fiscal = $group
+                ? AssetDepreciation::fiscalForYear((float) $asset->purchase_cost, $asset->purchase_date, (array) $group, $asset->depreciation_method ?? 'straight_line', $year)
+                : null;
+
+            return $asset;
+        });
+        $live = $assets->whereIn('status', ['active', 'inactive']);
+        $monthly = DB::table('asset_depreciation_entries')->where('tenant_id', $tenant->id)->where('period', 'like', $year.'-%')
+            ->selectRaw('period, SUM(amount) as total')->groupBy('period')->orderBy('period')->pluck('total', 'period');
+
+        return view('assets.report', [
+            'year' => $year,
+            'assets' => $assets,
+            'nearEnd' => $live->filter(fn ($asset) => $asset->life_used_percent >= 85)->sortByDesc('life_used_percent')->values(),
+            'idle' => $live->where('status', 'inactive')->values(),
+            'maintenanceRanking' => $assets->filter(fn ($asset) => $asset->year_maintenance > 0)->sortByDesc('year_maintenance')->values(),
+            'monthly' => $monthly,
+            'totals' => ['cost' => (float) $live->sum('purchase_cost'), 'bookValue' => (float) $live->sum('book_value'), 'commercial' => (float) $assets->sum('year_commercial'), 'fiscal' => (float) $assets->sum('year_fiscal'), 'unclassified' => $assets->whereNull('year_fiscal')->where('status', '!=', 'disposed')->count()],
+            'categories' => self::CATEGORIES,
+        ]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $tenant = $request->attributes->get('tenant');

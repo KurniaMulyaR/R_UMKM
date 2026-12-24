@@ -628,6 +628,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     });
     Route::middleware('role:owner,manager')->prefix('assets')->name('assets.')->group(function () {
         Route::get('/', [AssetController::class, 'index'])->name('index');
+        Route::get('/report', [AssetController::class, 'report'])->name('report');
         Route::post('/', [AssetController::class, 'store'])->name('store');
         Route::post('/depreciation', [AssetController::class, 'postDepreciation'])->name('depreciation.store');
         Route::post('/settings', [AssetController::class, 'saveSettings'])->name('settings.save');

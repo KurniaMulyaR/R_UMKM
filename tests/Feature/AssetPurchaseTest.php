@@ -156,4 +156,18 @@ class AssetPurchaseTest extends TestCase
         $this->assertEquals(12000000.0, round($declining, 2));
         $this->assertEquals(6000000.0, AssetDepreciation::fiscalForYear(12000000, '2026-01-05', $group1, 'declining_balance', 2026));
     }
+
+    public function test_asset_report_shows_book_value_fiscal_and_idle_assets(): void
+    {
+        $this->prepare();
+        $base = ['category' => 'equipment', 'purchase_date' => now()->startOfYear()->toDateString(), 'purchase_cost' => 12000000, 'useful_life_months' => 48, 'salvage_value' => 0, 'funding' => 'none'];
+        $this->post(route('assets.store'), ['name' => 'Komputer Kasir', 'fiscal_group' => 'group1'] + $base)->assertSessionHasNoErrors();
+        $this->post(route('assets.store'), ['name' => 'Mesin Cadangan'] + $base)->assertSessionHasNoErrors();
+        $idle = DB::table('business_assets')->where('name', 'Mesin Cadangan')->first();
+        $this->patch(route('assets.status', $idle->id))->assertRedirect();
+
+        $this->get(route('assets.report'))->assertOk()
+            ->assertSee('Komputer Kasir')->assertSee('Rp 3.000.000')->assertSee('Mesin Cadangan')
+            ->assertSee('Aset menganggur')->assertSee('belum punya kelompok fiskal');
+    }
 }
