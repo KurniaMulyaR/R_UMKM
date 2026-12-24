@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Support\AiPurchaseDrafter;
 use App\Support\PriceAdvisor;
 use App\Support\ProductMatcher;
+use App\Support\StockBatches;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -47,7 +48,7 @@ class PurchaseScanController extends Controller
 
         $units = DB::table('units')->where('tenant_id', $tenant->id)->orderBy('name')->get(['id', 'name', 'symbol']);
 
-        return view('purchasing.scan-review', ['scan' => $scan, 'suppliers' => $suppliers, 'catalog' => $catalog, 'units' => $units, 'newProduct' => self::NEW_PRODUCT]);
+        return view('purchasing.scan-review', ['scan' => $scan, 'suppliers' => $suppliers, 'catalog' => $catalog, 'units' => $units, 'categories' => DB::table('product_categories')->where('tenant_id', $tenant->id)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name']), 'newProduct' => self::NEW_PRODUCT]);
     }
 
     public function create(Request $request, PurchasingController $purchasing): RedirectResponse
@@ -59,6 +60,7 @@ class PurchaseScanController extends Controller
             'receive_now' => ['nullable', 'boolean'], 'items' => ['required', 'array', 'min:1', 'max:100'], 'items.*.include' => ['nullable', 'boolean'], 'items.*.variant_id' => ['nullable', 'string', 'max:40'],
             'items.*.name' => ['nullable', 'string', 'max:160'], 'items.*.quantity' => ['nullable', 'numeric', 'gt:0', 'max:999999'], 'items.*.unit_cost' => ['nullable', 'numeric', 'min:0', 'max:99999999999'],
             'items.*.new_name' => ['nullable', 'string', 'max:160'], 'items.*.new_unit_id' => ['nullable', 'uuid'], 'items.*.new_price' => ['nullable', 'numeric', 'min:0', 'max:99999999999'],
+            'items.*.new_category_id' => ['nullable', 'uuid'], 'items.*.new_sku' => ['nullable', 'string', 'max:80'], 'items.*.new_barcode' => ['nullable', 'string', 'max:128'],
             'items.*.batch_number' => ['nullable', 'string', 'max:64'], 'items.*.expires_on' => ['nullable', 'date_format:Y-m-d'],
         ]);
         abort_unless(DB::table('suppliers')->where('tenant_id', $tenant->id)->where('id', $data['supplier_id'])->exists(), 404);
@@ -134,15 +136,34 @@ class PurchaseScanController extends Controller
         if (DB::table('products')->where('tenant_id', $tenant->id)->whereNull('deleted_at')->whereRaw('lower(name) = ?', [mb_strtolower($name)])->exists()) {
             throw ValidationException::withMessages(['items' => "Produk \"$name\" sudah ada. Pilih dari daftar produk, jangan dibuat ulang."]);
         }
+        $categoryName = null;
+        if (filled($row['new_category_id'] ?? null)) {
+            $categoryName = DB::table('product_categories')->where('tenant_id', $tenant->id)->where('id', $row['new_category_id'])->whereNull('deleted_at')->value('name');
+            abort_unless($categoryName !== null, 422, 'Kategori produk tidak ditemukan.');
+        }
+        $sku = trim((string) ($row['new_sku'] ?? '')) ?: 'SKU-'.Str::upper(Str::random(8));
+        if (DB::table('products')->where('tenant_id', $tenant->id)->where('sku', $sku)->exists()) {
+            throw ValidationException::withMessages(['items' => "SKU $sku sudah dipakai produk lain."]);
+        }
+        $barcode = trim((string) ($row['new_barcode'] ?? ''));
+        if ($barcode !== '' && DB::table('product_barcodes')->where('tenant_id', $tenant->id)->where('barcode', $barcode)->exists()) {
+            throw ValidationException::withMessages(['items' => "Barcode $barcode sudah dipakai produk lain."]);
+        }
+        $trackBatch = StockBatches::categoryRequiresExpiry($categoryName);
         $productId = (string) Str::uuid();
         $variantId = (string) Str::uuid();
-        $sku = 'SKU-'.Str::upper(Str::random(8));
         $cost = (float) $row['unit_cost'];
-        DB::table('products')->insert(['id' => $productId, 'tenant_id' => $tenant->id, 'category_id' => null, 'base_unit_id' => $row['new_unit_id'], 'sku' => $sku, 'name' => $name, 'product_type' => 'stocked', 'track_stock' => true, 'track_batch' => false,
+        DB::table('products')->insert(['id' => $productId, 'tenant_id' => $tenant->id, 'category_id' => $row['new_category_id'] ?? null, 'base_unit_id' => $row['new_unit_id'], 'sku' => $sku, 'name' => $name, 'product_type' => 'stocked', 'track_stock' => true, 'track_batch' => false,
             'show_in_product_stock' => true, 'allow_negative_stock' => false, 'is_weighed' => false, 'is_serialized' => false, 'min_stock' => 0, 'is_favorite' => false, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
         DB::table('product_variants')->insert(['id' => $variantId, 'tenant_id' => $tenant->id, 'product_id' => $productId, 'name' => 'Default', 'sku' => $sku, 'cost_price' => $cost, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
         DB::table('product_prices')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'product_variant_id' => $variantId, 'outlet_id' => $outlet->id, 'unit_id' => $row['new_unit_id'], 'price_type' => 'retail', 'price' => $row['new_price'], 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
         DB::table('stock_balances')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'product_variant_id' => $variantId, 'quantity_on_hand' => 0, 'inventory_value' => 0, 'average_cost' => $cost, 'version' => 0, 'created_at' => $now, 'updated_at' => $now]);
+        if ($barcode !== '') {
+            DB::table('product_barcodes')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'product_variant_id' => $variantId, 'unit_id' => $row['new_unit_id'], 'barcode' => $barcode, 'type' => 'internal', 'is_primary' => true, 'created_at' => $now, 'updated_at' => $now]);
+        }
+        if ($trackBatch) {
+            StockBatches::enable($tenant->id, $productId, $now);
+        }
 
         return $variantId;
     }

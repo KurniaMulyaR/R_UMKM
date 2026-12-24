@@ -24,7 +24,10 @@
                     <div style="margin-top:6px;font-size:12px"><small class="muted">Bila "Buat produk baru":</small>
                         <input name="items[{{ $i }}][new_name]" value="{{ old("items.$i.new_name", $line['name']) }}" maxlength="160" placeholder="Nama produk" style="width:100%">
                         <select name="items[{{ $i }}][new_unit_id]">@foreach($units as $unit)<option value="{{ $unit->id }}" @selected(old("items.$i.new_unit_id", $line['new_unit_id']) === $unit->id)>{{ $unit->name }} ({{ $unit->symbol }})</option>@endforeach</select>
-                        <input type="number" step="any" min="0" name="items[{{ $i }}][new_price]" value="{{ old("items.$i.new_price", $line['new_price']) }}" placeholder="Harga jual" style="width:110px"></div></td>
+                        <input type="number" step="any" min="0" name="items[{{ $i }}][new_price]" value="{{ old("items.$i.new_price", $line['new_price']) }}" placeholder="Harga jual" style="width:110px">
+                        <select name="items[{{ $i }}][new_category_id]"><option value="">Tanpa kategori</option>@foreach($categories as $category)<option value="{{ $category->id }}" @selected(old("items.$i.new_category_id") === $category->id)>{{ $category->name }}</option>@endforeach</select>
+                        <input name="items[{{ $i }}][new_sku]" value="{{ old("items.$i.new_sku") }}" maxlength="80" placeholder="SKU (kosong = otomatis)" style="width:150px">
+                        <input name="items[{{ $i }}][new_barcode]" value="{{ old("items.$i.new_barcode") }}" maxlength="128" placeholder="Barcode (opsional)" style="width:150px"></div></td>
                 <td class="text-right"><input type="number" step="any" min="0" name="items[{{ $i }}][quantity]" value="{{ old("items.$i.quantity", $line['quantity']) }}" style="width:90px"></td>
                 <td class="text-right"><input type="number" step="any" min="0" name="items[{{ $i }}][unit_cost]" value="{{ old("items.$i.unit_cost", $line['unit_cost']) }}" style="width:120px"></td>
                 <td><input type="date" name="items[{{ $i }}][expires_on]" value="{{ old("items.$i.expires_on") }}"><input name="items[{{ $i }}][batch_number]" value="{{ old("items.$i.batch_number") }}" placeholder="No. batch" maxlength="64" style="width:100px"></td>

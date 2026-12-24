@@ -215,6 +215,28 @@ class PurchaseScanTest extends TestCase
         $this->assertSame(0, DB::table('purchase_orders')->count());
     }
 
+    public function test_new_product_takes_category_sku_and_barcode_and_rejects_duplicates(): void
+    {
+        $this->prepare();
+        $unitId = (string) DB::table('units')->value('id');
+        $this->post(route('products.categories.store'), ['category_name' => 'Minuman'])->assertSessionHasNoErrors();
+        $categoryId = (string) DB::table('product_categories')->where('name', 'Minuman')->value('id');
+        $row = fn (array $extra) => ['include' => 1, 'name' => 'Sirup', 'variant_id' => '__new__', 'quantity' => 6, 'unit_cost' => 9000, 'new_name' => 'Sirup Mawar', 'new_unit_id' => $unitId, 'new_price' => 12000] + $extra;
+
+        $this->post(route('purchasing.scan.create'), ['supplier_id' => $this->supplierId, 'items' => [$row(['new_category_id' => $categoryId, 'new_sku' => 'SRP-01', 'new_barcode' => '8991234567890'])]])->assertSessionHasNoErrors();
+
+        $product = DB::table('products')->where('name', 'Sirup Mawar')->first();
+        $this->assertSame($categoryId, $product->category_id);
+        $this->assertSame('SRP-01', $product->sku);
+        $this->assertTrue((bool) $product->track_batch);
+        $this->assertSame(1, DB::table('product_barcodes')->where('barcode', '8991234567890')->count());
+
+        $this->post(route('purchasing.scan.create'), ['supplier_id' => $this->supplierId, 'items' => [$row(['new_name' => 'Sirup Melon', 'new_sku' => 'SRP-01'])]])->assertSessionHasErrors('items');
+        $this->post(route('purchasing.scan.create'), ['supplier_id' => $this->supplierId, 'items' => [$row(['new_name' => 'Sirup Melon', 'new_barcode' => '8991234567890'])]])->assertSessionHasErrors('items');
+        $this->assertSame(1, DB::table('purchase_orders')->count());
+        $this->assertNull(DB::table('products')->where('name', 'Sirup Melon')->first());
+    }
+
     public function test_new_product_requires_name_unit_and_price(): void
     {
         $this->prepare();
