@@ -45,7 +45,7 @@ class RestockAdvisor
         $lastYear = $seasonal ? self::lastYearSales($tenant->id, $outletId, $ids, $today, $upcomingDays, $windowDays) : [];
         $primarySuppliers = DB::table('suppliers')->where('tenant_id', $tenant->id)->where('is_active', true)->whereNull('deleted_at')->whereIn('id', $variants->pluck('primary_supplier_id')->filter()->unique()->all())->pluck('name', 'id');
         $purchases = DB::table('purchase_order_items')->join('purchase_orders', 'purchase_orders.id', '=', 'purchase_order_items.purchase_order_id')->join('suppliers', 'suppliers.id', '=', 'purchase_orders.supplier_id')
-            ->where('purchase_orders.tenant_id', $tenant->id)->where('purchase_orders.status', '!=', 'cancelled')->where('suppliers.is_active', true)->whereNull('suppliers.deleted_at')->whereIn('purchase_order_items.product_variant_id', $ids)
+            ->where('purchase_orders.tenant_id', $tenant->id)->whereIn('purchase_orders.status', SupplierPrices::COUNTED_STATUSES)->where('suppliers.is_active', true)->whereNull('suppliers.deleted_at')->whereIn('purchase_order_items.product_variant_id', $ids)
             ->orderByDesc('purchase_orders.created_at')->get(['purchase_order_items.product_variant_id as id', 'purchase_order_items.unit_cost', 'suppliers.id as supplier_id', 'suppliers.name as supplier_name']);
         $lastPurchase = $purchases->unique('id')->keyBy('id');
         $lastFromSupplier = $purchases->unique(fn ($row) => $row->id.'|'.$row->supplier_id)->keyBy(fn ($row) => $row->id.'|'.$row->supplier_id);

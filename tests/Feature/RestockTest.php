@@ -251,6 +251,20 @@ class RestockTest extends TestCase
         $this->assertEquals(10.8, $row['cheaper']['saving_percent']);
     }
 
+    public function test_draft_purchase_orders_do_not_set_last_price_or_supplier(): void
+    {
+        $this->prepare(8, 10, 4);
+        $this->post(route('purchasing.store'), ['supplier_id' => $this->supplierId, 'items' => [['variant_id' => $this->variantId, 'quantity' => 1, 'unit_cost' => 9999]]])->assertSessionHasNoErrors();
+        DB::table('purchase_orders')->update(['status' => 'cancelled']);
+        $this->post(route('purchasing.store'), ['supplier_id' => $this->supplierId, 'items' => [['variant_id' => $this->variantId, 'quantity' => 1, 'unit_cost' => 7777]]])->assertSessionHasNoErrors();
+
+        $row = $this->suggestions()[0];
+
+        $this->assertNull($row['supplier_id']);
+        $this->assertEquals(6000.0, $row['unit_cost']);
+        $this->assertSame([], $row['offers']);
+    }
+
     public function test_cheaper_offer_needs_three_percent_saving(): void
     {
         $offers = [['supplier_id' => 'b', 'supplier_name' => 'B', 'unit_cost' => 98.0], ['supplier_id' => 'a', 'supplier_name' => 'A', 'unit_cost' => 100.0]];

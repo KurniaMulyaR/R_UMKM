@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
  */
 class SupplierPrices
 {
-    private const COUNTED_STATUSES = ['ordered', 'partially_received', 'received'];
+    public const COUNTED_STATUSES = ['ordered', 'partially_received', 'received'];
 
     /**
      * @param  list<string>|null  $variantIds  null berarti semua produk usaha ini
