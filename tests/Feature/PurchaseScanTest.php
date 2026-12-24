@@ -244,6 +244,32 @@ class PurchaseScanTest extends TestCase
         $this->assertSame(1, DB::table('products')->count());
     }
 
+    public function test_supplier_price_history_ignores_drafts_and_flags_price_changes(): void
+    {
+        $this->prepare();
+        $this->post(route('purchasing.store'), ['supplier_id' => $this->supplierId, 'items' => [['variant_id' => $this->variantId, 'quantity' => 1, 'unit_cost' => 5000]]])->assertSessionHasNoErrors();
+        $this->assertCount(0, \App\Support\SupplierPrices::forVariants((string) DB::table('tenants')->value('id'), [$this->variantId]));
+
+        $this->post(route('purchasing.scan.create'), ['supplier_id' => $this->supplierId, 'receive_now' => 1,
+            'items' => [['include' => 1, 'name' => 'Teh', 'variant_id' => $this->variantId, 'quantity' => 10, 'unit_cost' => 6000]]])->assertSessionHasNoErrors();
+        $history = \App\Support\SupplierPrices::forVariants((string) DB::table('tenants')->value('id'), [$this->variantId]);
+        $this->assertCount(1, $history);
+        $this->assertEquals(6000.0, $history[0]->last_cost);
+
+        Http::fake(['api.anthropic.com/*' => Http::response($this->toolUse(['pemasok' => 'Agen Teh Sejahtera', 'item' => [['nama' => 'Teh Botol 450ml', 'jumlah' => 5, 'satuan' => 'pcs', 'harga_satuan' => 7200]]]))]);
+        $this->post(route('purchasing.scan'), ['text' => 'nota']);
+        $this->assertStringContainsString('naik 20%', session('purchase_scan')['lines'][0]['note']);
+
+        $this->get(route('products.edit', DB::table('products')->value('id')))->assertOk()->assertSee('Harga beli per pemasok')->assertSee('Agen Teh Sejahtera');
+    }
+
+    public function test_small_price_change_has_no_note(): void
+    {
+        $this->assertNull(\App\Support\SupplierPrices::changeNote(6000.0, 6200.0));
+        $this->assertNull(\App\Support\SupplierPrices::changeNote(null, 6200.0));
+        $this->assertStringContainsString('turun 10%', (string) \App\Support\SupplierPrices::changeNote(6000.0, 5400.0));
+    }
+
     public function test_review_without_scan_redirects_back(): void
     {
         $this->prepare();

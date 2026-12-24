@@ -6,6 +6,7 @@ use App\Support\AiPurchaseDrafter;
 use App\Support\PriceAdvisor;
 use App\Support\ProductMatcher;
 use App\Support\StockBatches;
+use App\Support\SupplierPrices;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -179,6 +180,7 @@ class PurchaseScanController extends Controller
         $catalog = $this->catalog($tenantId);
         $aliases = $supplier === null ? [] : DB::table('purchase_item_aliases')->where('tenant_id', $tenantId)->where('supplier_id', $supplier['id'])->pluck('product_variant_id', 'alias')->all();
         $packs = collect($catalog)->pluck('pack', 'id');
+        $history = $supplier === null ? collect() : SupplierPrices::forVariants($tenantId, array_column($catalog, 'id'))->where('supplier_id', $supplier['id'])->keyBy('variant_id');
         $units = DB::table('units')->where('tenant_id', $tenantId)->orderBy('name')->get(['id', 'name', 'symbol']);
         $lines = [];
         foreach ($draft['lines'] as $line) {
@@ -197,6 +199,8 @@ class PurchaseScanController extends Controller
             }
             $guessedUnit = $units->first(fn ($unit) => mb_strtolower((string) $unit->symbol) === $line['unit'] || mb_strtolower((string) $unit->name) === $line['unit'])
                 ?? $units->first(fn ($unit) => mb_strtolower((string) $unit->symbol) === 'pcs') ?? $units->first();
+            $priceNote = $variantId !== null ? SupplierPrices::changeNote($history->get($variantId)?->last_cost, (float) $unitCost) : null;
+            $note = trim(($note ?? '').' '.($priceNote ?? '')) ?: null;
             $lines[] = ['name' => $line['name'], 'unit' => $line['unit'], 'quantity' => $quantity, 'unit_cost' => $unitCost, 'variant_id' => $variantId, 'candidates' => $candidates, 'note' => $note,
                 'new_unit_id' => $guessedUnit?->id, 'new_price' => $unitCost > 0 ? PriceAdvisor::roundUp($unitCost * 1.25) : 0];
         }

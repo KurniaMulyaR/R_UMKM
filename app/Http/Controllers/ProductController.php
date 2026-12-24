@@ -237,7 +237,9 @@ class ProductController extends Controller
 
         $suppliers = DB::table('suppliers')->where('tenant_id', $tenant->id)->where('is_active', true)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name']);
 
-        return view('products.edit', compact('product', 'variant', 'price', 'barcode', 'categories', 'units', 'suppliers'));
+        $supplierPrices = \App\Support\SupplierPrices::forVariants($tenant->id, [$variant->id])->sortBy('last_cost')->values();
+
+        return view('products.edit', compact('product', 'variant', 'price', 'barcode', 'categories', 'units', 'suppliers', 'supplierPrices'));
     }
 
     public function update(Request $request, string $id): RedirectResponse
