@@ -148,6 +148,9 @@ Route::middleware(['auth', 'platform', 'platform.2fa', 'platform.access'])->pref
     Route::get('/tickets/{ticketId}', [PlatformTicketController::class, 'show'])->name('tickets.show');
     Route::post('/tickets/{ticketId}/reply', [PlatformTicketController::class, 'reply'])->name('tickets.reply');
     Route::post('/tickets/{ticketId}/status', [PlatformTicketController::class, 'setStatus'])->name('tickets.status');
+    Route::get('/layanan-situs', [\App\Http\Controllers\PlatformSiteServiceController::class, 'index'])->name('tickets.site-services');
+    Route::get('/layanan-situs/{id}', [\App\Http\Controllers\PlatformSiteServiceController::class, 'show'])->name('tickets.site-services.show');
+    Route::post('/layanan-situs/{id}', [\App\Http\Controllers\PlatformSiteServiceController::class, 'update'])->name('tickets.site-services.update');
 });
 
 Route::middleware(['auth', 'tenant'])->group(function () {
@@ -461,6 +464,13 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/domains', [$controller, 'addDomain'])->name('domains.store');
         Route::post('/domains/{id}/check', [$controller, 'checkDomain'])->name('domains.check');
         Route::delete('/domains/{id}', [$controller, 'removeDomain'])->name('domains.destroy');
+        $services = \App\Http\Controllers\SiteServiceController::class;
+        Route::get('/layanan', [$services, 'index'])->name('services');
+        Route::post('/layanan/saran-seo', [$services, 'suggest'])->middleware('throttle:6,60')->name('services.suggest');
+        Route::post('/layanan/saran-seo/simpan', [$services, 'apply'])->name('services.apply');
+        Route::post('/layanan/permintaan', [$services, 'requestService'])->middleware('throttle:10,60')->name('services.request');
+        Route::post('/layanan/permintaan/{id}/batal', [$services, 'cancel'])->whereUuid('id')->name('services.cancel');
+        Route::put('/layanan/domain/{id}', [$services, 'domainDetails'])->whereUuid('id')->name('services.domain');
     });
     Route::middleware('role:owner')->prefix('sorotan')->name('spotlight.')->group(function () {
         $c = \App\Http\Controllers\SpotlightController::class;

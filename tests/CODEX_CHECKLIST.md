@@ -147,6 +147,7 @@ Perintah per file: `php artisan test --compact tests/Feature/<Nama>.php`. Ketera
 | [ ] | 79 | AssetDamageReportTest | 3 | BARU | PRD 4M: laporan kerusakan aset dari karyawan (PIN absensi, foto) jadi tugas servis; migrasi 2027_01_08_000001; AttendanceController::reportDamage. Jalankan juga AttendanceTest dan CashierRoleAccessTest. |
 | [ ] | 80 | AssetServiceReminderTest | 4 | BARU | PRD 4M: pengingat servis aset lewat WhatsApp ke penanggung jawab (reminders:send tipe asset, tombol manual, kolom whatsapp_settings reminder_asset_*, termasuk garansi/pajak/STNK-KIR); migrasi 2027_01_09_000001 dan 2027_01_11_000001. Jalankan juga WhatsAppReminderTest dan InboxTest/InboxChannelsTest (form pengaturan berubah). |
 | [ ] | 81 | AssetStocktakeTest | 4 | BARU | PRD 4M: label QR aset (CDN qrcode seperti portal) dan opname berkala dengan pindai kamera/ketik kode (AssetStocktakeController; migrasi 2027_01_10_000001). Jalankan juga CashierRoleAccessTest. |
+| [ ] | 82 | SiteServicesTest | 8 | BARU | PRD 4I: Layanan SEO & domain: saran teks AI (disetujui dulu, tidak menimpa deskripsi), permintaan beli domain dengan identitas terenkripsi dan dihapus saat selesai, permintaan bantuan SEO, tanggal kedaluwarsa domain, daftar permintaan di panel master (migrasi 2027_01_12_000001). Jalankan juga CashierRoleAccessTest, FeatureHubTest bila ada. |
 | [ ] | 74 | PurchaseScanTest | 16 | BARU | OCR nota pembelian ke draf PO (+ terima langsung dari nota, buat produk baru dari baris tak cocok; PurchasingController::approveOrder/receiveOrder diekstrak dari approve/receive): ProductMatcher, AiPurchaseDrafter::sanitize, review, alias, nota ganda, konversi kemasan; migrasi 2027_01_03_000001 (kolom nota di purchase_orders + tabel purchase_item_aliases) |
 | [x] | 63 | tests/Unit/ExampleTest | 1 | lama | Termasuk full suite terbaru yang hijau: 401 lulus. |
 | [x] | 64 | tests/frontend/clientTransactionId.test.js | - | lama | 4/4 lolos dengan Node 22. |
@@ -195,7 +196,7 @@ Perubahan sejak putaran lalu: AnomalyDetector, PriceAdvisor, halaman Temuan & sa
 | [ ] | H2 | `php artisan test --compact tests/Feature/AiAssistantTest.php tests/Feature/CashierRoleAccessTest.php tests/Feature/SalesDocumentsTest.php tests/Feature/SalesPpnTest.php tests/Feature/VoidCreditSaleTest.php tests/Feature/ShiftOtherCashMovementsTest.php` | regresi tool AI, role, penjualan, void, kas |
 | [ ] | H3 | `php artisan test --compact tests/Feature/ExpenseDraftTest.php tests/Feature/ExpenseTest.php` | 5 test baru + regresi pengeluaran (cek nama file ExpenseTest bila berbeda) |
 | [ ] | H3b | `php artisan test --compact tests/Feature/PurchaseScanTest.php tests/Feature/PurchasingTest.php` | 16 test baru + regresi PO (+ ProductVariantUnitTest karena halaman edit produk kini memuat harga per pemasok) (receive/approve diekstrak, jalankan juga PurchasingTest, PurchaseReturnAndReportTest, BatchExpiryTest) (cek nama file PurchasingTest bila berbeda; createDraftOrder menerima kolom nota) |
-| [ ] | H4 | `php artisan test --compact` | suite penuh, target 475 test hijau |
+| [ ] | H4 | `php artisan test --compact` | suite penuh, target 483 test hijau |
 
 ## Ringkasan hasil (diisi Codex)
 

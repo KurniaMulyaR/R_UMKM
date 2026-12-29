@@ -60,7 +60,7 @@
 
 <div class="card form-card" style="margin-bottom:20px"><h2>Skor SEO: {{ $seo['score'] }}/100</h2>
     <ul>@foreach($seo['items'] as $item)<li>{{ $item['ok'] ? '✓' : '✗' }} {{ $item['text'] }}</li>@endforeach</ul>
-    <p class="optional">Sitemap: {{ $publicUrl }}/sitemap.xml. Setelah halaman terbit, daftarkan alamat itu secara manual di Google Search Console; panduan integrasi otomatis belum tersedia.</p></div>
+    <p class="optional">Sitemap: {{ $publicUrl }}/sitemap.xml. Panduan Google dan saran teks dari AI ada di <a href="{{ route('site.services') }}">Layanan SEO &amp; domain</a>.</p></div>
 
 <div class="card form-card" style="margin-bottom:20px"><h2>Statistik 30 hari terakhir</h2>
     <p>Kunjungan: <b>{{ number_format($stats['visits']) }}</b> · Klik WhatsApp: <b>{{ number_format($stats['wa_clicks']) }}</b></p>
