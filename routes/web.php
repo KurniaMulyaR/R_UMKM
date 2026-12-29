@@ -631,6 +631,13 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::middleware('role:owner,manager')->prefix('assets')->name('assets.')->group(function () {
         Route::get('/', [AssetController::class, 'index'])->name('index');
         Route::get('/report', [AssetController::class, 'report'])->name('report');
+        Route::get('/labels', [\App\Http\Controllers\AssetStocktakeController::class, 'labels'])->name('labels');
+        Route::get('/stocktakes', [\App\Http\Controllers\AssetStocktakeController::class, 'index'])->name('stocktakes.index');
+        Route::post('/stocktakes', [\App\Http\Controllers\AssetStocktakeController::class, 'store'])->name('stocktakes.store');
+        Route::get('/stocktakes/{id}', [\App\Http\Controllers\AssetStocktakeController::class, 'show'])->name('stocktakes.show');
+        Route::post('/stocktakes/{id}/scan', [\App\Http\Controllers\AssetStocktakeController::class, 'scan'])->middleware('throttle:120,1')->name('stocktakes.scan');
+        Route::post('/stocktakes/{id}/items/{itemId}', [\App\Http\Controllers\AssetStocktakeController::class, 'updateItem'])->name('stocktakes.item');
+        Route::post('/stocktakes/{id}/complete', [\App\Http\Controllers\AssetStocktakeController::class, 'complete'])->name('stocktakes.complete');
         Route::get('/damage-reports', [AssetController::class, 'damageReports'])->name('damage.index');
         Route::get('/damage-reports/{reportId}/photo', [AssetController::class, 'damagePhoto'])->name('damage.photo');
         Route::post('/damage-reports/{reportId}/take', [AssetController::class, 'takeDamage'])->name('damage.take');

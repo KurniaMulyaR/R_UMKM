@@ -39,6 +39,8 @@ class CashierRoleAccessTest extends TestCase
         foreach ([
             fn () => $this->get(route('assets.report')),
             fn () => $this->get(route('assets.damage.index')),
+            fn () => $this->get(route('assets.labels')),
+            fn () => $this->post(route('assets.stocktakes.store'), []),
             fn () => $this->post(route('assets.damage.take', $missingId)),
             fn () => $this->get(route('assets.attachments.show', [$missingId, $missingId])),
             fn () => $this->get(route('payroll.index')),
