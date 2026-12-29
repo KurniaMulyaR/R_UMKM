@@ -7,6 +7,7 @@ use App\Support\CsvDownload;
 use App\Support\CsvTable;
 use App\Support\CustomerImport;
 use App\Support\ProductImport;
+use App\Support\XlsxReader;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -44,9 +45,17 @@ class DataTransferController extends Controller
     {
         abort_unless(isset(self::TYPES[$type]), 404);
         $tenant = $request->attributes->get('tenant');
-        $request->validate(['file' => ['required', 'file', 'mimes:csv,txt', 'max:2048']], ['file.required' => 'Pilih file CSV dulu.', 'file.mimes' => 'File harus berformat CSV (simpan dari Excel dengan "CSV UTF-8").', 'file.max' => 'Ukuran file maksimal 2 MB.']);
+        $request->validate(['file' => ['required', 'file', 'mimes:csv,txt,xlsx', 'max:2048']], ['file.required' => 'Pilih file CSV atau Excel (.xlsx) dulu.', 'file.mimes' => 'File harus berformat CSV atau Excel (.xlsx).', 'file.max' => 'Ukuran file maksimal 2 MB.']);
         $aliases = $this->importer($type)::ALIASES;
-        $table = CsvTable::read($request->file('file')->getRealPath(), $aliases);
+        $source = $request->file('file')->getRealPath();
+        $temporary = strtolower($request->file('file')->getClientOriginalExtension()) === 'xlsx' ? XlsxReader::toCsvFile($source) : null;
+        try {
+            $table = CsvTable::read($temporary ?? $source, $aliases);
+        } finally {
+            if ($temporary !== null) {
+                @unlink($temporary);
+            }
+        }
         if ($table['rows'] === []) {
             throw ValidationException::withMessages(['file' => 'File tidak berisi baris data.']);
         }

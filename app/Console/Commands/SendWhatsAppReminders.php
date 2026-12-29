@@ -119,6 +119,25 @@ class SendWhatsAppReminders extends Command
                 WhatsAppReminder::assetParams($tenant, $employee, $asset, $today), null);
         }
 
+        foreach (['warranty_until' => 'garansi pemasok', 'vehicle_tax_due' => 'pajak kendaraan', 'vehicle_permit_due' => 'STNK/KIR'] as $column => $label) {
+            $documents = DB::table('business_assets')->where('tenant_id', $tenant->id)->where('status', 'active')->whereNotNull('responsible_employee_id')->whereNotNull($column)
+                ->whereDate($column, '<=', $today->copy()->addDays(14)->toDateString())->whereDate($column, '>=', $today->copy()->subDays(30)->toDateString())->get();
+            foreach ($documents as $asset) {
+                $due = Carbon::parse($asset->{$column}, $tenant->timezone)->startOfDay();
+                $kind = $due->gt($today) ? 'before' : ($due->eq($today) ? 'due' : ($due->lte($today->copy()->subDays(3)) ? 'overdue' : null));
+                $reference = WhatsAppReminder::assetReference($asset->id, $column.'|'.$asset->{$column});
+                if ($kind === null || ! $this->shouldTry($tenant->id, 'asset', $reference, $kind)) {
+                    continue;
+                }
+                $employee = DB::table('employees')->where('tenant_id', $tenant->id)->where('id', $asset->responsible_employee_id)->where('status', 'active')->first();
+                if (! $employee || ! $employee->phone) {
+                    continue;
+                }
+                $sent += $this->deliver($tenant, $setting, 'asset', $reference, $kind, null, $employee->name, $employee->phone, $setting->reminder_asset_doc_template ?: 'pengingat_dokumen_aset',
+                    WhatsAppReminder::assetDocumentParams($tenant, $employee, $asset, $label, $asset->{$column}, $today), null);
+            }
+        }
+
         return $sent;
     }
 

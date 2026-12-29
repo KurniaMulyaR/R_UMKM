@@ -254,4 +254,17 @@ class AssetPurchaseTest extends TestCase
 
         $this->post(route('assets.settings.save'), ['mode' => 'bebas'])->assertSessionHasErrors('mode');
     }
+
+    public function test_asset_report_can_be_downloaded_as_csv(): void
+    {
+        $this->prepare();
+        $this->post(route('assets.store'), ['quick' => 1, 'name' => 'Komputer Kasir', 'purchase_date' => now()->startOfYear()->toDateString(), 'purchase_cost' => 12000000])->assertSessionHasNoErrors();
+
+        $response = $this->get(route('assets.report', ['format' => 'csv']));
+        $response->assertOk();
+        $this->assertStringContainsString('text/csv', (string) $response->headers->get('Content-Type'));
+        $content = $response->streamedContent();
+        $this->assertStringContainsString('kode,nama,kategori', $content);
+        $this->assertStringContainsString('Komputer Kasir', $content);
+    }
 }

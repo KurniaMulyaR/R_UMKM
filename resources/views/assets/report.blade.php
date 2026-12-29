@@ -4,7 +4,7 @@
 @section('content')
 @php $rp = fn ($n) => 'Rp '.number_format($n, 0, ',', '.'); $statusLabel = ['active' => 'Dipakai', 'inactive' => 'Tidak dipakai', 'disposed' => 'Dilepas']; @endphp
 <div class="page-heading"><div><div class="eyebrow">LAPORAN</div><h1>Laporan aset</h1><p>Nilai buku, umur, biaya perawatan, dan penyusutan komersial dibanding fiskal.</p></div>
-    <div class="page-actions"><a class="btn btn-secondary" href="{{ route('assets.index') }}">← Aset usaha</a>
+    <div class="page-actions"><a class="btn btn-secondary" href="{{ route('assets.index') }}">← Aset usaha</a> <a class="btn btn-secondary" href="{{ route('assets.report', ['year' => $year, 'format' => 'csv']) }}">Unduh CSV (Excel)</a>
         <form method="get" style="display:inline-flex;gap:6px"><input type="number" name="year" value="{{ $year }}" min="2000" max="{{ now()->year + 1 }}" style="width:90px" aria-label="Tahun"><button class="btn btn-secondary">Tampilkan</button></form></div></div>
 <div class="feature-summary" style="grid-template-columns:repeat(4,minmax(0,1fr))">
     <div class="card feature-stat"><div><small>Harga perolehan (aset berjalan)</small><b>{{ $rp($totals['cost']) }}</b></div></div>

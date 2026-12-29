@@ -87,4 +87,58 @@ class AssetImportTest extends TestCase
         $this->prepare();
         $this->get(route('data-transfer.template', 'assets'))->assertOk()->assertSee('tanggal_beli');
     }
+
+    /** @param  list<list<string|int>>  $rows */
+    private function xlsx(array $rows): string
+    {
+        $shared = [];
+        $sheetRows = '';
+        foreach ($rows as $r => $row) {
+            $sheetRows .= '<row r="'.($r + 1).'">';
+            foreach ($row as $c => $value) {
+                $ref = chr(65 + $c).($r + 1);
+                if (is_int($value)) {
+                    $sheetRows .= '<c r="'.$ref.'"'.($c === 2 ? ' s="1"' : '').'><v>'.$value.'</v></c>';
+                } else {
+                    $shared[] = $value;
+                    $sheetRows .= '<c r="'.$ref.'" t="s"><v>'.(count($shared) - 1).'</v></c>';
+                }
+            }
+            $sheetRows .= '</row>';
+        }
+        $path = tempnam(sys_get_temp_dir(), 'tst').'.xlsx';
+        $zip = new \ZipArchive;
+        $zip->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
+        $zip->addFromString('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>');
+        $zip->addFromString('xl/workbook.xml', '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Aset" sheetId="1" r:id="rId1"/></sheets></workbook>');
+        $zip->addFromString('xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="x" Target="worksheets/sheet1.xml"/></Relationships>');
+        $zip->addFromString('xl/sharedStrings.xml', '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'.implode('', array_map(fn ($text) => '<si><t>'.htmlspecialchars((string) $text).'</t></si>', $shared)).'</sst>');
+        $zip->addFromString('xl/styles.xml', '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>');
+        $zip->addFromString('xl/worksheets/sheet1.xml', '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'.$sheetRows.'</sheetData></worksheet>');
+        $zip->close();
+
+        return $path;
+    }
+
+    public function test_xlsx_file_is_read_directly_including_date_cells(): void
+    {
+        $this->prepare();
+        $path = $this->xlsx([['nama', 'kategori', 'tanggal_beli', 'harga', 'umur_bulan'], ['Freezer', 'Peralatan', 45726, 6000000, 60]]);
+        $this->post(route('data-transfer.upload', 'assets'), ['file' => new UploadedFile($path, 'aset.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true)])->assertSessionHasNoErrors();
+
+        $row = json_decode($this->batch()->rows, true)[0];
+        $this->assertSame([], $row['errors']);
+        $this->assertSame('2025-03-10', $row['data']['purchase_date']);
+        $this->assertEquals(6000000.0, $row['data']['purchase_cost']);
+        @unlink($path);
+    }
+
+    public function test_corrupt_xlsx_is_rejected_with_a_message(): void
+    {
+        $this->prepare();
+        $path = tempnam(sys_get_temp_dir(), 'bad').'.xlsx';
+        file_put_contents($path, 'bukan zip');
+        $this->post(route('data-transfer.upload', 'assets'), ['file' => new UploadedFile($path, 'rusak.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true)])->assertSessionHasErrors('file');
+        @unlink($path);
+    }
 }

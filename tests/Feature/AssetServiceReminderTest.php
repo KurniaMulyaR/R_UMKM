@@ -86,4 +86,16 @@ class AssetServiceReminderTest extends TestCase
         DB::table('business_assets')->where('id', $this->assetId)->update(['responsible_employee_id' => null]);
         $this->post(route('assets.remind-whatsapp', $this->assetId))->assertSessionHasErrors('phone');
     }
+
+    public function test_warranty_tax_and_permit_dates_trigger_one_reminder_each(): void
+    {
+        $this->prepare();
+        DB::table('business_assets')->where('id', $this->assetId)->update(['warranty_until' => '2026-12-25', 'vehicle_tax_due' => '2026-12-19', 'vehicle_permit_due' => '2027-06-01']);
+
+        $this->artisan('reminders:send')->assertSuccessful();
+        $this->artisan('reminders:send')->assertSuccessful();
+
+        $this->assertSame(2, DB::table('reminder_logs')->where('type', 'asset')->where('status', 'sent')->count());
+        $this->assertSame(2, DB::table('inbox_messages')->where('type', 'template')->where('body', 'like', '%pengingat_dokumen_aset%')->count());
+    }
 }

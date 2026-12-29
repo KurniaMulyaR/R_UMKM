@@ -16,6 +16,7 @@ class WhatsAppReminder
     public const TEMPLATE_TEXTS = [
         'pengingat_cicilan' => 'Assalamualaikum {{1}}, ini pengingat dari {{2}}. Angsuran ke-{{3}} akad {{4}} sebesar {{5}} {{6}}. Jika ada kendala pembayaran, silakan hubungi kami agar dibantu. Terima kasih.',
         'pengingat_servis_aset' => 'Halo {{1}}, ini pengingat dari {{2}}. Aset {{3}} ({{4}}) {{5}}. Mohon dijadwalkan servis atau pengecekannya. Terima kasih.',
+        'pengingat_dokumen_aset' => 'Halo {{1}}, ini pengingat dari {{2}}. Untuk aset {{3}} ({{4}}), {{5}}. Mohon segera diurus. Terima kasih.',
         'pengingat_sewa' => 'Halo {{1}}, ini pengingat dari {{2}}. Sewa {{3}} nomor {{4}} {{5}}. Mohon dikembalikan tepat waktu atau hubungi kami untuk perpanjangan. Terima kasih.',
     ];
 
@@ -78,6 +79,15 @@ class WhatsAppReminder
     {
         $due = Carbon::parse($asset->next_maintenance_due, $tenant->timezone)->startOfDay();
         $phrase = $due->isSameDay($today) ? 'jadwal perawatannya hari ini' : ($due->lt($today) ? 'sudah lewat jadwal perawatan sejak '.$due->format('d/m/Y') : 'jadwal perawatannya '.$due->format('d/m/Y'));
+
+        return [self::first($employee->name), $tenant->name, Str::limit($asset->name, 80, '…'), $asset->code, $phrase];
+    }
+
+    /** @return array<int, string> */
+    public static function assetDocumentParams(object $tenant, object $employee, object $asset, string $label, string $date, Carbon $today): array
+    {
+        $due = Carbon::parse($date, $tenant->timezone)->startOfDay();
+        $phrase = $label.($due->isSameDay($today) ? ' jatuh tempo hari ini' : ($due->lt($today) ? ' sudah lewat sejak '.$due->format('d/m/Y') : ' jatuh tempo '.$due->format('d/m/Y')));
 
         return [self::first($employee->name), $tenant->name, Str::limit($asset->name, 80, '…'), $asset->code, $phrase];
     }

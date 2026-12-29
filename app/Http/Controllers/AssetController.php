@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AccountingPeriod;
 use App\Support\AssetDepreciation;
 use App\Support\AssetRegistry;
+use App\Support\CsvDownload;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -197,7 +198,7 @@ class AssetController extends Controller
         return back()->with('success', 'Pengingat servis terkirim ke '.$employee->name.' lewat WhatsApp.');
     }
 
-    public function report(Request $request): View
+    public function report(Request $request): View|StreamedResponse
     {
         $tenant = $request->attributes->get('tenant');
         $today = Carbon::now($tenant->timezone)->startOfDay();
@@ -228,6 +229,12 @@ class AssetController extends Controller
         $live = $assets->whereIn('status', ['active', 'inactive']);
         $monthly = DB::table('asset_depreciation_entries')->where('tenant_id', $tenant->id)->where('period', 'like', $year.'-%')
             ->selectRaw('period, SUM(amount) as total')->groupBy('period')->orderBy('period')->pluck('total', 'period');
+
+        if ($request->query('format') === 'csv') {
+            return CsvDownload::stream('laporan-aset-'.$year.'.csv', ['kode', 'nama', 'kategori', 'status', 'penanggung_jawab', 'tanggal_beli', 'harga_perolehan', 'umur_terpakai', 'nilai_buku', 'penyusutan_komersial_'.$year, 'penyusutan_fiskal_'.$year, 'biaya_perawatan_'.$year, 'pendapatan_sewa'],
+                $assets->map(fn ($asset) => [$asset->code, $asset->name, self::CATEGORIES[$asset->category] ?? $asset->category, $asset->rental && $asset->rental['current'] ? 'disewakan' : $asset->status, $asset->responsible_name ?? '', $asset->purchase_date,
+                    (float) $asset->purchase_cost, $asset->age_label, (float) $asset->book_value, (float) $asset->year_commercial, $asset->year_fiscal === null ? '' : (float) $asset->year_fiscal, (float) $asset->year_maintenance, $asset->rental ? (float) $asset->rental['revenue'] : '']));
+        }
 
         return view('assets.report', [
             'year' => $year,

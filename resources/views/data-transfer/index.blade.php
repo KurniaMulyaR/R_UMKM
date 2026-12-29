@@ -2,7 +2,7 @@
 @section('title','Import & ekspor')
 @section('crumb','Import & ekspor')
 @section('content')
-<div class="page-heading"><div><div class="eyebrow">DATA USAHA</div><h1>Import & ekspor</h1><p>Pindahkan data dari Excel ke R Kasir atau unduh data Anda. Semua file berformat CSV (di Excel: Simpan sebagai, pilih "CSV UTF-8"). Hasil import selalu dipratinjau dulu, tidak ada yang tersimpan sebelum Anda menyetujui.</p></div></div>
+<div class="page-heading"><div><div class="eyebrow">DATA USAHA</div><h1>Import & ekspor</h1><p>Pindahkan data dari Excel ke R Kasir atau unduh data Anda. Unggah CSV atau file Excel (.xlsx, lembar pertama). Untuk CSV di Excel: Simpan sebagai, pilih "CSV UTF-8". Hasil import selalu dipratinjau dulu, tidak ada yang tersimpan sebelum Anda menyetujui.</p></div></div>
 @if($errors->any())<p class="field-error" style="margin-bottom:12px">{{ $errors->first() }}</p>@endif
 <div class="form-grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));margin-bottom:20px">
 @foreach($types as $type => $label)
@@ -10,7 +10,7 @@
 <p class="muted">Unduh templat, isi, lalu unggah. Maksimal 2.000 baris dan 2 MB per file.</p>
 <p><a class="btn btn-secondary" href="{{ route('data-transfer.template', $type) }}">Unduh templat {{ strtolower($label) }}</a></p>
 <form method="post" action="{{ route('data-transfer.upload', $type) }}" enctype="multipart/form-data">@csrf
-<label>File CSV<input type="file" name="file" accept=".csv,text/csv,text/plain" required></label>
+<label>File CSV atau Excel (.xlsx)<input type="file" name="file" accept=".csv,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></label>
 <div class="form-actions"><button class="btn btn-primary">Unggah & pratinjau</button></div></form></div>
 @endforeach
 </div>
