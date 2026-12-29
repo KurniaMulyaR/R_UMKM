@@ -13,7 +13,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias(['tenant' => EnsureActiveTenant::class, 'role' => EnsureRole::class, 'platform' => EnsurePlatformAdmin::class, 'api.token' => \App\Http\Middleware\AuthenticateApiToken::class, 'platform.access' => \App\Http\Middleware\EnsurePlatformAccess::class, 'platform.2fa' => \App\Http\Middleware\EnsurePlatformTwoFactor::class]);
         $middleware->prepend(\App\Http\Middleware\ServeCustomDomain::class);
-        $middleware->validateCsrfTokens(except: ['webhooks/*', 'toko/*/klik']);
+        $middleware->validateCsrfTokens(except: ['webhooks/*', 'toko/*/klik', 'toko/*/pesan']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*') || $request->expectsJson());

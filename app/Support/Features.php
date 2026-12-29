@@ -12,7 +12,7 @@ class Features
         'marketplace' => ['label' => 'Marketplace', 'routes' => ['marketplace.']],
         'ads' => ['label' => 'Iklan Meta', 'routes' => ['ads.']],
         'social' => ['label' => 'Media sosial', 'routes' => ['social.']],
-        'site' => ['label' => 'Landing page, SEO & domain', 'routes' => ['site.']],
+        'site' => ['label' => 'Landing page, SEO & domain', 'routes' => ['site.', 'weborders.']],
         'community' => ['label' => 'Komunitas', 'routes' => ['community.']],
         'spotlight' => ['label' => 'Sorotan UMKM', 'routes' => ['spotlight.index', 'spotlight.consent', 'spotlight.withdraw', 'spotlight.respond', 'spotlight.objection']],
         'inbox' => ['label' => 'Kotak masuk WhatsApp', 'routes' => ['inbox.']],

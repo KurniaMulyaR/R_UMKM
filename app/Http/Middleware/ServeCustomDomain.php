@@ -38,6 +38,7 @@ class ServeCustomDomain
             $method === 'GET' && $path === '/sitemap.xml' => $controller->sitemap($request, $tenant->slug),
             $method === 'GET' && $path === '/robots.txt' => $controller->robots($request, $tenant->slug),
             $method === 'POST' && $path === '/klik' => $controller->click($request, $tenant->slug),
+            $method === 'POST' && $path === '/pesan' => $controller->order($request, $tenant->slug),
             $method === 'POST' && $path === '/lapor' => $controller->report($request, $tenant->slug),
             $method === 'GET' && (bool) preg_match('#^/produk/([0-9a-f-]{36})$#', $path, $m) => $controller->product($request, $tenant->slug, $m[1]),
             $method === 'GET' && (bool) preg_match('#^/aset/(logo|cover|galeri-[1-8])$#', $path, $m) => $controller->asset($tenant->slug, $m[1]),

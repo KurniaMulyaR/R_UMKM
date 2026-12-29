@@ -134,6 +134,36 @@ class PublicCatalogController extends Controller
         return redirect($home.'1');
     }
 
+    /** Pesanan dari keranjang. Menjawab JSON agar halaman tidak berpindah; harga tidak pernah diambil dari browser. */
+    public function order(Request $request, string $slug): JsonResponse
+    {
+        $tenant = $this->tenant($slug);
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
+            'name' => ['required', 'string', 'min:2', 'max:120'], 'phone' => ['required', 'string', 'max:24'], 'note' => ['nullable', 'string', 'max:300'], 'website' => ['nullable', 'string'],
+            'items' => ['required', 'array', 'min:1', 'max:'.\App\Support\WebOrders::MAX_LINES], 'items.*.id' => ['required', 'uuid'], 'items.*.qty' => ['required', 'integer', 'min:1', 'max:'.\App\Support\WebOrders::MAX_QTY],
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['ok' => false, 'message' => 'Lengkapi nama dan nomor WhatsApp Anda, lalu coba lagi.'], 422);
+        }
+        $data = $validator->validated();
+        if (filled($data['website'] ?? null)) {
+            return response()->json(['ok' => true, 'number' => 'WEB-000', 'whatsapp' => null]);
+        }
+        $phone = \App\Support\WebOrders::normalizePhone($data['phone']);
+        if (preg_match('/^\d{9,15}$/', $phone) !== 1) {
+            return response()->json(['ok' => false, 'message' => 'Nomor WhatsApp tidak valid.'], 422);
+        }
+        try {
+            $result = \App\Support\WebOrders::place($tenant, trim(strip_tags($data['name'])), $phone, isset($data['note']) ? trim(strip_tags($data['note'])) : null, array_values($data['items']), hash_hmac('sha256', (string) $request->ip(), (string) config('app.key')));
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
+        $settings = PublicCatalog::settings($tenant);
+        $text = 'Halo '.$tenant->name.', saya sudah kirim pesanan '.$result['number'].' lewat halaman toko atas nama '.trim(strip_tags($data['name'])).'.';
+
+        return response()->json(['ok' => true, 'number' => $result['number'], 'total' => $result['total'], 'whatsapp' => 'https://wa.me/'.$settings['whatsapp'].'?text='.rawurlencode($text)]);
+    }
+
     public function click(Request $request, string $slug): JsonResponse
     {
         $tenant = $this->tenant($slug);

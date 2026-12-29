@@ -33,6 +33,7 @@
         $sidebarLinks[] = ['group' => 'PENGATURAN', 'label' => 'Token REST API', 'href' => route('api-tokens.index'), 'icon' => 'grid', 'active' => false, 'searchOnly' => true];
         $sidebarLinks[] = ['group' => 'PENGATURAN', 'label' => 'Import & ekspor', 'href' => route('data-transfer.index'), 'icon' => 'box', 'active' => false, 'searchOnly' => true];
         $sidebarLinks[] = ['group' => 'LAYANAN USAHA', 'label' => 'Toko online', 'href' => route('catalog.settings.edit'), 'icon' => 'home', 'active' => false, 'searchOnly' => true];
+        $sidebarLinks[] = ['group' => 'LAYANAN USAHA', 'label' => 'Pesanan toko online', 'href' => route('weborders.index'), 'icon' => 'home', 'active' => false, 'searchOnly' => true];
         $sidebarLinks[] = ['group' => 'LAYANAN USAHA', 'label' => 'Landing page, SEO & domain', 'href' => route('site.edit'), 'icon' => 'home', 'active' => false, 'searchOnly' => true];
         $sidebarLinks[] = ['group' => 'LAYANAN USAHA', 'label' => 'Komunitas', 'href' => route('community.index'), 'icon' => 'grid', 'active' => request()->routeIs('community.*'), 'searchOnly' => true];
         $sidebarLinks[] = ['group' => 'LAYANAN USAHA', 'label' => 'Sorotan UMKM Terbaik', 'href' => route('spotlight.index'), 'icon' => 'grid', 'active' => request()->routeIs('spotlight.*'), 'searchOnly' => true];

@@ -75,7 +75,19 @@
     <div class="foot">Harga dan ketersediaan dapat berubah. Pesanan dikonfirmasi lewat WhatsApp.</div>
     @if($badge)<div class="madeby">Dibuat dengan R Kasir</div>@endif
 </div>
-<div class="bar" id="basket-bar"><div><b id="basket-count">0</b> barang · perkiraan <b id="basket-total">Rp 0</b></div><div><button class="btn ghost" type="button" id="basket-clear">Kosongkan</button> <a class="btn" id="basket-order" href="#" rel="noopener" data-wa>Pesan via WhatsApp</a></div></div>
+<div class="bar" id="basket-bar"><div><b id="basket-count">0</b> barang · perkiraan <b id="basket-total">Rp 0</b></div><div><button class="btn ghost" type="button" id="basket-clear">Kosongkan</button> <a class="btn ghost" id="basket-order" href="#" rel="noopener" data-wa>Pesan via WhatsApp</a>@unless($preview) <button class="btn" type="button" id="basket-send">Kirim pesanan</button>@endunless</div></div>
+@unless($preview)
+<div id="order-box" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:none;align-items:center;justify-content:center;padding:16px">
+    <form id="order-form" style="background:#fff;color:#111;border-radius:14px;padding:18px;max-width:380px;width:100%;display:grid;gap:8px">
+        <b>Kirim pesanan ke {{ $tenant->name }}</b>
+        <input name="name" placeholder="Nama Anda" required maxlength="120" autocomplete="name">
+        <input name="phone" placeholder="Nomor WhatsApp, mis. 0812..." required maxlength="24" autocomplete="tel" inputmode="tel">
+        <input name="note" placeholder="Catatan (alamat, jam ambil, dll)" maxlength="300">
+        <input name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
+        <div id="order-msg" style="font-size:13px"></div>
+        <div style="display:flex;gap:8px"><button class="btn" type="submit" id="order-submit">Kirim</button><button class="btn ghost" type="button" id="order-cancel">Tutup</button></div>
+        <small>Toko akan mengonfirmasi lewat WhatsApp. Harga final dihitung toko.</small></form></div>
+@endunless
 <script>
 (function () {
     var key = 'rk_basket_{{ $tenant->slug }}', shop = @json($tenant->name), phone = @json($settings['whatsapp']), basket = {}, clickUrl = @json($preview ? null : $links['click']);
@@ -101,6 +113,28 @@
     document.getElementById('basket-clear').addEventListener('click', function () { basket = {}; save(); });
     document.querySelectorAll('[data-wa]').forEach(function (a) { a.addEventListener('click', function () {
         if (clickUrl && navigator.sendBeacon) { var f = new FormData(); navigator.sendBeacon(clickUrl, f); } }); });
+    var send = document.getElementById('basket-send'), box = document.getElementById('order-box');
+    if (send && box) {
+        var form = document.getElementById('order-form'), msg = document.getElementById('order-msg');
+        send.addEventListener('click', function () { box.style.display = 'flex'; box.hidden = false; });
+        document.getElementById('order-cancel').addEventListener('click', function () { box.style.display = 'none'; });
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var items = Object.keys(basket).map(function (id) { return { id: id, qty: basket[id].qty }; });
+            var btn = document.getElementById('order-submit'); btn.disabled = true; msg.textContent = 'Mengirim...';
+            fetch(@json($links['home'].'/pesan'), { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': @json(csrf_token()) },
+                body: JSON.stringify({ name: form.name.value, phone: form.phone.value, note: form.note.value, website: form.website.value, items: items }) })
+                .then(function (r) { return r.json().then(function (j) { return { ok: r.ok && j.ok, j: j }; }); })
+                .then(function (r) {
+                    btn.disabled = false;
+                    if (!r.ok) { msg.textContent = r.j.message || 'Pesanan belum terkirim, coba lagi.'; return; }
+                    basket = {}; save();
+                    msg.innerHTML = 'Pesanan <b>' + r.j.number + '</b> terkirim.' + (r.j.whatsapp ? ' <a href="' + r.j.whatsapp + '" rel="noopener">Kabari lewat WhatsApp</a>' : '');
+                    form.querySelectorAll('input').forEach(function (i) { if (i.name !== 'website') i.disabled = true; }); btn.hidden = true;
+                })
+                .catch(function () { btn.disabled = false; msg.textContent = 'Koneksi bermasalah, coba lagi.'; });
+        });
+    }
     render();
 })();
 </script>

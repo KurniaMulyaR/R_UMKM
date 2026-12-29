@@ -70,6 +70,7 @@ Route::middleware('throttle:60,1')->prefix('toko')->name('catalog.')->group(func
     Route::get('/{slug}/sitemap.xml', [PublicCatalogController::class, 'sitemap'])->name('sitemap');
     Route::get('/{slug}/robots.txt', [PublicCatalogController::class, 'robots'])->name('robots');
     Route::get('/{slug}/aset/{kind}', [PublicCatalogController::class, 'asset'])->name('asset');
+    Route::post('/{slug}/pesan', [PublicCatalogController::class, 'order'])->middleware('throttle:10,60')->name('order');
     Route::post('/{slug}/lapor', [PublicCatalogController::class, 'report'])->middleware('throttle:5,60')->name('report');
     Route::post('/{slug}/klik', [PublicCatalogController::class, 'click'])->middleware('throttle:60,1')->name('click');
 });
@@ -474,6 +475,10 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/layanan/permintaan', [$services, 'requestService'])->middleware('throttle:10,60')->name('services.request');
         Route::post('/layanan/permintaan/{id}/batal', [$services, 'cancel'])->whereUuid('id')->name('services.cancel');
         Route::put('/layanan/domain/{id}', [$services, 'domainDetails'])->whereUuid('id')->name('services.domain');
+    });
+    Route::middleware('role:owner,manager,cashier')->prefix('pesanan-web')->name('weborders.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\WebOrderController::class, 'index'])->name('index');
+        Route::put('/{id}', [\App\Http\Controllers\WebOrderController::class, 'update'])->whereUuid('id')->name('update');
     });
     Route::middleware('role:owner')->prefix('sorotan')->name('spotlight.')->group(function () {
         $c = \App\Http\Controllers\SpotlightController::class;
