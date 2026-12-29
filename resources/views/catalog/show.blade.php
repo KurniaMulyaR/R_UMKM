@@ -34,6 +34,9 @@
 @case('faq')
     @if($site['faq'])<div class="block"><h2>Pertanyaan umum</h2>@foreach($site['faq'] as $f)<details class="quote"><summary><b>{{ $f['q'] }}</b></summary><p style="margin:8px 0 0">{{ $f['a'] }}</p></details>@endforeach</div>@endif
     @break
+@case('gallery')
+    @if(! empty($site['gallery']))<div class="block"><h2>Galeri</h2><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">@foreach($site['gallery'] as $i => $photo)<img src="{{ $links['asset']('galeri-'.($i + 1)) }}" alt="Foto {{ $tenant->name }} {{ $i + 1 }}" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px">@endforeach</div></div>@endif
+    @break
 @case('social')
     @if($site['social'])<div class="block"><h2>Ikuti kami</h2>@foreach($site['social'] as $network => $handle)<a class="btn ghost" rel="noopener nofollow" target="_blank" href="{{ \App\Support\SiteBuilder::socialUrl($network, $handle) }}">{{ \App\Support\SiteBuilder::SOCIALS[$network] ?? $network }}</a> @endforeach</div>@endif
     @break
@@ -60,6 +63,15 @@
     @break
 @endswitch
 @endforeach
+    @unless($preview)
+    <details class="foot" style="margin-top:12px"><summary>Laporkan halaman ini</summary>
+        @if(request('dilapor') === '1')<p>Terima kasih, laporan Anda sudah kami terima.</p>@else@if(request('dilapor') === 'gagal')<p>Laporan belum terkirim, periksa isian Anda.</p>@endif
+        <form method="post" action="{{ $links['home'] }}/lapor">@csrf
+            <select name="reason" required>@foreach(\App\Http\Controllers\PublicCatalogController::REPORT_REASONS as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select>
+            <input name="detail" maxlength="500" placeholder="Jelaskan singkat (opsional)"> <input name="contact" maxlength="120" placeholder="Kontak Anda (opsional)">
+            <input name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
+            <button class="btn ghost" type="submit">Kirim laporan</button></form>@endif</details>
+    @endunless
     <div class="foot">Harga dan ketersediaan dapat berubah. Pesanan dikonfirmasi lewat WhatsApp.</div>
     @if($badge)<div class="madeby">Dibuat dengan R Kasir</div>@endif
 </div>

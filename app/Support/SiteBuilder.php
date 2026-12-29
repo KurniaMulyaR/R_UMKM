@@ -12,8 +12,10 @@ class SiteBuilder
 {
     public const BLOCKS = [
         'hero' => 'Judul toko', 'catalog' => 'Katalog produk', 'promo' => 'Promo', 'testimonials' => 'Testimoni',
-        'hours' => 'Jam buka dan alamat', 'whatsapp' => 'Tombol WhatsApp', 'faq' => 'Pertanyaan umum', 'social' => 'Media sosial',
+        'hours' => 'Jam buka dan alamat', 'whatsapp' => 'Tombol WhatsApp', 'faq' => 'Pertanyaan umum', 'social' => 'Media sosial', 'gallery' => 'Galeri foto',
     ];
+
+    public const MAX_GALLERY = 8;
 
     public const FONTS = [
         'sans' => ['label' => 'Sans modern', 'stack' => 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'],
@@ -51,7 +53,7 @@ class SiteBuilder
         return [
             'template' => $template, 'brand_color' => $spec['palettes'][0], 'font' => $spec['fonts'][0], 'button_style' => 'rounded',
             'blocks' => array_map(fn ($type) => ['type' => $type, 'visible' => true], $spec['blocks']),
-            'promo_title' => '', 'promo_text' => '', 'testimonials' => [], 'faq' => [], 'social' => [], 'logo_path' => null, 'cover_path' => null,
+            'promo_title' => '', 'promo_text' => '', 'testimonials' => [], 'faq' => [], 'social' => [], 'logo_path' => null, 'cover_path' => null, 'gallery' => [],
         ];
     }
 

@@ -54,6 +54,8 @@ class SiteSettingsController extends Controller
             'faq' => ['nullable', 'array', 'max:8'], 'faq.*.q' => ['nullable', 'string', 'max:120'], 'faq.*.a' => ['nullable', 'string', 'max:400'],
             'social' => ['nullable', 'array'], 'social.*' => ['nullable', 'string', 'max:60', 'regex:/^@?[A-Za-z0-9._]+$/'],
             'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'], 'cover' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'gallery_files' => ['nullable', 'array', 'max:'.SiteBuilder::MAX_GALLERY], 'gallery_files.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'remove_gallery' => ['nullable', 'array'], 'remove_gallery.*' => ['integer', 'min:0'],
             'move' => ['nullable', 'regex:/^[a-z]+:(up|down)$/'],
         ]);
         $draft = SiteBuilder::load($tenant)['draft'];
@@ -94,6 +96,23 @@ class SiteSettingsController extends Controller
                 $draft[$kind.'_path'] = $this->storeImage($tenant, $request->file($kind), $kind, $maxWidth);
             }
         }
+        $gallery = array_values((array) ($draft['gallery'] ?? []));
+        $remove = array_map('intval', (array) $request->input('remove_gallery', []));
+        foreach ($remove as $index) {
+            if (isset($gallery[$index])) {
+                $this->deleteAsset($tenant, $gallery[$index]);
+                unset($gallery[$index]);
+            }
+        }
+        $gallery = array_values($gallery);
+        $uploads = array_values(array_filter((array) $request->file('gallery_files', [])));
+        if (count($gallery) + count($uploads) > SiteBuilder::MAX_GALLERY) {
+            throw ValidationException::withMessages(['gallery_files' => 'Galeri maksimal '.SiteBuilder::MAX_GALLERY.' foto. Hapus beberapa foto lama dulu.']);
+        }
+        foreach ($uploads as $file) {
+            $gallery[] = $this->storeImage($tenant, $file, 'galeri', 1400);
+        }
+        $draft['gallery'] = $gallery;
         SiteBuilder::saveDraft($tenant, $draft);
         $this->audit($request, $tenant->id, 'site.draft_saved', ['template' => $draft['template']]);
 

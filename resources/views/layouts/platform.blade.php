@@ -17,7 +17,8 @@
             @if($can('health'))<a href="{{ route('platform.health') }}" @class(['active' => request()->routeIs('platform.health')])>Kesehatan</a>@endif
             @if($can('tenants'))<a href="{{ route('platform.tenants') }}" @class(['active' => request()->routeIs('platform.tenants*')])>Usaha</a>@endif
             @if($can('tickets'))<a href="{{ route('platform.tickets.index') }}" @class(['active' => request()->routeIs('platform.tickets.*')])>Tiket</a>
-            <a href="{{ route('platform.tickets.site-services') }}" @class(['active' => request()->routeIs('platform.tickets.site-services*')])>Layanan situs</a>@endif
+            <a href="{{ route('platform.tickets.site-services') }}" @class(['active' => request()->routeIs('platform.tickets.site-services*')])>Layanan situs</a>
+            <a href="{{ route('platform.tickets.abuse') }}" @class(['active' => request()->routeIs('platform.tickets.abuse*')])>Laporan abuse</a>@endif
             @if($can('community'))<a href="{{ route('platform.community') }}" @class(['active' => request()->routeIs('platform.community*')])>Komunitas</a>@endif
             @if($can('spotlight'))<a href="{{ route('platform.spotlight') }}" @class(['active' => request()->routeIs('platform.spotlight*')])>Sorotan</a>@endif
             @if($can('logs'))<a href="{{ route('platform.logs') }}" @class(['active' => request()->routeIs('platform.logs')])>Log audit</a>

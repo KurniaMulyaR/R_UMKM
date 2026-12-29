@@ -9,6 +9,7 @@ use App\Support\SiteBuilder;
 use App\Support\SiteSeo;
 use App\Support\SiteStats;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
@@ -99,12 +100,38 @@ class PublicCatalogController extends Controller
     public function asset(string $slug, string $kind): StreamedResponse
     {
         $tenant = $this->tenant($slug);
-        abort_unless(in_array($kind, ['logo', 'cover'], true), 404);
+        abort_unless(in_array($kind, ['logo', 'cover'], true) || preg_match('/^galeri-[1-8]$/', $kind) === 1, 404);
         $site = SiteBuilder::live($tenant);
-        $path = $site[$kind.'_path'] ?? null;
+        $path = str_starts_with($kind, 'galeri-') ? ((array) ($site['gallery'] ?? []))[((int) substr($kind, 7)) - 1] ?? null : ($site[$kind.'_path'] ?? null);
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 
         return Storage::disk('local')->response($path, null, ['Cache-Control' => 'public, max-age=3600', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    public const REPORT_REASONS = ['penipuan' => 'Penipuan atau menyesatkan', 'produk_terlarang' => 'Menjual barang terlarang', 'meniru_merek' => 'Meniru merek atau usaha lain', 'konten_tidak_pantas' => 'Konten tidak pantas', 'lainnya' => 'Lainnya'];
+
+    /** Laporan dari pengunjung. Satu pelapor hanya satu laporan per toko per 24 jam; kolom "website" adalah jebakan bot. */
+    public function report(Request $request, string $slug): RedirectResponse
+    {
+        $tenant = $this->tenant($slug);
+        $home = ($request->attributes->get('site_root') ? $request->getSchemeAndHttpHost() : url('/toko/'.$tenant->slug)).'?dilapor=';
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), ['reason' => ['required', 'in:'.implode(',', array_keys(self::REPORT_REASONS))], 'detail' => ['nullable', 'string', 'max:500'], 'contact' => ['nullable', 'string', 'max:120']]);
+        if ($validator->fails()) {
+            return redirect($home.'gagal');
+        }
+        $data = $validator->validated();
+        if ($request->filled('website')) {
+            return redirect($home.'1');
+        }
+        $hash = hash_hmac('sha256', (string) $request->ip(), (string) config('app.key'));
+        $duplicate = DB::table('site_abuse_reports')->where('tenant_id', $tenant->id)->where('reporter_hash', $hash)->where('created_at', '>=', now()->subDay())->exists();
+        if (! $duplicate) {
+            DB::table('site_abuse_reports')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'tenant_id' => $tenant->id, 'reason' => $data['reason'],
+                'detail' => isset($data['detail']) ? trim(strip_tags($data['detail'])) : null, 'contact' => isset($data['contact']) ? trim(strip_tags($data['contact'])) : null,
+                'reporter_hash' => $hash, 'status' => 'new', 'created_at' => now(), 'updated_at' => now()]);
+        }
+
+        return redirect($home.'1');
     }
 
     public function click(Request $request, string $slug): JsonResponse

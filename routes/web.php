@@ -70,6 +70,7 @@ Route::middleware('throttle:60,1')->prefix('toko')->name('catalog.')->group(func
     Route::get('/{slug}/sitemap.xml', [PublicCatalogController::class, 'sitemap'])->name('sitemap');
     Route::get('/{slug}/robots.txt', [PublicCatalogController::class, 'robots'])->name('robots');
     Route::get('/{slug}/aset/{kind}', [PublicCatalogController::class, 'asset'])->name('asset');
+    Route::post('/{slug}/lapor', [PublicCatalogController::class, 'report'])->middleware('throttle:5,60')->name('report');
     Route::post('/{slug}/klik', [PublicCatalogController::class, 'click'])->middleware('throttle:60,1')->name('click');
 });
 
@@ -149,6 +150,8 @@ Route::middleware(['auth', 'platform', 'platform.2fa', 'platform.access'])->pref
     Route::post('/tickets/{ticketId}/reply', [PlatformTicketController::class, 'reply'])->name('tickets.reply');
     Route::post('/tickets/{ticketId}/status', [PlatformTicketController::class, 'setStatus'])->name('tickets.status');
     Route::get('/layanan-situs', [\App\Http\Controllers\PlatformSiteServiceController::class, 'index'])->name('tickets.site-services');
+    Route::get('/laporan-abuse', [\App\Http\Controllers\PlatformSiteServiceController::class, 'abuse'])->name('tickets.abuse');
+    Route::post('/laporan-abuse/{id}', [\App\Http\Controllers\PlatformSiteServiceController::class, 'abuseUpdate'])->name('tickets.abuse.update');
     Route::get('/layanan-situs/{id}', [\App\Http\Controllers\PlatformSiteServiceController::class, 'show'])->name('tickets.site-services.show');
     Route::post('/layanan-situs/{id}', [\App\Http\Controllers\PlatformSiteServiceController::class, 'update'])->name('tickets.site-services.update');
 });

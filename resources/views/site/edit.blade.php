@@ -54,6 +54,9 @@
         <label>Logo <span class="optional">JPG/PNG/WebP, maks 2 MB</span><input type="file" name="logo" accept="image/*">@if($draft['logo_path'])<span class="optional"><input type="checkbox" name="remove_logo" value="1"> Hapus logo</span>@endif</label>
         <label>Foto sampul <span class="optional">maks 4 MB</span><input type="file" name="cover" accept="image/*">@if($draft['cover_path'])<span class="optional"><input type="checkbox" name="remove_cover" value="1"> Hapus sampul</span>@endif</label>
     </div>
+    <h3>Galeri foto <span class="optional">maksimal {{ \App\Support\SiteBuilder::MAX_GALLERY }} foto, aktifkan blok "Galeri foto" di atas</span></h3>
+    @foreach(($draft['gallery'] ?? []) as $i => $photo)<label style="display:inline-block;margin-right:8px"><span class="optional">Foto {{ $i + 1 }}</span><br><input type="checkbox" name="remove_gallery[]" value="{{ $i }}"> Hapus</label>@endforeach
+    <label>Tambah foto<input type="file" name="gallery_files[]" accept="image/*" multiple></label>
     <p class="optional">Gambar baru tampil di halaman publik setelah diterbitkan. Slogan, jam buka, alamat, dan WhatsApp diatur di menu Toko online.</p>
     <div class="form-actions"><button class="btn btn-primary">Simpan draf</button></div></div>
 </form>

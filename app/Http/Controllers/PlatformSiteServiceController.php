@@ -23,6 +23,31 @@ class PlatformSiteServiceController extends Controller
         return view('platform.site-services.index', ['items' => $items, 'status' => $status, 'types' => SiteServices::TYPES, 'statuses' => SiteServices::STATUSES]);
     }
 
+    public const ABUSE_STATUSES = ['new' => 'Baru', 'reviewed' => 'Ditinjau', 'actioned' => 'Ditindak', 'dismissed' => 'Tidak berlanjut'];
+
+    public function abuse(Request $request): View
+    {
+        $status = (string) $request->query('status', 'new');
+        $items = DB::table('site_abuse_reports')->join('tenants', 'tenants.id', '=', 'site_abuse_reports.tenant_id')
+            ->when(array_key_exists($status, self::ABUSE_STATUSES), fn ($q) => $q->where('site_abuse_reports.status', $status))
+            ->select('site_abuse_reports.*', 'tenants.name as tenant_name', 'tenants.slug as tenant_slug')->orderByDesc('site_abuse_reports.created_at')->paginate(25)->withQueryString();
+        $repeat = DB::table('site_abuse_reports')->selectRaw('tenant_id, count(*) as total')->groupBy('tenant_id')->pluck('total', 'tenant_id');
+
+        return view('platform.site-services.abuse', ['items' => $items, 'status' => $status, 'statuses' => self::ABUSE_STATUSES, 'reasons' => PublicCatalogController::REPORT_REASONS, 'repeat' => $repeat]);
+    }
+
+    public function abuseUpdate(Request $request, string $id): RedirectResponse
+    {
+        $report = DB::table('site_abuse_reports')->where('id', $id)->first();
+        abort_unless($report !== null, 404);
+        $data = $request->validate(['status' => ['required', 'in:'.implode(',', array_keys(self::ABUSE_STATUSES))], 'admin_note' => ['nullable', 'string', 'max:1000']]);
+        DB::table('site_abuse_reports')->where('id', $id)->update(['status' => $data['status'], 'admin_note' => $data['admin_note'] ?? null, 'handled_at' => $data['status'] === 'new' ? null : now(), 'updated_at' => now()]);
+        DB::table('audit_logs')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $report->tenant_id, 'actor_user_id' => auth()->id(), 'action' => 'platform.abuse_report_handled', 'subject_type' => 'tenant', 'subject_id' => $report->tenant_id,
+            'before' => json_encode(['status' => $report->status]), 'after' => json_encode(['status' => $data['status'], 'reason' => $report->reason]), 'ip_address' => $request->ip(), 'occurred_at' => now()]);
+
+        return back()->with('success', 'Laporan diperbarui. Untuk menonaktifkan toko, pakai tombol Suspend di halaman usaha.');
+    }
+
     public function show(string $id): View
     {
         $item = DB::table('site_service_requests')->join('tenants', 'tenants.id', '=', 'site_service_requests.tenant_id')->where('site_service_requests.id', $id)
