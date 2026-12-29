@@ -38,6 +38,8 @@ class CashierRoleAccessTest extends TestCase
         $missingId = (string) Str::uuid();
         foreach ([
             fn () => $this->get(route('assets.report')),
+            fn () => $this->get(route('assets.damage.index')),
+            fn () => $this->post(route('assets.damage.take', $missingId)),
             fn () => $this->get(route('assets.attachments.show', [$missingId, $missingId])),
             fn () => $this->get(route('payroll.index')),
             fn () => $this->post(route('payroll.store'), ['period' => now()->format('Y-m')]),

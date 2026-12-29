@@ -521,6 +521,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
             Route::post('/clock-out', [AttendanceController::class, 'clockOut'])->name('clock-out');
             Route::post('/leave', [AttendanceController::class, 'requestLeave'])->name('leave');
             Route::post('/overtime', [AttendanceController::class, 'requestOvertime'])->name('overtime');
+            Route::post('/damage', [AttendanceController::class, 'reportDamage'])->name('damage');
         });
         Route::middleware('role:owner,manager')->group(function () {
             Route::get('/', [AttendanceController::class, 'index'])->name('index');
@@ -630,6 +631,10 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::middleware('role:owner,manager')->prefix('assets')->name('assets.')->group(function () {
         Route::get('/', [AssetController::class, 'index'])->name('index');
         Route::get('/report', [AssetController::class, 'report'])->name('report');
+        Route::get('/damage-reports', [AssetController::class, 'damageReports'])->name('damage.index');
+        Route::get('/damage-reports/{reportId}/photo', [AssetController::class, 'damagePhoto'])->name('damage.photo');
+        Route::post('/damage-reports/{reportId}/take', [AssetController::class, 'takeDamage'])->name('damage.take');
+        Route::post('/damage-reports/{reportId}/resolve', [AssetController::class, 'resolveDamage'])->name('damage.resolve');
         Route::post('/', [AssetController::class, 'store'])->name('store');
         Route::post('/depreciation', [AssetController::class, 'postDepreciation'])->name('depreciation.store');
         Route::post('/settings', [AssetController::class, 'saveSettings'])->name('settings.save');

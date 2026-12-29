@@ -33,7 +33,7 @@ class AttendanceController extends Controller
         $employees = $this->activeEmployees($tenant->id);
         $records = DB::table('attendance_records')->where('tenant_id', $tenant->id)->where('work_date', $today)->get()->keyBy('employee_id');
 
-        return view('attendance.clock', ['employees' => $employees, 'records' => $records, 'leaveTypes' => self::LEAVE_TYPES, 'today' => $today, 'now' => now($tenant->timezone), 'photoMode' => AttendanceRecap::settings($tenant)['photo_mode']]);
+        return view('attendance.clock', ['employees' => $employees, 'records' => $records, 'leaveTypes' => self::LEAVE_TYPES, 'today' => $today, 'now' => now($tenant->timezone), 'photoMode' => AttendanceRecap::settings($tenant)['photo_mode'], 'assets' => DB::table('business_assets')->where('tenant_id', $tenant->id)->whereIn('status', ['active', 'inactive'])->orderBy('name')->get(['id', 'code', 'name'])]);
     }
 
     public function clockIn(Request $request): RedirectResponse
@@ -65,6 +65,24 @@ class AttendanceController extends Controller
         });
 
         return back()->with('success', $employee->name.' absen masuk '.$now->format('H:i').($late > 0 ? ' (terlambat '.$late.' menit).' : '.'));
+    }
+
+    /** Karyawan melaporkan aset rusak dengan PIN; laporan masuk ke daftar tugas servis pemilik/manajer. */
+    public function reportDamage(Request $request): RedirectResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $data = $request->validate([
+            'employee_id' => ['required', 'uuid'], 'pin' => ['required', 'string', 'max:12'],
+            'business_asset_id' => ['required', \Illuminate\Validation\Rule::exists('business_assets', 'id')->where('tenant_id', $tenant->id)->whereIn('status', ['active', 'inactive'])],
+            'description' => ['required', 'string', 'min:5', 'max:1000'], 'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+        $employee = $this->authenticateEmployee($tenant->id, $data['employee_id'], $data['pin']);
+        $now = now($tenant->timezone);
+        $id = (string) Str::uuid();
+        $path = $request->file('photo') ? $request->file('photo')->storeAs('assets/'.$tenant->id.'/'.$data['business_asset_id'], 'damage-'.$id.'.'.$request->file('photo')->extension(), 'local') : null;
+        DB::table('asset_damage_reports')->insert(['id' => $id, 'tenant_id' => $tenant->id, 'business_asset_id' => $data['business_asset_id'], 'reported_by_employee_id' => $employee->id, 'description' => $data['description'], 'photo_path' => $path, 'status' => 'open', 'created_at' => $now, 'updated_at' => $now]);
+
+        return back()->with('success', 'Laporan kerusakan terkirim. Pemilik atau manajer akan menindaklanjuti.');
     }
 
     public function clockOut(Request $request): RedirectResponse

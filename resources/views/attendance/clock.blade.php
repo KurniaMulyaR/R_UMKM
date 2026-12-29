@@ -26,5 +26,13 @@
 <label>PIN<input type="password" name="pin" inputmode="numeric" maxlength="12" required></label>
 <label>Tanggal<input type="date" name="work_date" required value="{{ $today }}"></label><label>Jam lembur<input type="number" name="hours" min="0.25" max="16" step="0.25" required></label><label>Alasan<input name="reason" maxlength="255"></label>
 <div class="form-actions"><button class="btn btn-secondary">Kirim pengajuan</button></div></form></div>
+<div class="card form-card" style="margin-top:12px"><h2>Laporkan aset rusak</h2>
+<form method="post" action="{{ route('attendance.damage') }}" enctype="multipart/form-data" class="form-grid" style="grid-template-columns:repeat(3,1fr)">@csrf
+<label>Karyawan<select name="employee_id" required><option value="">Pilih</option>@foreach($employees as $employee)<option value="{{ $employee->id }}">{{ $employee->name }}</option>@endforeach</select></label>
+<label>PIN<input type="password" name="pin" inputmode="numeric" maxlength="12" required></label>
+<label>Aset<select name="business_asset_id" required><option value="">Pilih aset</option>@foreach($assets as $asset)<option value="{{ $asset->id }}">{{ $asset->code }} {{ $asset->name }}</option>@endforeach</select></label>
+<label>Yang rusak<input name="description" minlength="5" maxlength="1000" required placeholder="mis. kompresor tidak dingin"></label>
+<label>Foto <span class="optional">opsional</span><input type="file" name="photo" accept="image/*" capture="environment"></label>
+<div class="form-actions"><button class="btn btn-secondary">Kirim laporan</button></div></form></div>
 <script>if(navigator.geolocation){navigator.geolocation.getCurrentPosition(function(p){document.getElementById('lat').value=p.coords.latitude;document.getElementById('lng').value=p.coords.longitude;},function(){},{timeout:5000});}</script>
 @endsection

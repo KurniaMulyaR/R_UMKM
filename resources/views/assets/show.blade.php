@@ -20,6 +20,7 @@
         @if($asset->vehicle_tax_due)<div class="detail-row"><span>Pajak kendaraan</span><b>{{ \Illuminate\Support\Carbon::parse($asset->vehicle_tax_due)->format('d M Y') }}</b></div>@endif
         @if($asset->vehicle_permit_due)<div class="detail-row"><span>STNK / KIR</span><b>{{ \Illuminate\Support\Carbon::parse($asset->vehicle_permit_due)->format('d M Y') }}</b></div>@endif
     </div>
+    @foreach($damageReports as $report)<div class="alert">Dilaporkan rusak: {{ $report->description }} ({{ $report->status === 'open' ? 'belum ditangani' : 'sedang diservis' }}). <a href="{{ route('assets.damage.index') }}">Kelola laporan</a></div>@endforeach
     @foreach($asset->reminders as $reminder)<div class="alert">{{ $reminder['label'] }} {{ $reminder['state'] === 'overdue' ? 'sudah lewat' : 'segera' }}: {{ \Illuminate\Support\Carbon::parse($reminder['date'])->format('d M Y') }}</div>@endforeach
     @if($asset->replace_hint)<div class="alert">Total biaya perawatan {{ $rp($maintenanceCost) }} sudah mendekati harga beli. Pertimbangkan mengganti aset ini.</div>@endif
     @if($asset->frequent_repairs)<div class="alert">Aset ini diservis berbiaya 3 kali atau lebih dalam 180 hari terakhir. Tinjau apakah masih layak dipakai.</div>@endif

@@ -121,6 +121,56 @@ class AssetController extends Controller
         return $summary;
     }
 
+    public function damageReports(Request $request): View
+    {
+        $tenant = $request->attributes->get('tenant');
+        $status = $request->query('status', 'active');
+        $reports = DB::table('asset_damage_reports')->join('business_assets', 'business_assets.id', '=', 'asset_damage_reports.business_asset_id')->leftJoin('employees', 'employees.id', '=', 'asset_damage_reports.reported_by_employee_id')
+            ->where('asset_damage_reports.tenant_id', $tenant->id)
+            ->when($status === 'active', fn ($query) => $query->whereIn('asset_damage_reports.status', ['open', 'in_service']))
+            ->when($status === 'closed', fn ($query) => $query->whereIn('asset_damage_reports.status', ['resolved']))
+            ->orderByDesc('asset_damage_reports.created_at')->limit(200)
+            ->get(['asset_damage_reports.*', 'business_assets.name as asset_name', 'business_assets.code as asset_code', 'employees.name as employee_name']);
+
+        return view('assets.damage', ['reports' => $reports, 'status' => $status]);
+    }
+
+    public function damagePhoto(Request $request, string $reportId): StreamedResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $report = DB::table('asset_damage_reports')->where('tenant_id', $tenant->id)->where('id', $reportId)->first();
+        abort_unless($report && $report->photo_path && Storage::disk('local')->exists($report->photo_path), 404);
+
+        return Storage::disk('local')->response($report->photo_path, null, ['Cache-Control' => 'private, max-age=3600', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    /** Laporan jadi tugas servis: aset ditandai jatuh tempo perawatan hari ini sehingga muncul di pengingat. */
+    public function takeDamage(Request $request, string $reportId): RedirectResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $now = now($tenant->timezone);
+        DB::transaction(function () use ($tenant, $reportId, $now) {
+            $report = DB::table('asset_damage_reports')->where('tenant_id', $tenant->id)->where('id', $reportId)->lockForUpdate()->first();
+            abort_unless($report && $report->status === 'open', 404);
+            DB::table('asset_damage_reports')->where('id', $reportId)->update(['status' => 'in_service', 'taken_at' => $now, 'handled_by_user_id' => auth()->id(), 'updated_at' => $now]);
+            DB::table('business_assets')->where('id', $report->business_asset_id)->where('tenant_id', $tenant->id)->whereIn('status', ['active', 'inactive'])->update(['next_maintenance_due' => $now->toDateString(), 'updated_at' => $now]);
+        });
+
+        return back()->with('success', 'Laporan dijadikan tugas servis. Catat biaya servis dari halaman aset setelah selesai.');
+    }
+
+    public function resolveDamage(Request $request, string $reportId): RedirectResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $data = $request->validate(['resolution_note' => ['nullable', 'string', 'max:500']]);
+        $now = now($tenant->timezone);
+        $updated = DB::table('asset_damage_reports')->where('tenant_id', $tenant->id)->where('id', $reportId)->whereIn('status', ['open', 'in_service'])
+            ->update(['status' => 'resolved', 'resolution_note' => $data['resolution_note'] ?? null, 'resolved_at' => $now, 'handled_by_user_id' => auth()->id(), 'updated_at' => $now]);
+        abort_unless($updated === 1, 404);
+
+        return back()->with('success', 'Laporan ditandai selesai.');
+    }
+
     public function report(Request $request): View
     {
         $tenant = $request->attributes->get('tenant');
@@ -349,7 +399,7 @@ class AssetController extends Controller
         $asset->maintenance_total = $stats[$id]['total'] ?? 0;
         $asset->recent_repairs = $stats[$id]['recent'] ?? 0;
 
-        return view('assets.show', ['rental' => $this->rentalSummary($tenant->id, $id)[$id] ?? null, 'employees' => $this->activeEmployees($tenant->id), 'attachments' => DB::table('asset_attachments')->where('tenant_id', $tenant->id)->where('business_asset_id', $id)->orderBy('created_at')->get(), 'responsible' => $asset->responsible_employee_id ? DB::table('employees')->where('tenant_id', $tenant->id)->where('id', $asset->responsible_employee_id)->value('name') : null, 'asset' => $this->present($asset, $today), 'records' => $records,            'depreciations' => DB::table('asset_depreciation_entries')->where('business_asset_id', $id)->orderByDesc('period')->get(),            'categories' => self::CATEGORIES, 'maintenanceCost' => (float) $records->sum('cost')]);
+        return view('assets.show', ['damageReports' => DB::table('asset_damage_reports')->where('tenant_id', $tenant->id)->where('business_asset_id', $id)->whereIn('status', ['open', 'in_service'])->orderByDesc('created_at')->get(), 'rental' => $this->rentalSummary($tenant->id, $id)[$id] ?? null, 'employees' => $this->activeEmployees($tenant->id), 'attachments' => DB::table('asset_attachments')->where('tenant_id', $tenant->id)->where('business_asset_id', $id)->orderBy('created_at')->get(), 'responsible' => $asset->responsible_employee_id ? DB::table('employees')->where('tenant_id', $tenant->id)->where('id', $asset->responsible_employee_id)->value('name') : null, 'asset' => $this->present($asset, $today), 'records' => $records,            'depreciations' => DB::table('asset_depreciation_entries')->where('business_asset_id', $id)->orderByDesc('period')->get(),            'categories' => self::CATEGORIES, 'maintenanceCost' => (float) $records->sum('cost')]);
     }
 
     public function storeMaintenance(Request $request, string $id): RedirectResponse
