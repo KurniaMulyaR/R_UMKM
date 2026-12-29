@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\AssetImport;
 use App\Support\CsvDownload;
 use App\Support\CsvTable;
 use App\Support\CustomerImport;
@@ -17,7 +18,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DataTransferController extends Controller
 {
-    private const TYPES = ['products' => 'Produk', 'customers' => 'Pelanggan'];
+    private const TYPES = ['products' => 'Produk', 'customers' => 'Pelanggan', 'assets' => 'Aset usaha'];
 
     public function index(Request $request): View
     {
@@ -32,7 +33,7 @@ class DataTransferController extends Controller
     public function template(string $type): StreamedResponse
     {
         abort_unless(isset(self::TYPES[$type]), 404);
-        $content = $type === 'products' ? ProductImport::template() : CustomerImport::template();
+        $content = $this->importer($type)::template();
 
         return response()->streamDownload(function () use ($content) {
             echo "\xEF\xBB\xBF".$content;
@@ -44,12 +45,12 @@ class DataTransferController extends Controller
         abort_unless(isset(self::TYPES[$type]), 404);
         $tenant = $request->attributes->get('tenant');
         $request->validate(['file' => ['required', 'file', 'mimes:csv,txt', 'max:2048']], ['file.required' => 'Pilih file CSV dulu.', 'file.mimes' => 'File harus berformat CSV (simpan dari Excel dengan "CSV UTF-8").', 'file.max' => 'Ukuran file maksimal 2 MB.']);
-        $aliases = $type === 'products' ? ProductImport::ALIASES : CustomerImport::ALIASES;
+        $aliases = $this->importer($type)::ALIASES;
         $table = CsvTable::read($request->file('file')->getRealPath(), $aliases);
         if ($table['rows'] === []) {
             throw ValidationException::withMessages(['file' => 'File tidak berisi baris data.']);
         }
-        $parsed = $type === 'products' ? ProductImport::parse($tenant, $table['header'], $table['rows']) : CustomerImport::parse($tenant, $table['header'], $table['rows']);
+        $parsed = $this->importer($type)::parse($tenant, $table['header'], $table['rows']);
         $errorRows = count(array_filter($parsed, fn ($row) => $row['errors'] !== []));
         $id = (string) Str::uuid();
         DB::table('import_batches')->insert(['id' => $id, 'tenant_id' => $tenant->id, 'type' => $type, 'status' => 'preview', 'filename' => Str::limit($request->file('file')->getClientOriginalName(), 180, ''),
@@ -63,7 +64,7 @@ class DataTransferController extends Controller
     {
         $batch = $this->batch($request, $id);
         $rows = json_decode($batch->rows, true) ?: [];
-        $columns = $batch->type === 'products' ? ProductImport::PREVIEW_COLUMNS : CustomerImport::PREVIEW_COLUMNS;
+        $columns = $this->importer($batch->type)::PREVIEW_COLUMNS;
 
         return view('data-transfer.preview', ['batch' => $batch, 'rows' => array_slice($rows, 0, 300), 'hidden' => max(0, count($rows) - 300), 'columns' => $columns, 'typeLabel' => self::TYPES[$batch->type] ?? $batch->type,
             'result' => $batch->result ? json_decode($batch->result, true) : null]);
@@ -84,7 +85,7 @@ class DataTransferController extends Controller
             $now = now();
             $claimed = DB::table('import_batches')->where('id', $batch->id)->where('status', 'preview')->update(['status' => 'completed', 'completed_at' => $now, 'updated_at' => $now]);
             abort_unless($claimed === 1, 409, 'Import ini sudah diproses.');
-            $result = $batch->type === 'products' ? ProductImport::commit($tenant, $outlet, $valid) : CustomerImport::commit($tenant, $outlet, $valid);
+            $result = $this->importer($batch->type)::commit($tenant, $outlet, $valid);
             $result['skipped'] = (int) $batch->error_rows;
             DB::table('import_batches')->where('id', $batch->id)->update(['result' => json_encode($result)]);
             DB::table('audit_logs')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $outlet->id, 'actor_user_id' => auth()->id(), 'action' => 'import.completed',
@@ -110,7 +111,7 @@ class DataTransferController extends Controller
         $batch = $this->batch($request, $id);
         $rows = array_values(array_filter(json_decode($batch->rows, true) ?: [], fn ($row) => $row['errors'] !== []));
         abort_if($rows === [], 404);
-        $columns = $batch->type === 'products' ? ProductImport::PREVIEW_COLUMNS : CustomerImport::PREVIEW_COLUMNS;
+        $columns = $this->importer($batch->type)::PREVIEW_COLUMNS;
 
         return CsvDownload::stream("baris-gagal-{$batch->type}.csv", array_merge(['Baris di file', 'Masalah'], array_values($columns)),
             array_map(fn ($row) => array_merge([$row['line'], implode(' ', $row['errors'])], array_map(fn ($key) => (string) ($row['data'][$key] ?? ''), array_keys($columns))), $rows));
@@ -167,6 +168,17 @@ class DataTransferController extends Controller
         return CsvDownload::stream("penjualan-{$from}-sd-{$to}.csv", ['nomor', 'tanggal', 'pelanggan', 'status', 'subtotal', 'diskon_total', 'promo', 'ppn', 'total', 'dibayar', 'diretur'],
             $rows->map(fn ($row) => [$row->sale_number, Carbon::parse($row->sold_at)->timezone($tenant->timezone)->format('Y-m-d H:i'), $row->customer ?? '', $row->status, (float) $row->subtotal,
                 (float) $row->discount_total, (float) $row->promo_total, (float) $row->tax_total, (float) $row->grand_total, (float) $row->paid_total, (float) $row->returned_total]));
+    }
+
+    /** @return class-string<ProductImport|CustomerImport|AssetImport> */
+    private function importer(string $type): string
+    {
+        return match ($type) {
+            'products' => ProductImport::class,
+            'customers' => CustomerImport::class,
+            'assets' => AssetImport::class,
+            default => abort(404),
+        };
     }
 
     private function batch(Request $request, string $id): object
