@@ -53,7 +53,7 @@ class SiteBuilder
         return [
             'template' => $template, 'brand_color' => $spec['palettes'][0], 'font' => $spec['fonts'][0], 'button_style' => 'rounded',
             'blocks' => array_map(fn ($type) => ['type' => $type, 'visible' => true], $spec['blocks']),
-            'promo_title' => '', 'promo_text' => '', 'testimonials' => [], 'faq' => [], 'social' => [], 'logo_path' => null, 'cover_path' => null, 'gallery' => [],
+            'promo_title' => '', 'promo_text' => '', 'testimonials' => [], 'faq' => [], 'social' => [], 'logo_path' => null, 'cover_path' => null, 'gallery' => [], 'custom_css' => '',
         ];
     }
 

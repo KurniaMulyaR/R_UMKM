@@ -10,4 +10,5 @@
 body{font-family:{!! \App\Support\SiteBuilder::fontStack($site['font']) !!}}.btn{border-radius:var(--btn-radius)}
 .cover{height:180px;background-size:cover;background-position:center;border-radius:0 0 18px 18px}.logo{height:56px;border-radius:12px;margin-bottom:10px}.block{margin:22px 0}.block h2{font-size:20px;margin:0 0 10px}
 .quote{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px}.madeby{padding:0 0 100px;color:var(--muted);font-size:12px;text-align:center}</style>
+@if(! empty($site['custom_css']) && \App\Support\CustomDomains::allowedForPlan($tenant))<style>{!! $site['custom_css'] !!}</style>@endif
 <script type="application/ld+json">{!! json_encode($jsonLd, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>

@@ -150,6 +150,7 @@ Perintah per file: `php artisan test --compact tests/Feature/<Nama>.php`. Ketera
 | [ ] | 82 | SiteServicesTest | 8 | BARU | PRD 4I: Layanan SEO & domain: saran teks AI (disetujui dulu, tidak menimpa deskripsi), permintaan beli domain dengan identitas terenkripsi dan dihapus saat selesai, permintaan bantuan SEO, tanggal kedaluwarsa domain, daftar permintaan di panel master (migrasi 2027_01_12_000001). Jalankan juga CashierRoleAccessTest, FeatureHubTest bila ada. |
 | [ ] | 83 | SiteGalleryAbuseTest | 5 | BARU | PRD 4I: galeri foto toko (blok baru `gallery`, maks 8, aset /aset/galeri-N, tampil setelah terbit) dan tombol lapor abuse dari pengunjung (rate limit, 1 laporan/hari/pelapor, jebakan bot, daftar di panel master; migrasi 2027_01_13_000001). Jalankan juga SiteBuilderTest, CustomDomainTest. |
 | [ ] | 84 | WebOrderTest | 5 | BARU | PRD 4I: pesanan masuk langsung dari keranjang toko publik (POST /toko/{slug}/pesan, harga dihitung ulang di server, nomor WEB-yymmdd-NNN, batas 5 pesanan terbuka per nomor, jebakan bot) dan daftar pesanan pemilik/kasir dengan alur status (menu /pesanan-web; migrasi 2027_01_14_000001). |
+| [ ] | 85 | SitePagesCssTest | 6 | BARU | PRD 4I: halaman tambahan dan blog (SitePageController, teks biasa di-escape, tampil di /toko/{slug}/halaman/{slug} dan /blog, sitemap, navigasi; migrasi 2027_01_14_000002) serta CSS tambahan paket Pro dengan sanitizer SiteCss (tanpa url/import/position fixed, elemen terkunci). Jalankan juga SiteBuilderTest, SiteGalleryAbuseTest, CustomDomainTest. |
 | [ ] | 74 | PurchaseScanTest | 16 | BARU | OCR nota pembelian ke draf PO (+ terima langsung dari nota, buat produk baru dari baris tak cocok; PurchasingController::approveOrder/receiveOrder diekstrak dari approve/receive): ProductMatcher, AiPurchaseDrafter::sanitize, review, alias, nota ganda, konversi kemasan; migrasi 2027_01_03_000001 (kolom nota di purchase_orders + tabel purchase_item_aliases) |
 | [x] | 63 | tests/Unit/ExampleTest | 1 | lama | Termasuk full suite terbaru yang hijau: 401 lulus. |
 | [x] | 64 | tests/frontend/clientTransactionId.test.js | - | lama | 4/4 lolos dengan Node 22. |
@@ -198,7 +199,7 @@ Perubahan sejak putaran lalu: AnomalyDetector, PriceAdvisor, halaman Temuan & sa
 | [ ] | H2 | `php artisan test --compact tests/Feature/AiAssistantTest.php tests/Feature/CashierRoleAccessTest.php tests/Feature/SalesDocumentsTest.php tests/Feature/SalesPpnTest.php tests/Feature/VoidCreditSaleTest.php tests/Feature/ShiftOtherCashMovementsTest.php` | regresi tool AI, role, penjualan, void, kas |
 | [ ] | H3 | `php artisan test --compact tests/Feature/ExpenseDraftTest.php tests/Feature/ExpenseTest.php` | 5 test baru + regresi pengeluaran (cek nama file ExpenseTest bila berbeda) |
 | [ ] | H3b | `php artisan test --compact tests/Feature/PurchaseScanTest.php tests/Feature/PurchasingTest.php` | 16 test baru + regresi PO (+ ProductVariantUnitTest karena halaman edit produk kini memuat harga per pemasok) (receive/approve diekstrak, jalankan juga PurchasingTest, PurchaseReturnAndReportTest, BatchExpiryTest) (cek nama file PurchasingTest bila berbeda; createDraftOrder menerima kolom nota) |
-| [ ] | H4 | `php artisan test --compact` | suite penuh, target 493 test hijau |
+| [ ] | H4 | `php artisan test --compact` | suite penuh, target 499 test hijau |
 
 ## Ringkasan hasil (diisi Codex)
 

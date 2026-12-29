@@ -63,6 +63,7 @@
     @break
 @endswitch
 @endforeach
+    @if(! empty($nav))<div class="foot" style="margin-top:12px">@foreach($nav as $n)<a href="{{ $links['home'] }}{{ $n['path'] }}">{{ $n['label'] }}</a>@if(! $loop->last) · @endif @endforeach</div>@endif
     @unless($preview)
     <details class="foot" style="margin-top:12px"><summary>Laporkan halaman ini</summary>
         @if(request('dilapor') === '1')<p>Terima kasih, laporan Anda sudah kami terima.</p>@else@if(request('dilapor') === 'gagal')<p>Laporan belum terkirim, periksa isian Anda.</p>@endif

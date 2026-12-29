@@ -55,6 +55,7 @@ class SiteSettingsController extends Controller
             'social' => ['nullable', 'array'], 'social.*' => ['nullable', 'string', 'max:60', 'regex:/^@?[A-Za-z0-9._]+$/'],
             'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'], 'cover' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
             'gallery_files' => ['nullable', 'array', 'max:'.SiteBuilder::MAX_GALLERY], 'gallery_files.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+            'custom_css' => ['nullable', 'string', 'max:'.\App\Support\SiteCss::MAX_LENGTH],
             'remove_gallery' => ['nullable', 'array'], 'remove_gallery.*' => ['integer', 'min:0'],
             'move' => ['nullable', 'regex:/^[a-z]+:(up|down)$/'],
         ]);
@@ -95,6 +96,15 @@ class SiteSettingsController extends Controller
                 $this->deleteAsset($tenant, $draft[$kind.'_path']);
                 $draft[$kind.'_path'] = $this->storeImage($tenant, $request->file($kind), $kind, $maxWidth);
             }
+        }
+        $css = trim((string) ($data['custom_css'] ?? ''));
+        if ($css !== '' && ! CustomDomains::allowedForPlan($tenant)) {
+            throw ValidationException::withMessages(['custom_css' => 'CSS tambahan tersedia di paket Pro.']);
+        }
+        try {
+            $draft['custom_css'] = $css === '' ? '' : \App\Support\SiteCss::sanitize($css);
+        } catch (\InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['custom_css' => $e->getMessage()]);
         }
         $gallery = array_values((array) ($draft['gallery'] ?? []));
         $remove = array_map('intval', (array) $request->input('remove_gallery', []));

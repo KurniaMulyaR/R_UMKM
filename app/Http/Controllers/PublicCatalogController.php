@@ -42,8 +42,36 @@ class PublicCatalogController extends Controller
         return view('catalog.show', [
             'tenant' => $tenant, 'settings' => $settings, 'products' => $products, 'categories' => $categories, 'search' => $search, 'categoryId' => $categoryId,
             'site' => $site, 'links' => $links, 'preview' => $preview, 'badge' => SiteBuilder::showBadge($tenant), 'spotlight' => \App\Support\Spotlight::hasBadge($tenant->id),
-            'jsonLd' => SiteSeo::storeJsonLd($tenant, $site, $settings, $links['canonical']),
+            'jsonLd' => SiteSeo::storeJsonLd($tenant, $site, $settings, $links['canonical']), 'nav' => \App\Support\SitePages::navItems($tenant->id),
         ]);
+    }
+
+    public function staticPage(Request $request, string $slug, string $pageSlug): View
+    {
+        $tenant = $this->tenant($slug);
+        $page = DB::table('site_pages')->where('tenant_id', $tenant->id)->where('slug', $pageSlug)->where('is_published', true)->first();
+        abort_unless($page !== null, 404);
+        $site = SiteBuilder::live($tenant);
+        $links = $this->links($request, $tenant);
+        $url = $links['pageUrl']('/halaman/'.$page->slug);
+        $jsonLd = $page->type === 'post'
+            ? ['@context' => 'https://schema.org', '@type' => 'BlogPosting', 'headline' => $page->title, 'datePublished' => \Illuminate\Support\Carbon::parse($page->published_at)->toIso8601String(), 'url' => $url, 'publisher' => ['@type' => 'Organization', 'name' => $tenant->name]]
+            : SiteSeo::storeJsonLd($tenant, $site, PublicCatalog::settings($tenant), $links['canonical']);
+
+        return view('catalog.page', ['tenant' => $tenant, 'settings' => PublicCatalog::settings($tenant), 'page' => $page, 'site' => $site, 'links' => $links, 'badge' => SiteBuilder::showBadge($tenant),
+            'pageUrl' => $url, 'jsonLd' => $jsonLd, 'nav' => \App\Support\SitePages::navItems($tenant->id), 'posts' => collect()]);
+    }
+
+    public function blog(Request $request, string $slug): View
+    {
+        $tenant = $this->tenant($slug);
+        $posts = DB::table('site_pages')->where('tenant_id', $tenant->id)->where('type', 'post')->where('is_published', true)->orderByDesc('published_at')->limit(50)->get();
+        abort_unless($posts->isNotEmpty(), 404);
+        $site = SiteBuilder::live($tenant);
+        $links = $this->links($request, $tenant);
+
+        return view('catalog.page', ['tenant' => $tenant, 'settings' => PublicCatalog::settings($tenant), 'page' => null, 'site' => $site, 'links' => $links, 'badge' => SiteBuilder::showBadge($tenant),
+            'pageUrl' => $links['pageUrl']('/blog'), 'jsonLd' => SiteSeo::storeJsonLd($tenant, $site, PublicCatalog::settings($tenant), $links['canonical']), 'nav' => \App\Support\SitePages::navItems($tenant->id), 'posts' => $posts]);
     }
 
     public function product(Request $request, string $slug, string $productId): View
@@ -80,6 +108,12 @@ class PublicCatalogController extends Controller
         $urls = [$links['canonical']];
         foreach (PublicCatalog::products($tenant) as $product) {
             $urls[] = $links['product']($product->id);
+        }
+        foreach (DB::table('site_pages')->where('tenant_id', $tenant->id)->where('is_published', true)->orderBy('title')->get(['slug']) as $page) {
+            $urls[] = $links['pageUrl']('/halaman/'.$page->slug);
+        }
+        if (DB::table('site_pages')->where('tenant_id', $tenant->id)->where('is_published', true)->where('type', 'post')->exists()) {
+            $urls[] = $links['pageUrl']('/blog');
         }
         $xml = '<?xml version="1.0" encoding="UTF-8"?>'."\n".'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'."\n";
         foreach ($urls as $url) {
@@ -183,7 +217,7 @@ class PublicCatalogController extends Controller
 
         return [
             'home' => $root, 'asset' => fn (string $kind) => $root.'/aset/'.$kind, 'click' => $root.'/klik', 'product' => fn (string $id) => ($canonicalIsCustom ? $canonical : $root).'/produk/'.$id,
-            'productLocal' => fn (string $id) => $root.'/produk/'.$id, 'canonical' => $canonical, 'sitemap' => $canonical.'/sitemap.xml',
+            'productLocal' => fn (string $id) => $root.'/produk/'.$id, 'pageUrl' => fn (string $path) => ($canonicalIsCustom ? $canonical : $root).$path, 'canonical' => $canonical, 'sitemap' => $canonical.'/sitemap.xml',
         ];
     }
 

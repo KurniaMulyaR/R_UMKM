@@ -67,6 +67,8 @@ Route::get('/', function () {
 Route::middleware('throttle:60,1')->prefix('toko')->name('catalog.')->group(function () {
     Route::get('/{slug}', [PublicCatalogController::class, 'show'])->name('public');
     Route::get('/{slug}/produk/{productId}', [PublicCatalogController::class, 'product'])->name('product');
+    Route::get('/{slug}/halaman/{pageSlug}', [PublicCatalogController::class, 'staticPage'])->name('page');
+    Route::get('/{slug}/blog', [PublicCatalogController::class, 'blog'])->name('blog');
     Route::get('/{slug}/sitemap.xml', [PublicCatalogController::class, 'sitemap'])->name('sitemap');
     Route::get('/{slug}/robots.txt', [PublicCatalogController::class, 'robots'])->name('robots');
     Route::get('/{slug}/aset/{kind}', [PublicCatalogController::class, 'asset'])->name('asset');
@@ -468,6 +470,11 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/domains', [$controller, 'addDomain'])->name('domains.store');
         Route::post('/domains/{id}/check', [$controller, 'checkDomain'])->name('domains.check');
         Route::delete('/domains/{id}', [$controller, 'removeDomain'])->name('domains.destroy');
+        $pages = \App\Http\Controllers\SitePageController::class;
+        Route::get('/halaman', [$pages, 'index'])->name('pages');
+        Route::post('/halaman', [$pages, 'store'])->name('pages.store');
+        Route::put('/halaman/{id}', [$pages, 'update'])->whereUuid('id')->name('pages.update');
+        Route::delete('/halaman/{id}', [$pages, 'destroy'])->whereUuid('id')->name('pages.destroy');
         $services = \App\Http\Controllers\SiteServiceController::class;
         Route::get('/layanan', [$services, 'index'])->name('services');
         Route::post('/layanan/saran-seo', [$services, 'suggest'])->middleware('throttle:6,60')->name('services.suggest');

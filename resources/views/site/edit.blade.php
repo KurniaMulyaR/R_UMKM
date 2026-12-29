@@ -57,13 +57,17 @@
     <h3>Galeri foto <span class="optional">maksimal {{ \App\Support\SiteBuilder::MAX_GALLERY }} foto, aktifkan blok "Galeri foto" di atas</span></h3>
     @foreach(($draft['gallery'] ?? []) as $i => $photo)<label style="display:inline-block;margin-right:8px"><span class="optional">Foto {{ $i + 1 }}</span><br><input type="checkbox" name="remove_gallery[]" value="{{ $i }}"> Hapus</label>@endforeach
     <label>Tambah foto<input type="file" name="gallery_files[]" accept="image/*" multiple></label>
+    <h3>CSS tambahan <span class="optional">paket Pro</span></h3>
+    @if($isPro)<label>Gaya tambahan<textarea name="custom_css" rows="6" maxlength="4000" placeholder=".block h2 { letter-spacing: .5px; }">{{ old('custom_css', $draft['custom_css'] ?? '') }}</textarea></label>
+    <p class="optional">Tanpa gambar atau font luar, tanpa skrip, tanpa position fixed. Form pesanan, tautan laporan, dan lencana tidak bisa diubah. Tampil setelah diterbitkan.</p>
+    @else<p class="optional">CSS tambahan tersedia di paket Pro.</p>@endif
     <p class="optional">Gambar baru tampil di halaman publik setelah diterbitkan. Slogan, jam buka, alamat, dan WhatsApp diatur di menu Toko online.</p>
     <div class="form-actions"><button class="btn btn-primary">Simpan draf</button></div></div>
 </form>
 
 <div class="card form-card" style="margin-bottom:20px"><h2>Skor SEO: {{ $seo['score'] }}/100</h2>
     <ul>@foreach($seo['items'] as $item)<li>{{ $item['ok'] ? '✓' : '✗' }} {{ $item['text'] }}</li>@endforeach</ul>
-    <p class="optional">Sitemap: {{ $publicUrl }}/sitemap.xml. Panduan Google dan saran teks dari AI ada di <a href="{{ route('site.services') }}">Layanan SEO &amp; domain</a>.</p></div>
+    <p class="optional">Sitemap: {{ $publicUrl }}/sitemap.xml. Halaman tambahan dan blog ada di <a href="{{ route('site.pages') }}">Halaman &amp; blog</a>. Panduan Google dan saran teks dari AI ada di <a href="{{ route('site.services') }}">Layanan SEO &amp; domain</a>.</p></div>
 
 <div class="card form-card" style="margin-bottom:20px"><h2>Statistik 30 hari terakhir</h2>
     <p>Kunjungan: <b>{{ number_format($stats['visits']) }}</b> · Klik WhatsApp: <b>{{ number_format($stats['wa_clicks']) }}</b></p>
