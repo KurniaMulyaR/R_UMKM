@@ -26,7 +26,7 @@ class RentalItemController extends Controller
         $busy = DB::table('rental_lines')->join('rentals', 'rentals.id', '=', 'rental_lines.rental_id')->where('rentals.tenant_id', $tenant->id)->where('rentals.outlet_id', $outlet->id)
             ->where('rentals.status', 'active')->pluck('rentals.rental_number', 'rental_lines.rental_unit_id');
 
-        return view('rentals.items', ['items' => $items, 'units' => $units, 'busy' => $busy, 'statuses' => self::UNIT_STATUSES]);
+        return view('rentals.items', ['assets' => DB::table('business_assets')->where('tenant_id', $tenant->id)->whereIn('status', ['active', 'inactive'])->orderBy('name')->get(['id', 'code', 'name']), 'items' => $items, 'units' => $units, 'busy' => $busy, 'statuses' => self::UNIT_STATUSES]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -82,6 +82,22 @@ class RentalItemController extends Controller
         $this->insertUnit($tenant->id, $outlet->id, $id, $item->code, $data['unit_code'] ?? null, $data, $now);
 
         return redirect()->route('rentals.items')->with('success', 'Unit ditambahkan.');
+    }
+
+    /** Menautkan unit sewa ke satu aset usaha agar daftar aset dan sewa alat satu data. */
+    public function linkAsset(Request $request, string $unitId): RedirectResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $data = $request->validate(['business_asset_id' => ['nullable', \Illuminate\Validation\Rule::exists('business_assets', 'id')->where('tenant_id', $tenant->id)->whereIn('status', ['active', 'inactive'])]]);
+        $unit = DB::table('rental_units')->where('tenant_id', $tenant->id)->where('id', $unitId)->first();
+        abort_unless($unit !== null, 404);
+        $assetId = $data['business_asset_id'] ?? null;
+        if ($assetId && DB::table('rental_units')->where('business_asset_id', $assetId)->where('id', '!=', $unitId)->exists()) {
+            throw ValidationException::withMessages(['business_asset_id' => 'Aset ini sudah ditautkan ke unit sewa lain.']);
+        }
+        DB::table('rental_units')->where('id', $unitId)->update(['business_asset_id' => $assetId, 'updated_at' => now($tenant->timezone)]);
+
+        return redirect()->route('rentals.items')->with('success', $assetId ? 'Unit ditautkan ke aset.' : 'Tautan aset dilepas.');
     }
 
     public function setUnitStatus(Request $request, string $unitId): RedirectResponse

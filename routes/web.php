@@ -295,6 +295,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::put('/items/{id}', [RentalItemController::class, 'update'])->name('items.update');
         Route::post('/items/{id}/units', [RentalItemController::class, 'storeUnit'])->name('units.store');
         Route::patch('/units/{id}/status', [RentalItemController::class, 'setUnitStatus'])->name('units.status');
+        Route::patch('/units/{id}/asset', [RentalItemController::class, 'linkAsset'])->name('units.asset');
         Route::get('/{id}', [RentalController::class, 'show'])->name('show');
         Route::get('/{id}/print', [RentalController::class, 'print'])->name('print');
         Route::post('/{id}/remind', [RentalController::class, 'remind'])->middleware('throttle:30,1')->name('remind');

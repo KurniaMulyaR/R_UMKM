@@ -30,7 +30,9 @@ class AssetController extends Controller
         $assetQuery = DB::table('business_assets')->where('tenant_id', $tenant->id);
         $showDeleted ? $assetQuery->where('status', 'deleted') : $assetQuery->where('status', '!=', 'deleted');
         $stats = $this->maintenanceStats($tenant->id, $today);
-        $assets = $assetQuery->orderByRaw("CASE status WHEN 'disposed' THEN 1 ELSE 0 END")->orderBy('name')->get()->map(function ($asset) use ($today, $stats) {
+        $rentals = $this->rentalSummary($tenant->id);
+        $assets = $assetQuery->orderByRaw("CASE status WHEN 'disposed' THEN 1 ELSE 0 END")->orderBy('name')->get()->map(function ($asset) use ($today, $stats, $rentals) {
+            $asset->rental = $rentals[$asset->id] ?? null;
             $asset->maintenance_total = $stats[$asset->id]['total'] ?? 0;
             $asset->recent_repairs = $stats[$asset->id]['recent'] ?? 0;
             $asset->maintenance_count = DB::table('asset_maintenance_records')->where('business_asset_id', $asset->id)->count();
@@ -95,6 +97,30 @@ class AssetController extends Controller
         return back()->with('success', 'Lampiran dihapus.');
     }
 
+    /**
+     * Ringkasan sewa per aset yang ditautkan ke unit sewa: pendapatan sewa selesai, sewa berjalan, dan penyewa saat ini.
+     *
+     * @return array<string, array{unit_code: string, revenue: float, rentals: int, current: ?string}>
+     */
+    private function rentalSummary(string $tenantId, ?string $assetId = null): array
+    {
+        $units = DB::table('rental_units')->where('tenant_id', $tenantId)->whereNotNull('business_asset_id')->when($assetId, fn ($query) => $query->where('business_asset_id', $assetId))->get(['id', 'unit_code', 'business_asset_id']);
+        $summary = [];
+        foreach ($units as $unit) {
+            $lines = DB::table('rental_lines')->join('rentals', 'rentals.id', '=', 'rental_lines.rental_id')->where('rental_lines.rental_unit_id', $unit->id)->whereIn('rentals.status', ['active', 'completed'])
+                ->get(['rentals.status', 'rentals.renter_name', 'rentals.rental_number', 'rental_lines.line_fee', 'rental_lines.late_charge', 'rental_lines.condition_charge']);
+            $active = $lines->firstWhere('status', 'active');
+            $summary[$unit->business_asset_id] = [
+                'unit_code' => $unit->unit_code,
+                'revenue' => round((float) $lines->where('status', 'completed')->sum(fn ($line) => (float) $line->line_fee + (float) $line->late_charge + (float) $line->condition_charge), 2),
+                'rentals' => $lines->where('status', 'completed')->count(),
+                'current' => $active ? $active->renter_name.' ('.$active->rental_number.')' : null,
+            ];
+        }
+
+        return $summary;
+    }
+
     public function report(Request $request): View
     {
         $tenant = $request->attributes->get('tenant');
@@ -106,12 +132,14 @@ class AssetController extends Controller
             ->selectRaw('business_asset_id, SUM(cost) as total')->groupBy('business_asset_id')->pluck('total', 'business_asset_id');
         $postedByAsset = DB::table('asset_depreciation_entries')->where('tenant_id', $tenant->id)->where('period', 'like', $year.'-%')
             ->selectRaw('business_asset_id, SUM(amount) as total')->groupBy('business_asset_id')->pluck('total', 'business_asset_id');
+        $rentals = $this->rentalSummary($tenant->id);
         $employeeNames = DB::table('employees')->where('tenant_id', $tenant->id)->pluck('name', 'id');
-        $assets = DB::table('business_assets')->where('tenant_id', $tenant->id)->where('status', '!=', 'deleted')->orderBy('name')->get()->map(function ($asset) use ($employeeNames, $today, $stats, $groups, $yearCosts, $postedByAsset, $year) {
+        $assets = DB::table('business_assets')->where('tenant_id', $tenant->id)->where('status', '!=', 'deleted')->orderBy('name')->get()->map(function ($asset) use ($rentals, $employeeNames, $today, $stats, $groups, $yearCosts, $postedByAsset, $year) {
             $asset->maintenance_total = $stats[$asset->id]['total'] ?? 0;
             $asset->recent_repairs = $stats[$asset->id]['recent'] ?? 0;
             $asset = $this->present($asset, $today);
             $asset->responsible_name = $employeeNames[$asset->responsible_employee_id] ?? null;
+            $asset->rental = $rentals[$asset->id] ?? null;
             $asset->year_maintenance = (float) ($yearCosts[$asset->id] ?? 0);
             $asset->year_commercial = (float) ($postedByAsset[$asset->id] ?? 0);
             $group = $asset->fiscal_group ? $groups->get($asset->fiscal_group) : null;
@@ -321,7 +349,7 @@ class AssetController extends Controller
         $asset->maintenance_total = $stats[$id]['total'] ?? 0;
         $asset->recent_repairs = $stats[$id]['recent'] ?? 0;
 
-        return view('assets.show', ['employees' => $this->activeEmployees($tenant->id), 'attachments' => DB::table('asset_attachments')->where('tenant_id', $tenant->id)->where('business_asset_id', $id)->orderBy('created_at')->get(), 'responsible' => $asset->responsible_employee_id ? DB::table('employees')->where('tenant_id', $tenant->id)->where('id', $asset->responsible_employee_id)->value('name') : null, 'asset' => $this->present($asset, $today), 'records' => $records,            'depreciations' => DB::table('asset_depreciation_entries')->where('business_asset_id', $id)->orderByDesc('period')->get(),            'categories' => self::CATEGORIES, 'maintenanceCost' => (float) $records->sum('cost')]);
+        return view('assets.show', ['rental' => $this->rentalSummary($tenant->id, $id)[$id] ?? null, 'employees' => $this->activeEmployees($tenant->id), 'attachments' => DB::table('asset_attachments')->where('tenant_id', $tenant->id)->where('business_asset_id', $id)->orderBy('created_at')->get(), 'responsible' => $asset->responsible_employee_id ? DB::table('employees')->where('tenant_id', $tenant->id)->where('id', $asset->responsible_employee_id)->value('name') : null, 'asset' => $this->present($asset, $today), 'records' => $records,            'depreciations' => DB::table('asset_depreciation_entries')->where('business_asset_id', $id)->orderByDesc('period')->get(),            'categories' => self::CATEGORIES, 'maintenanceCost' => (float) $records->sum('cost')]);
     }
 
     public function storeMaintenance(Request $request, string $id): RedirectResponse

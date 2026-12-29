@@ -38,6 +38,12 @@
             <button class="btn btn-secondary">Unggah</button>
         </form>
     </div>
+    @if($rental)<div class="card section-card"><div class="section-title"><h2>Sewa alat</h2></div><div class="detail-list">
+        <div class="detail-row"><span>Unit sewa</span><b>{{ $rental['unit_code'] }}</b></div>
+        <div class="detail-row"><span>Status</span><b>{{ $rental['current'] ? 'Disewakan ke '.$rental['current'] : 'Tersedia' }}</b></div>
+        <div class="detail-row"><span>Pendapatan sewa ({{ $rental['rentals'] }} sewa selesai)</span><b>{{ $rp($rental['revenue']) }}</b></div>
+        <div class="detail-row"><span>Biaya perawatan</span><b>{{ $rp($maintenanceCost) }}</b></div>
+        <div class="detail-row"><span>Selisih</span><b>{{ $rp($rental['revenue'] - $maintenanceCost) }}</b></div></div></div>@endif
     @if(! in_array($asset->status, ['disposed','deleted'], true))
     <div class="card section-card"><div class="section-title"><h2>Catat perawatan</h2></div>
         <form method="post" action="{{ route('assets.maintenance.store',$asset->id) }}" class="form-stack">@csrf

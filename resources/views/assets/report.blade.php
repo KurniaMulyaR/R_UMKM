@@ -18,7 +18,7 @@
     <div class="table-wrap"><table class="table"><thead><tr><th>Aset</th><th>Status</th><th>Umur</th><th class="num">Perolehan</th><th class="num">Nilai buku</th><th class="num">Komersial {{ $year }}</th><th class="num">Fiskal {{ $year }}</th></tr></thead><tbody>
     @forelse($assets as $asset)<tr>
         <td class="td-main"><a href="{{ route('assets.show', $asset->id) }}">{{ $asset->name }}</a><span class="td-sub">{{ $asset->code }} · {{ $categories[$asset->category] ?? $asset->category }}{{ $asset->responsible_name ? ' · PJ '.$asset->responsible_name : '' }}</span></td>
-        <td>{{ $statusLabel[$asset->status] ?? $asset->status }}</td><td>{{ $asset->age_label }}</td>
+        <td>{{ $asset->rental && $asset->rental['current'] ? 'Disewakan' : ($statusLabel[$asset->status] ?? $asset->status) }}</td><td>{{ $asset->age_label }}</td>
         <td class="num">{{ $rp($asset->purchase_cost) }}</td><td class="num">{{ $rp($asset->book_value) }}</td>
         <td class="num">{{ $rp($asset->year_commercial) }}</td><td class="num">{{ $asset->year_fiscal === null ? '—' : $rp($asset->year_fiscal) }}</td>
     </tr>@empty<tr><td colspan="7" class="muted">Belum ada aset.</td></tr>@endforelse
@@ -26,6 +26,10 @@
 
 <div class="card section-card"><h2>Hampir habis umur manfaat</h2>
     @forelse($nearEnd as $asset)<p><a href="{{ route('assets.show', $asset->id) }}">{{ $asset->name }}</a> — umur terpakai {{ $asset->life_used_percent }}%, nilai buku {{ $rp($asset->book_value) }}</p>@empty<p class="muted">Tidak ada aset yang umur manfaatnya hampir habis.</p>@endforelse</div>
+
+<div class="card section-card"><h2>Alat sewa: pendapatan vs biaya servis</h2>
+    @php $rented = $assets->filter(fn ($asset) => $asset->rental); @endphp
+    @forelse($rented as $asset)<p><a href="{{ route('assets.show', $asset->id) }}">{{ $asset->name }}</a> — pendapatan sewa {{ $rp($asset->rental['revenue']) }}, biaya perawatan {{ $rp($asset->maintenance_total) }}, selisih {{ $rp($asset->rental['revenue'] - $asset->maintenance_total) }}</p>@empty<p class="muted">Belum ada aset yang ditautkan ke unit sewa.</p>@endforelse</div>
 
 <div class="card section-card"><h2>Aset menganggur</h2>
     @forelse($idle as $asset)<p><a href="{{ route('assets.show', $asset->id) }}">{{ $asset->name }}</a> — tidak dipakai, nilai buku {{ $rp($asset->book_value) }}</p>@empty<p class="muted">Tidak ada aset yang ditandai tidak dipakai.</p>@endforelse</div>

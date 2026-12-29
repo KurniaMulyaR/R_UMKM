@@ -21,7 +21,8 @@
 @forelse($units[$item->id] ?? [] as $unit)
 <tr><td>{{ $unit->unit_code }}</td><td>{{ $unit->serial_number ?: '-' }}</td><td>{{ $unit->condition_note ?: '-' }}</td>
 <td>@if(isset($busy[$unit->id]))Disewa ({{ $busy[$unit->id] }})@else{{ $statuses[$unit->status] ?? $unit->status }}@endif</td>
-<td><form method="post" action="{{ route('rentals.units.status', $unit->id) }}" style="display:flex;gap:6px">@csrf @method('PATCH')<select name="status">@foreach($statuses as $key => $label)<option value="{{ $key }}" @selected($unit->status === $key)>{{ $label }}</option>@endforeach</select><input type="hidden" name="condition_note" value="{{ $unit->condition_note }}"><button class="btn btn-secondary">Ubah</button></form></td></tr>
+<td><form method="post" action="{{ route('rentals.units.status', $unit->id) }}" style="display:flex;gap:6px">@csrf @method('PATCH')<select name="status">@foreach($statuses as $key => $label)<option value="{{ $key }}" @selected($unit->status === $key)>{{ $label }}</option>@endforeach</select><input type="hidden" name="condition_note" value="{{ $unit->condition_note }}"><button class="btn btn-secondary">Ubah</button></form>
+<form method="post" action="{{ route('rentals.units.asset', $unit->id) }}" style="display:flex;gap:6px;margin-top:6px">@csrf @method('PATCH')<select name="business_asset_id" aria-label="Aset terkait"><option value="">Tanpa aset</option>@foreach($assets as $asset)<option value="{{ $asset->id }}" @selected($unit->business_asset_id === $asset->id)>{{ $asset->code }} {{ $asset->name }}</option>@endforeach</select><button class="btn btn-secondary">Tautkan</button></form></td></tr>
 @empty
 <tr><td colspan="5" class="muted">Belum ada unit.</td></tr>
 @endforelse
