@@ -647,6 +647,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/{id}/attachments', [AssetController::class, 'storeAttachment'])->middleware('throttle:30,1')->name('attachments.store');
         Route::get('/{id}/attachments/{attachmentId}', [AssetController::class, 'attachment'])->name('attachments.show');
         Route::delete('/{id}/attachments/{attachmentId}', [AssetController::class, 'destroyAttachment'])->name('attachments.destroy');
+        Route::post('/{id}/remind-whatsapp', [AssetController::class, 'remindWhatsapp'])->middleware('throttle:30,1')->name('remind-whatsapp');
         Route::post('/{id}/maintenance', [AssetController::class, 'storeMaintenance'])->name('maintenance.store');
         Route::post('/{id}/dispose', [AssetController::class, 'dispose'])->name('dispose');
     });

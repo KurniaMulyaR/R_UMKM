@@ -171,6 +171,32 @@ class AssetController extends Controller
         return back()->with('success', 'Laporan ditandai selesai.');
     }
 
+    public function remindWhatsapp(Request $request, string $id): RedirectResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $asset = DB::table('business_assets')->where('tenant_id', $tenant->id)->where('id', $id)->whereIn('status', ['active', 'inactive'])->first();
+        abort_unless($asset !== null, 404);
+        $employee = $asset->responsible_employee_id ? DB::table('employees')->where('tenant_id', $tenant->id)->where('id', $asset->responsible_employee_id)->first() : null;
+        $setting = \App\Support\InboxSettings::find($tenant->id);
+        try {
+            if (! $employee) {
+                throw new \RuntimeException('Aset ini belum punya penanggung jawab.');
+            }
+            if (! $asset->next_maintenance_due) {
+                throw new \RuntimeException('Aset ini belum punya jadwal perawatan.');
+            }
+            if ($setting === null) {
+                throw new \RuntimeException('WhatsApp resmi belum diatur di Pengaturan WhatsApp.');
+            }
+            \App\Support\WhatsAppReminder::send($setting, $tenant->id, null, $employee->name, (string) $employee->phone, $setting->reminder_asset_template ?: 'pengingat_servis_aset',
+                \App\Support\WhatsAppReminder::assetParams($tenant, $employee, $asset, Carbon::now($tenant->timezone)->startOfDay()), $request->user()->id);
+        } catch (\RuntimeException $exception) {
+            return back()->withErrors(['phone' => $exception->getMessage()]);
+        }
+
+        return back()->with('success', 'Pengingat servis terkirim ke '.$employee->name.' lewat WhatsApp.');
+    }
+
     public function report(Request $request): View
     {
         $tenant = $request->attributes->get('tenant');

@@ -15,6 +15,7 @@ class WhatsAppReminder
     /** Template texts the owner must submit to Meta (category Utility, language Indonesian). */
     public const TEMPLATE_TEXTS = [
         'pengingat_cicilan' => 'Assalamualaikum {{1}}, ini pengingat dari {{2}}. Angsuran ke-{{3}} akad {{4}} sebesar {{5}} {{6}}. Jika ada kendala pembayaran, silakan hubungi kami agar dibantu. Terima kasih.',
+        'pengingat_servis_aset' => 'Halo {{1}}, ini pengingat dari {{2}}. Aset {{3}} ({{4}}) {{5}}. Mohon dijadwalkan servis atau pengecekannya. Terima kasih.',
         'pengingat_sewa' => 'Halo {{1}}, ini pengingat dari {{2}}. Sewa {{3}} nomor {{4}} {{5}}. Mohon dikembalikan tepat waktu atau hubungi kami untuk perpanjangan. Terima kasih.',
     ];
 
@@ -70,6 +71,23 @@ class WhatsAppReminder
         $phrase = $due->isSameDay($today) ? 'jatuh tempo hari ini' : ($due->lt($today) ? 'sudah lewat jatuh tempo sejak '.$due->format('d/m/Y') : 'jatuh tempo pada '.$due->format('d/m/Y'));
 
         return [self::first($customer->name), $tenant->name, (string) $schedule->sequence, $contract->contract_number, 'Rp '.number_format($remaining, 0, ',', '.'), $phrase];
+    }
+
+    /** @return array<int, string> */
+    public static function assetParams(object $tenant, object $employee, object $asset, Carbon $today): array
+    {
+        $due = Carbon::parse($asset->next_maintenance_due, $tenant->timezone)->startOfDay();
+        $phrase = $due->isSameDay($today) ? 'jadwal perawatannya hari ini' : ($due->lt($today) ? 'sudah lewat jadwal perawatan sejak '.$due->format('d/m/Y') : 'jadwal perawatannya '.$due->format('d/m/Y'));
+
+        return [self::first($employee->name), $tenant->name, Str::limit($asset->name, 80, '…'), $asset->code, $phrase];
+    }
+
+    /** UUID tetap dari aset dan tanggal jadwal, supaya tiap jadwal servis baru bisa diingatkan lagi. */
+    public static function assetReference(string $assetId, string $dueDate): string
+    {
+        $hash = md5($assetId.'|'.$dueDate);
+
+        return substr($hash, 0, 8).'-'.substr($hash, 8, 4).'-'.substr($hash, 12, 4).'-'.substr($hash, 16, 4).'-'.substr($hash, 20, 12);
     }
 
     /** @return array<int, string> */

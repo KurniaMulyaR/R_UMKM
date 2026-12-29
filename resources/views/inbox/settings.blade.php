@@ -33,9 +33,11 @@
         <h3>Pengingat cicilan dan sewa</h3>
         <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="reminder_enabled" value="1" @checked(old('reminder_enabled', $setting->reminder_enabled ?? false))> Kirim pengingat otomatis lewat WhatsApp resmi (sekali per jadwal)</label>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><label>Template cicilan<input name="reminder_installment_template" value="{{ old('reminder_installment_template', $setting->reminder_installment_template ?? 'pengingat_cicilan') }}"></label>
+        <label>Template servis aset<input name="reminder_asset_template" value="{{ old('reminder_asset_template', $setting->reminder_asset_template ?? 'pengingat_servis_aset') }}"></label>
         <label>Template sewa<input name="reminder_rental_template" value="{{ old('reminder_rental_template', $setting->reminder_rental_template ?? 'pengingat_sewa') }}"></label>
         <label>Bahasa<input name="reminder_language" value="{{ old('reminder_language', $setting->reminder_language ?? 'id') }}" size="6"></label></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><label>Cicilan: ingatkan H- (hari)<input type="number" name="reminder_installment_days_before" min="0" max="14" value="{{ old('reminder_installment_days_before', $setting->reminder_installment_days_before ?? 2) }}"></label>
+        <label>Servis aset: ingatkan H- (hari)<input type="number" name="reminder_asset_days_before" min="0" max="14" value="{{ old('reminder_asset_days_before', $setting->reminder_asset_days_before ?? 3) }}"></label>
         <label>Sewa: ingatkan H- (hari)<input type="number" name="reminder_rental_days_before" min="0" max="14" value="{{ old('reminder_rental_days_before', $setting->reminder_rental_days_before ?? 1) }}"></label>
         <label>Kirim mulai jam<input type="number" name="reminder_send_hour" min="0" max="23" value="{{ old('reminder_send_hour', $setting->reminder_send_hour ?? 8) }}"></label></div>
         <p class="muted">Pengingat dikirim menjelang jatuh tempo, di hari jatuh tempo, dan sekali lagi bila terlambat (cicilan: 3 hari, sewa: 1 hari). Cicilan yang ditandai "tidak mampu bayar" tidak diingatkan otomatis. Pelanggan yang membalas STOP tidak akan dikirimi lagi (balas MULAI untuk mengaktifkan kembali). Pastikan pelanggan sudah setuju dihubungi lewat WhatsApp.</p>

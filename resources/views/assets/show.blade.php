@@ -20,6 +20,7 @@
         @if($asset->vehicle_tax_due)<div class="detail-row"><span>Pajak kendaraan</span><b>{{ \Illuminate\Support\Carbon::parse($asset->vehicle_tax_due)->format('d M Y') }}</b></div>@endif
         @if($asset->vehicle_permit_due)<div class="detail-row"><span>STNK / KIR</span><b>{{ \Illuminate\Support\Carbon::parse($asset->vehicle_permit_due)->format('d M Y') }}</b></div>@endif
     </div>
+    @if($asset->responsible_employee_id && $asset->next_maintenance_due && ! in_array($asset->status, ['disposed','deleted'], true))<form method="post" action="{{ route('assets.remind-whatsapp', $asset->id) }}" style="margin:8px 0">@csrf<button class="btn btn-secondary">Kirim pengingat servis ke {{ $responsible }} lewat WhatsApp</button></form>@endif
     @foreach($damageReports as $report)<div class="alert">Dilaporkan rusak: {{ $report->description }} ({{ $report->status === 'open' ? 'belum ditangani' : 'sedang diservis' }}). <a href="{{ route('assets.damage.index') }}">Kelola laporan</a></div>@endforeach
     @foreach($asset->reminders as $reminder)<div class="alert">{{ $reminder['label'] }} {{ $reminder['state'] === 'overdue' ? 'sudah lewat' : 'segera' }}: {{ \Illuminate\Support\Carbon::parse($reminder['date'])->format('d M Y') }}</div>@endforeach
     @if($asset->replace_hint)<div class="alert">Total biaya perawatan {{ $rp($maintenanceCost) }} sudah mendekati harga beli. Pertimbangkan mengganti aset ini.</div>@endif

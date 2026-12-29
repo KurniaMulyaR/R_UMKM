@@ -14,7 +14,7 @@ class SendWhatsAppReminders extends Command
 {
     protected $signature = 'reminders:send';
 
-    protected $description = 'Kirim pengingat cicilan dan sewa lewat template WhatsApp resmi untuk usaha yang mengaktifkannya (sekali per kejadian).';
+    protected $description = 'Kirim pengingat cicilan, sewa, dan servis aset lewat template WhatsApp resmi untuk usaha yang mengaktifkannya (sekali per kejadian).';
 
     private const MAX_ATTEMPTS = 3;
 
@@ -30,7 +30,7 @@ class SendWhatsAppReminders extends Command
             if ($now->hour < (int) $setting->reminder_send_hour) {
                 continue;
             }
-            $sent += $this->installments($tenant, $setting, $now) + $this->rentals($tenant, $setting, $now);
+            $sent += $this->installments($tenant, $setting, $now) + $this->rentals($tenant, $setting, $now) + $this->assets($tenant, $setting, $now);
         }
         $this->info("Pengingat terkirim: {$sent}");
 
@@ -91,6 +91,32 @@ class SendWhatsAppReminders extends Command
             }
             $sent += $this->deliver($tenant, $setting, 'rental', $rental->id, $kind, $customer->id ?? null, $rental->renter_name, $phone, $setting->reminder_rental_template,
                 WhatsAppReminder::rentalParams($tenant, $rental, WhatsAppReminder::rentalItemsSummary($tenant->id, $rental->id), $now), null);
+        }
+
+        return $sent;
+    }
+
+    /** Pengingat jadwal servis aset ke penanggung jawab (karyawan yang punya nomor HP). */
+    private function assets(object $tenant, object $setting, Carbon $now): int
+    {
+        $today = $now->copy()->startOfDay();
+        $rows = DB::table('business_assets')->where('tenant_id', $tenant->id)->where('status', 'active')->whereNotNull('responsible_employee_id')->whereNotNull('next_maintenance_due')
+            ->whereDate('next_maintenance_due', '<=', $today->copy()->addDays((int) $setting->reminder_asset_days_before)->toDateString())
+            ->whereDate('next_maintenance_due', '>=', $today->copy()->subDays(30)->toDateString())->get();
+        $sent = 0;
+        foreach ($rows as $asset) {
+            $due = Carbon::parse($asset->next_maintenance_due, $tenant->timezone)->startOfDay();
+            $kind = $due->gt($today) ? 'before' : ($due->eq($today) ? 'due' : ($due->lte($today->copy()->subDays(3)) ? 'overdue' : null));
+            $reference = WhatsAppReminder::assetReference($asset->id, $asset->next_maintenance_due);
+            if ($kind === null || ! $this->shouldTry($tenant->id, 'asset', $reference, $kind)) {
+                continue;
+            }
+            $employee = DB::table('employees')->where('tenant_id', $tenant->id)->where('id', $asset->responsible_employee_id)->where('status', 'active')->first();
+            if (! $employee || ! $employee->phone) {
+                continue;
+            }
+            $sent += $this->deliver($tenant, $setting, 'asset', $reference, $kind, null, $employee->name, $employee->phone, $setting->reminder_asset_template,
+                WhatsAppReminder::assetParams($tenant, $employee, $asset, $today), null);
         }
 
         return $sent;
