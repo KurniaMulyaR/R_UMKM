@@ -17,7 +17,7 @@
 <div class="card section-card"><h2>Daftar aset dan nilai buku</h2>
     <div class="table-wrap"><table class="table"><thead><tr><th>Aset</th><th>Status</th><th>Umur</th><th class="num">Perolehan</th><th class="num">Nilai buku</th><th class="num">Komersial {{ $year }}</th><th class="num">Fiskal {{ $year }}</th></tr></thead><tbody>
     @forelse($assets as $asset)<tr>
-        <td class="td-main"><a href="{{ route('assets.show', $asset->id) }}">{{ $asset->name }}</a><span class="td-sub">{{ $asset->code }} · {{ $categories[$asset->category] ?? $asset->category }}</span></td>
+        <td class="td-main"><a href="{{ route('assets.show', $asset->id) }}">{{ $asset->name }}</a><span class="td-sub">{{ $asset->code }} · {{ $categories[$asset->category] ?? $asset->category }}{{ $asset->responsible_name ? ' · PJ '.$asset->responsible_name : '' }}</span></td>
         <td>{{ $statusLabel[$asset->status] ?? $asset->status }}</td><td>{{ $asset->age_label }}</td>
         <td class="num">{{ $rp($asset->purchase_cost) }}</td><td class="num">{{ $rp($asset->book_value) }}</td>
         <td class="num">{{ $rp($asset->year_commercial) }}</td><td class="num">{{ $asset->year_fiscal === null ? '—' : $rp($asset->year_fiscal) }}</td>

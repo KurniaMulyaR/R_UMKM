@@ -638,6 +638,9 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::patch('/{id}/status', [AssetController::class, 'toggleStatus'])->name('status');
         Route::delete('/{id}', [AssetController::class, 'destroy'])->name('destroy');
         Route::post('/{id}/restore', [AssetController::class, 'restore'])->name('restore');
+        Route::post('/{id}/attachments', [AssetController::class, 'storeAttachment'])->middleware('throttle:30,1')->name('attachments.store');
+        Route::get('/{id}/attachments/{attachmentId}', [AssetController::class, 'attachment'])->name('attachments.show');
+        Route::delete('/{id}/attachments/{attachmentId}', [AssetController::class, 'destroyAttachment'])->name('attachments.destroy');
         Route::post('/{id}/maintenance', [AssetController::class, 'storeMaintenance'])->name('maintenance.store');
         Route::post('/{id}/dispose', [AssetController::class, 'dispose'])->name('dispose');
     });

@@ -170,4 +170,60 @@ class AssetPurchaseTest extends TestCase
             ->assertSee('Komputer Kasir')->assertSee('Rp 3.000.000')->assertSee('Mesin Cadangan')
             ->assertSee('Aset menganggur')->assertSee('belum punya kelompok fiskal');
     }
+
+    private function createAssetWithEmployee(): array
+    {
+        $this->prepare();
+        $employeeId = (string) \Illuminate\Support\Str::uuid();
+        DB::table('employees')->insert(['id' => $employeeId, 'tenant_id' => DB::table('tenants')->value('id'), 'name' => 'Sari Karyawan', 'position' => 'Kasir', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        $this->post(route('assets.store'), [
+            'name' => 'Laptop Kantor', 'category' => 'equipment', 'purchase_date' => now()->subMonth()->toDateString(), 'purchase_cost' => 8000000,
+            'useful_life_months' => 48, 'salvage_value' => 0, 'funding' => 'none', 'responsible_employee_id' => $employeeId,
+        ])->assertSessionHasNoErrors();
+
+        return [DB::table('business_assets')->first(), $employeeId];
+    }
+
+    public function test_asset_stores_and_shows_responsible_employee_and_rejects_unknown_one(): void
+    {
+        [$asset, $employeeId] = $this->createAssetWithEmployee();
+        $this->assertSame($employeeId, $asset->responsible_employee_id);
+        $this->get(route('assets.show', $asset->id))->assertOk()->assertSee('Sari Karyawan');
+        $this->get(route('assets.report'))->assertOk()->assertSee('PJ Sari Karyawan');
+
+        $this->post(route('assets.store'), [
+            'name' => 'Printer', 'category' => 'equipment', 'purchase_date' => now()->toDateString(), 'purchase_cost' => 2000000,
+            'useful_life_months' => 48, 'salvage_value' => 0, 'funding' => 'none', 'responsible_employee_id' => (string) \Illuminate\Support\Str::uuid(),
+        ])->assertSessionHasErrors('responsible_employee_id');
+        $this->assertSame(1, DB::table('business_assets')->count());
+    }
+
+    public function test_asset_attachment_can_be_uploaded_viewed_and_deleted(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        [$asset] = $this->createAssetWithEmployee();
+
+        $this->post(route('assets.attachments.store', $asset->id), ['kind' => 'photo', 'file' => \Illuminate\Http\UploadedFile::fake()->image('laptop.jpg', 200, 200)])->assertSessionHasNoErrors();
+        $this->post(route('assets.attachments.store', $asset->id), ['kind' => 'receipt', 'file' => \Illuminate\Http\UploadedFile::fake()->create('nota.pdf', 100, 'application/pdf')])->assertSessionHasNoErrors();
+        $this->assertSame(2, DB::table('asset_attachments')->count());
+
+        $photo = DB::table('asset_attachments')->where('kind', 'photo')->first();
+        \Illuminate\Support\Facades\Storage::disk('local')->assertExists($photo->path);
+        $this->get(route('assets.show', $asset->id))->assertOk()->assertSee('nota.pdf');
+        $this->get(route('assets.attachments.show', [$asset->id, $photo->id]))->assertOk();
+
+        $this->delete(route('assets.attachments.destroy', [$asset->id, $photo->id]))->assertRedirect();
+        \Illuminate\Support\Facades\Storage::disk('local')->assertMissing($photo->path);
+        $this->assertSame(1, DB::table('asset_attachments')->count());
+    }
+
+    public function test_asset_attachment_rejects_pdf_as_photo_and_other_file_types(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        [$asset] = $this->createAssetWithEmployee();
+
+        $this->post(route('assets.attachments.store', $asset->id), ['kind' => 'photo', 'file' => \Illuminate\Http\UploadedFile::fake()->create('foto.pdf', 100, 'application/pdf')])->assertSessionHasErrors('file');
+        $this->post(route('assets.attachments.store', $asset->id), ['kind' => 'other', 'file' => \Illuminate\Http\UploadedFile::fake()->create('virus.exe', 10, 'application/octet-stream')])->assertSessionHasErrors('file');
+        $this->assertSame(0, DB::table('asset_attachments')->count());
+    }
 }

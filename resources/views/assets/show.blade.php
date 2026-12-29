@@ -6,6 +6,7 @@
 <div class="page-heading"><div><div class="eyebrow">{{ $asset->code }}</div><h1>{{ $asset->name }}</h1><p>{{ $categories[$asset->category] ?? $asset->category }}{{ $asset->location ? ' · '.$asset->location : '' }}{{ $asset->serial_number ? ' · SN '.$asset->serial_number : '' }}</p></div><span class="status {{ in_array($asset->status, ['disposed','inactive','deleted'], true) ? 'voided' : '' }}">{{ ['active' => 'Aktif', 'inactive' => 'Nonaktif', 'disposed' => 'Dilepas', 'deleted' => 'Dihapus'][$asset->status] ?? $asset->status }}</span></div>
 <div class="detail-grid">
     <div class="card section-card"><div class="section-title"><h2>Nilai &amp; umur</h2></div><div class="detail-list">
+        <div class="detail-row"><span>Penanggung jawab</span><b>{{ $responsible ?? 'Belum ditentukan' }}</b></div>
         <div class="detail-row"><span>Tanggal beli</span><b>{{ \Illuminate\Support\Carbon::parse($asset->purchase_date)->format('d M Y') }}</b></div>
         <div class="detail-row"><span>Umur</span><b>{{ $asset->age_label }} dari {{ $asset->useful_life_months }} bulan</b></div>
         <div class="detail-row"><span>Harga beli</span><b>{{ $rp($asset->purchase_cost) }}</b></div>
@@ -23,6 +24,20 @@
     @if($asset->replace_hint)<div class="alert">Total biaya perawatan {{ $rp($maintenanceCost) }} sudah mendekati harga beli. Pertimbangkan mengganti aset ini.</div>@endif
     @if($asset->frequent_repairs)<div class="alert">Aset ini diservis berbiaya 3 kali atau lebih dalam 180 hari terakhir. Tinjau apakah masih layak dipakai.</div>@endif
     <p class="muted" style="margin-top:12px;font-size:12px">Nilai buku dihitung garis lurus. Jurnal penyusutan diposting dari halaman daftar aset.</p></div>
+    <div class="card section-card"><div class="section-title"><h2>Foto &amp; lampiran</h2></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+        @foreach($attachments->where('kind', 'photo') as $attachment)<a href="{{ route('assets.attachments.show', [$asset->id, $attachment->id]) }}" target="_blank" rel="noopener"><img src="{{ route('assets.attachments.show', [$asset->id, $attachment->id]) }}" alt="Foto {{ $asset->name }}" style="width:120px;height:120px;object-fit:cover;border-radius:8px"></a>@endforeach
+        </div>
+        @forelse($attachments->where('kind', '!=', 'photo') as $attachment)
+        <div class="detail-row"><span>{{ $attachment->kind === 'receipt' ? 'Nota' : 'Dokumen' }}</span><b><a href="{{ route('assets.attachments.show', [$asset->id, $attachment->id]) }}" target="_blank" rel="noopener">{{ $attachment->original_name }}</a></b></div>
+        @empty @if($attachments->isEmpty())<p class="muted">Belum ada foto atau lampiran.</p>@endif @endforelse
+        @foreach($attachments as $attachment)<form method="post" action="{{ route('assets.attachments.destroy', [$asset->id, $attachment->id]) }}" onsubmit="return confirm('Hapus lampiran ini?')" style="display:inline">@csrf @method('DELETE')<button class="small-link" type="submit">Hapus {{ $attachment->original_name }}</button></form> @endforeach
+        <form method="post" action="{{ route('assets.attachments.store', $asset->id) }}" enctype="multipart/form-data" class="form-grid" style="align-items:end;margin-top:12px">@csrf
+            <label>Jenis<select name="kind"><option value="photo">Foto aset</option><option value="receipt">Nota pembelian</option><option value="other">Dokumen lain</option></select></label>
+            <label>Berkas (JPG, PNG, WebP, PDF; maks 5 MB)<input type="file" name="file" accept="image/*,application/pdf" required></label>
+            <button class="btn btn-secondary">Unggah</button>
+        </form>
+    </div>
     @if(! in_array($asset->status, ['disposed','deleted'], true))
     <div class="card section-card"><div class="section-title"><h2>Catat perawatan</h2></div>
         <form method="post" action="{{ route('assets.maintenance.store',$asset->id) }}" class="form-stack">@csrf
