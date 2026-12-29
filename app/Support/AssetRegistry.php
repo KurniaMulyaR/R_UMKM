@@ -47,6 +47,21 @@ class AssetRegistry
         DB::table('tenants')->where('id', $tenantId)->update(['settings' => json_encode($settings), 'updated_at' => now()]);
     }
 
+    /** Mode Sederhana menyembunyikan istilah akuntansi (penyusutan, kelompok fiskal); Mode Akuntan menampilkan semuanya. */
+    public static function mode(string $tenantId): string
+    {
+        $settings = json_decode((string) DB::table('tenants')->where('id', $tenantId)->value('settings'), true) ?: [];
+
+        return ($settings['asset_mode'] ?? 'simple') === 'accountant' ? 'accountant' : 'simple';
+    }
+
+    public static function setMode(string $tenantId, string $mode): void
+    {
+        $settings = json_decode((string) DB::table('tenants')->where('id', $tenantId)->value('settings'), true) ?: [];
+        $settings['asset_mode'] = $mode === 'accountant' ? 'accountant' : 'simple';
+        DB::table('tenants')->where('id', $tenantId)->update(['settings' => json_encode($settings), 'updated_at' => now()]);
+    }
+
     /**
      * Buat satu aset dari pembelian. Jurnal perolehan dikaitkan oleh pemanggil (jurnal penerimaan barang).
      *

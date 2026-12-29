@@ -19,6 +19,9 @@ class AssetController extends Controller
 {
     public const CATEGORIES = ['equipment' => 'Peralatan', 'vehicle' => 'Kendaraan', 'electronics' => 'Elektronik',        'furniture' => 'Perabot', 'building' => 'Bangunan', 'other' => 'Lainnya'];
 
+    /** Umur pakai bawaan (bulan) untuk mode cepat; akuntan boleh mengubahnya per aset. */
+    public const DEFAULT_LIFE_MONTHS = ['equipment' => 60, 'vehicle' => 96, 'electronics' => 48, 'furniture' => 96, 'building' => 240, 'other' => 60];
+
     public function index(Request $request): View
     {
         $tenant = $request->attributes->get('tenant');
@@ -39,7 +42,7 @@ class AssetController extends Controller
         $summary = ['count' => $active->count(),            'cost' => (float) $active->sum('purchase_cost'),            'bookValue' => (float) $active->sum('book_value'),            'dueSoon' => $active->filter(fn ($asset) => $asset->maintenance_state !== 'ok' || $asset->reminders !== [])->count()];
         $deletedCount = DB::table('business_assets')->where('tenant_id', $tenant->id)->where('status', 'deleted')->count();
 
-        return view('assets.index', ['employees' => $this->activeEmployees($tenant->id), 'fiscalGroups' => DB::table('asset_fiscal_groups')->orderBy('life_years')->get(), 'threshold' => AssetRegistry::capitalizationThreshold($tenant->id), 'assets' => $assets, 'summary' => $summary, 'categories' => self::CATEGORIES, 'showDeleted' => $showDeleted, 'deletedCount' => $deletedCount]);
+        return view('assets.index', ['employees' => $this->activeEmployees($tenant->id), 'fiscalGroups' => DB::table('asset_fiscal_groups')->orderBy('life_years')->get(), 'threshold' => AssetRegistry::capitalizationThreshold($tenant->id), 'mode' => AssetRegistry::mode($tenant->id), 'assets' => $assets, 'summary' => $summary, 'categories' => self::CATEGORIES, 'showDeleted' => $showDeleted, 'deletedCount' => $deletedCount]);
     }
 
     /** @return \Illuminate\Support\Collection<int, object> */
@@ -138,6 +141,10 @@ class AssetController extends Controller
     {
         $tenant = $request->attributes->get('tenant');
         $outlet = $request->attributes->get('outlet');
+        if ($request->boolean('quick')) {
+            $category = array_key_exists((string) $request->input('category'), self::CATEGORIES) ? (string) $request->input('category') : 'other';
+            $request->merge(['category' => $category, 'useful_life_months' => $request->input('useful_life_months') ?: self::DEFAULT_LIFE_MONTHS[$category], 'salvage_value' => 0, 'funding' => 'none']);
+        }
         $data = $request->validate([ 'responsible_employee_id' => ['nullable', \Illuminate\Validation\Rule::exists('employees', 'id')->where('tenant_id', $tenant->id)], 'fiscal_group' => ['nullable', 'exists:asset_fiscal_groups,code'], 'depreciation_method' => ['nullable', 'in:straight_line,declining_balance'], 'warranty_until' => ['nullable', 'date'], 'vehicle_tax_due' => ['nullable', 'date'], 'vehicle_permit_due' => ['nullable', 'date'], 'name' => ['required', 'string', 'max:160'], 'category' => ['required', 'in:'.implode(',', array_keys(self::CATEGORIES))],            'serial_number' => ['nullable', 'string', 'max:128'], 'location' => ['nullable', 'string', 'max:160'],            'purchase_date' => ['required', 'date', 'before_or_equal:today'], 'purchase_cost' => ['required', 'numeric', 'min:0', 'max:99999999999999'],            'useful_life_months' => ['required', 'integer', 'min:1', 'max:600'], 'salvage_value' => ['nullable', 'numeric', 'min:0', 'lte:purchase_cost'],            'maintenance_interval_days' => ['nullable', 'integer', 'min:1', 'max:3650'], 'notes' => ['nullable', 'string', 'max:2000'],            'funding' => ['required', 'in:none,cash,bank_transfer,owner_equity']]);
         $this->assertDepreciationChoice($data);
         $threshold = AssetRegistry::capitalizationThreshold($tenant->id);
@@ -502,10 +509,15 @@ class AssetController extends Controller
     public function saveSettings(Request $request): RedirectResponse
     {
         $tenant = $request->attributes->get('tenant');
-        $data = $request->validate(['capitalization_threshold' => ['required', 'numeric', 'min:0', 'max:99999999999']]);
-        AssetRegistry::setCapitalizationThreshold($tenant->id, (float) $data['capitalization_threshold']);
+        $data = $request->validate(['capitalization_threshold' => ['required_without:mode', 'nullable', 'numeric', 'min:0', 'max:99999999999'], 'mode' => ['nullable', 'in:simple,accountant']]);
+        if (isset($data['capitalization_threshold'])) {
+            AssetRegistry::setCapitalizationThreshold($tenant->id, (float) $data['capitalization_threshold']);
+        }
+        if (isset($data['mode'])) {
+            AssetRegistry::setMode($tenant->id, $data['mode']);
+        }
 
-        return back()->with('success', 'Batas kapitalisasi disimpan.');
+        return back()->with('success', 'Pengaturan aset disimpan.');
     }
 
     /**

@@ -226,4 +226,32 @@ class AssetPurchaseTest extends TestCase
         $this->post(route('assets.attachments.store', $asset->id), ['kind' => 'other', 'file' => \Illuminate\Http\UploadedFile::fake()->create('virus.exe', 10, 'application/octet-stream')])->assertSessionHasErrors('file');
         $this->assertSame(0, DB::table('asset_attachments')->count());
     }
+
+    public function test_quick_mode_creates_asset_from_name_date_and_price_only(): void
+    {
+        $this->prepare();
+        $this->post(route('assets.store'), ['quick' => 1, 'name' => 'Etalase Kaca', 'purchase_date' => now()->toDateString(), 'purchase_cost' => 2500000])->assertSessionHasNoErrors();
+
+        $asset = DB::table('business_assets')->first();
+        $this->assertSame('other', $asset->category);
+        $this->assertSame(60, (int) $asset->useful_life_months);
+        $this->assertNull($asset->acquisition_journal_entry_id);
+        $this->assertSame(0, DB::table('journal_entries')->count());
+
+        $this->post(route('assets.store'), ['quick' => 1, 'name' => 'Motor', 'category' => 'vehicle', 'purchase_date' => now()->toDateString(), 'purchase_cost' => 15000000])->assertSessionHasNoErrors();
+        $this->assertSame(96, (int) DB::table('business_assets')->where('name', 'Motor')->value('useful_life_months'));
+
+        $this->post(route('assets.store'), ['name' => 'Tanpa Quick', 'purchase_date' => now()->toDateString(), 'purchase_cost' => 1000])->assertSessionHasErrors(['category', 'useful_life_months', 'funding']);
+    }
+
+    public function test_simple_mode_hides_accounting_controls_and_accountant_mode_shows_them(): void
+    {
+        $this->prepare();
+        $this->get(route('assets.index'))->assertOk()->assertDontSee('Posting penyusutan ke jurnal')->assertDontSee('Batas kapitalisasi');
+
+        $this->post(route('assets.settings.save'), ['mode' => 'accountant'])->assertRedirect();
+        $this->get(route('assets.index'))->assertOk()->assertSee('Posting penyusutan ke jurnal')->assertSee('Batas kapitalisasi');
+
+        $this->post(route('assets.settings.save'), ['mode' => 'bebas'])->assertSessionHasErrors('mode');
+    }
 }

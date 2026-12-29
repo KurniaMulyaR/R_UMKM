@@ -11,6 +11,19 @@
     <div class="card feature-stat"><span class="feature-stat-icon partial-icon">!</span><div><small>Perlu perawatan / pengingat</small><b>{{ $summary['dueSoon'] }}</b></div></div>
 </div>
 <form method="post" action="{{ route('assets.settings.save') }}" class="card section-card" style="display:flex;gap:12px;align-items:end;flex-wrap:wrap">@csrf
+    <label style="max-width:240px">Tampilan<select name="mode" onchange="this.form.submit()"><option value="simple" @selected($mode === 'simple')>Mode Sederhana</option><option value="accountant" @selected($mode === 'accountant')>Mode Akuntan</option></select></label>
+    <p class="muted" style="flex:1;min-width:220px;margin:0;font-size:12px">Mode Sederhana hanya menampilkan nama, tanggal, dan harga. Mode Akuntan menambah penyusutan, kelompok fiskal, dan batas kapitalisasi.</p>
+</form>
+<form method="post" action="{{ route('assets.store') }}" class="card section-card" style="display:flex;gap:12px;align-items:end;flex-wrap:wrap">@csrf
+    <input type="hidden" name="quick" value="1">
+    <label>Tambah cepat: nama aset<input name="name" required maxlength="160" placeholder="mis. Freezer 2 pintu"></label>
+    <label>Tanggal beli<input type="date" name="purchase_date" required max="{{ now()->toDateString() }}" value="{{ now()->toDateString() }}"></label>
+    <label>Harga beli<input type="number" name="purchase_cost" required min="0" step="1"></label>
+    <button class="btn btn-primary">Simpan</button>
+    <p class="muted" style="flex:1 1 100%;margin:0;font-size:12px">Kategori "Lainnya" dan umur pakai 5 tahun dipakai dulu; bisa diubah kapan saja dari halaman aset.</p>
+</form>
+@if($mode === 'accountant')
+<form method="post" action="{{ route('assets.settings.save') }}" class="card section-card" style="display:flex;gap:12px;align-items:end;flex-wrap:wrap">@csrf
     <label style="max-width:260px">Batas kapitalisasi (Rp)<input type="number" name="capitalization_threshold" min="0" step="1" value="{{ (int) $threshold }}"></label>
     <button class="btn btn-secondary">Simpan</button>
     <p class="muted" style="flex:1;min-width:220px;margin:0;font-size:12px">Barang di bawah nilai ini dibebankan sebagai biaya, bukan dicatat sebagai aset. 0 berarti tanpa batas. Angka yang tepat sebaiknya ditentukan akuntan Anda.</p>
@@ -20,6 +33,7 @@
     <button class="btn btn-secondary">Posting penyusutan ke jurnal</button>
     <span class="muted" style="font-size:12px;flex:1;min-width:220px">Bulan yang terlewat ikut disusulkan dan tidak akan diposting dua kali.</span>
 </form>
+@endif
 @endunless
 @unless($showDeleted)<div id="asset-form" class="card form-card product-form">
     <h2>Aset baru</h2>
@@ -36,8 +50,8 @@
             <label>Lokasi <span class="optional">opsional</span><input name="location" maxlength="160" value="{{ old('location') }}"></label>
             <label>Nomor seri <span class="optional">opsional</span><input name="serial_number" maxlength="128" value="{{ old('serial_number') }}"></label>
             <label>Penanggung jawab <span class="optional">opsional</span><select name="responsible_employee_id"><option value="">Belum ditentukan</option>@foreach($employees as $employee)<option value="{{ $employee->id }}" @selected(old('responsible_employee_id') === $employee->id)>{{ $employee->name }}{{ $employee->position ? ' — '.$employee->position : '' }}</option>@endforeach</select></label>
-            <label>Kelompok fiskal (PMK 72/2023) <span class="optional">opsional</span><select name="fiscal_group"><option value="">Belum ditentukan</option>@foreach($fiscalGroups as $group)<option value="{{ $group->code }}" @selected(old('fiscal_group') === $group->code)>{{ $group->name }} — {{ $group->examples }}</option>@endforeach</select></label>
-            <label>Metode penyusutan<select name="depreciation_method"><option value="straight_line" @selected(old('depreciation_method', 'straight_line') === 'straight_line')>Garis lurus</option><option value="declining_balance" @selected(old('depreciation_method') === 'declining_balance')>Saldo menurun (bukan untuk bangunan)</option></select></label>
+            @if($mode === 'accountant')<label>Kelompok fiskal (PMK 72/2023) <span class="optional">opsional</span><select name="fiscal_group"><option value="">Belum ditentukan</option>@foreach($fiscalGroups as $group)<option value="{{ $group->code }}" @selected(old('fiscal_group') === $group->code)>{{ $group->name }} — {{ $group->examples }}</option>@endforeach</select></label>
+            <label>Metode penyusutan<select name="depreciation_method"><option value="straight_line" @selected(old('depreciation_method', 'straight_line') === 'straight_line')>Garis lurus</option><option value="declining_balance" @selected(old('depreciation_method') === 'declining_balance')>Saldo menurun (bukan untuk bangunan)</option></select></label>@endif
             <label>Garansi pemasok sampai <span class="optional">opsional</span><input type="date" name="warranty_until" value="{{ old('warranty_until') }}"></label>
             <label>Pajak kendaraan jatuh tempo <span class="optional">kendaraan</span><input type="date" name="vehicle_tax_due" value="{{ old('vehicle_tax_due') }}"></label>
             <label>STNK / KIR berlaku sampai <span class="optional">kendaraan</span><input type="date" name="vehicle_permit_due" value="{{ old('vehicle_permit_due') }}"></label>
