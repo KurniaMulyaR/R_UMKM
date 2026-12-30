@@ -153,6 +153,7 @@ Perintah per file: `php artisan test --compact tests/Feature/<Nama>.php`. Ketera
 | [x] | 85 | SitePagesCssTest | 6 | BARU | Lulus dalam batch situs 40 test. |
 | [ ] | 86 | WebOrderQrisTest | 5 | BARU | PRD 4I: QRIS di web untuk pesanan toko online (halaman status /toko/{slug}/pesanan/{token} dengan token rahasia dan noindex, QRIS Xendit dibuat sekali selagi pending, webhook menandai Lunas, konversi ke penjualan memakai qris_external dan menandai charge used, pembatalan pesanan lunas ditolak), add-on email bisnis (jenis layanan email_addon, domain harus milik toko) dan seret-urut blok di editor situs; migrasi 2027_01_16_000001. Jalankan juga XenditQrisTest, CustomerPortalTest, SiteServicesTest, WebOrderTest. |
 | [ ] | 87 | ProductPhotoPreviewTest | 5 | BARU | PRD 4I: foto produk (unggah/ganti/hapus, validasi, publik hanya untuk produk tampil di katalog, nosniff, tampil di katalog dan halaman produk) dan pratinjau draf memakai gambar draf lewat site.preview.asset (live tetap 404 sebelum publish); migrasi 2027_01_17_000001. Jalankan juga SiteGalleryAbuseTest, SiteBuilderTest, CustomDomainTest. |
+| [ ] | 88 | CommunityLibraryEventTest | 5 | BARU | PRD 4J v1.3: perpustakaan sumber daya (panduan/video/templat, izin pemakaian ulang, filter data pribadi, antrean moderasi di panel master, unduh teks nosniff, poin +5 setelah disetujui) dan acara komunitas (RSVP, kuota, tautan hanya setelah daftar, pengingat WhatsApp 24 jam lewat community:event-reminders); migrasi 2027_01_18_000001. Jalankan juga CommunityTest. |
 | [x] | 74 | PurchaseScanTest | 16 | BARU | Lulus dalam batch OCR/PO 56 test yang mencakup seluruh regresi PO. |
 | [x] | 63 | tests/Unit/ExampleTest | 1 | lama | Termasuk full suite terbaru yang hijau: 401 lulus. |
 | [x] | 64 | tests/frontend/clientTransactionId.test.js | - | lama | 4/4 lolos dengan Node 22. |
@@ -201,7 +202,7 @@ Perubahan sejak putaran lalu: AnomalyDetector, PriceAdvisor, halaman Temuan & sa
 | [x] | H2 | `php artisan test --compact tests/Feature/AiAssistantTest.php tests/Feature/CashierRoleAccessTest.php tests/Feature/SalesDocumentsTest.php tests/Feature/SalesPpnTest.php tests/Feature/VoidCreditSaleTest.php tests/Feature/ShiftOtherCashMovementsTest.php` | 24/24 lolos, 217 assertions. |
 | [x] | H3 | `php artisan test --compact tests/Feature/ExpenseDraftTest.php tests/Feature/ExpenseTest.php` | 8/8 lolos, 70 assertions. |
 | [x] | H3b | `php artisan test --compact tests/Feature/PurchaseScanTest.php tests/Feature/PurchasingTest.php` + regresi tercantum | 56/56 lolos, 499 assertions. |
-| [x] | H4 | `php artisan test --compact` | 499/499 lulus, 8.363 assertions, 3 risky; durasi 226 detik. Target berikutnya 512 (+3 tes baru WebOrderTest, +5 WebOrderQrisTest). |
+| [x] | H4 | `php artisan test --compact` | 499/499 lulus, 8.363 assertions, 3 risky; durasi 226 detik. Target berikutnya 517 (+3 tes baru WebOrderTest, +5 WebOrderQrisTest). |
 
 ## Ringkasan hasil (diisi Codex)
 

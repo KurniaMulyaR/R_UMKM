@@ -23,6 +23,20 @@ class InboxNotifier
         }
     }
 
+    /** Pengingat acara komunitas ke pemilik lewat templat notifikasi yang sama. Gagal tidak boleh menghentikan pengingat lain. */
+    public static function communityEvent(object $setting, string $title, string $when): void
+    {
+        if (! $setting->owner_notify_enabled || ! $setting->owner_notify_phone || ! $setting->owner_notify_template || ! InboxSettings::isReady($setting)) {
+            return;
+        }
+        $summary = Str::limit('Pengingat acara komunitas: '.trim(preg_replace('/\s+/', ' ', $title) ?? '').', '.$when, 100, '…');
+        try {
+            InboxSettings::client($setting)->sendTemplate(InboxPhone::international($setting->owner_notify_phone), $setting->owner_notify_template, $setting->owner_notify_language ?: 'id', [$summary]);
+        } catch (Throwable $exception) {
+            Log::warning('Pengingat acara komunitas gagal: '.$exception->getMessage());
+        }
+    }
+
     /**
      * Tells the owner on WhatsApp that a customer wrote. Sent as an approved utility template (it is almost always
      * outside the 24-hour window), filtered by keywords and rate limited so the owner's phone is not flooded.

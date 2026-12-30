@@ -6,7 +6,9 @@ use App\Support\Community;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /** Moderasi komunitas dan pengumuman resmi oleh pengelola platform. */
@@ -26,6 +28,9 @@ class PlatformCommunityController extends Controller
         return view('platform.community', [
             'reports' => $reports, 'announcements' => DB::table('community_announcements')->orderByDesc('created_at')->limit(30)->get(),
             'features' => DB::table('community_posts')->where('kind', 'feature')->where('status', '!=', 'hidden')->orderByDesc('vote_count')->limit(30)->get(),
+            'pendingResources' => DB::table('community_resources')->where('status', 'pending')->orderBy('created_at')->limit(50)->get(),
+            'events' => DB::table('community_events')->where('starts_at', '>=', now()->subDays(7))->orderBy('starts_at')->limit(30)->get(),
+            'resourceKinds' => Community::RESOURCE_KINDS, 'eventKinds' => Community::EVENT_KINDS,
             'kinds' => Community::ANNOUNCEMENT_KINDS, 'bugStates' => Community::BUG_STATES, 'featureStates' => Community::FEATURE_STATES,
         ]);
     }
@@ -111,5 +116,48 @@ class PlatformCommunityController extends Controller
         abort_unless(DB::table('community_announcements')->where('id', $id)->update($update) > 0, 404);
 
         return back()->with('success', 'Diperbarui.');
+    }
+
+    public function reviewResource(Request $request, string $id): RedirectResponse
+    {
+        $data = $request->validate(['action' => ['required', 'in:approve,reject'], 'note' => ['nullable', 'string', 'max:300']]);
+        if ($data['action'] === 'reject' && trim((string) ($data['note'] ?? '')) === '') {
+            throw ValidationException::withMessages(['note' => 'Tulis alasan penolakan supaya pengirim bisa memperbaiki.']);
+        }
+        $updated = DB::table('community_resources')->where('id', $id)->where('status', 'pending')->update([
+            'status' => $data['action'] === 'approve' ? 'approved' : 'rejected', 'review_note' => $data['note'] ?? null,
+            'reviewed_by_user_id' => auth()->id(), 'reviewed_at' => now(), 'updated_at' => now(),
+        ]);
+        abort_unless($updated > 0, 404);
+
+        return back()->with('success', $data['action'] === 'approve' ? 'Sumber daya disetujui.' : 'Sumber daya ditolak.');
+    }
+
+    public function storeEvent(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'kind' => ['required', 'in:'.implode(',', array_keys(Community::EVENT_KINDS))], 'title' => ['required', 'string', 'max:160'], 'description' => ['required', 'string', 'max:2000'],
+            'starts_at' => ['required', 'date', 'after:now'], 'city' => ['nullable', 'string', 'max:80'], 'venue' => ['nullable', 'string', 'max:200'],
+            'link' => ['nullable', 'url:https', 'max:300'], 'capacity' => ['nullable', 'integer', 'min:1', 'max:5000'],
+        ]);
+        if ($data['kind'] === 'meetup' && trim((string) ($data['city'] ?? '')) === '') {
+            throw ValidationException::withMessages(['city' => 'Kopdar kota wajib mengisi kota.']);
+        }
+        if ($data['kind'] === 'online' && trim((string) ($data['link'] ?? '')) === '') {
+            throw ValidationException::withMessages(['link' => 'Sesi daring wajib mengisi tautan https.']);
+        }
+        DB::table('community_events')->insert([
+            'id' => (string) Str::uuid(), 'kind' => $data['kind'], 'title' => $data['title'], 'description' => $data['description'], 'city' => $data['city'] ?? null, 'venue' => $data['venue'] ?? null,
+            'link' => $data['link'] ?? null, 'starts_at' => Carbon::parse($data['starts_at']), 'capacity' => $data['capacity'] ?? null, 'created_by_user_id' => auth()->id(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return back()->with('success', 'Acara dijadwalkan.');
+    }
+
+    public function cancelEvent(string $id): RedirectResponse
+    {
+        abort_unless(DB::table('community_events')->where('id', $id)->where('status', 'scheduled')->update(['status' => 'cancelled', 'updated_at' => now()]) > 0, 404);
+
+        return back()->with('success', 'Acara dibatalkan.');
     }
 }

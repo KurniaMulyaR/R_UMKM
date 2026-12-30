@@ -143,6 +143,9 @@ Route::middleware(['auth', 'platform', 'platform.2fa', 'platform.access'])->pref
     Route::post('/community/reports/{id}', [$community, 'handleReport'])->name('community.report');
     Route::patch('/community/posts/{id}', [$community, 'updatePost'])->name('community.post');
     Route::post('/community/posts/{id}/official-reply', [$community, 'officialReply'])->name('community.reply');
+    Route::post('/community/resources/{id}', [$community, 'reviewResource'])->name('community.resources.review');
+    Route::post('/community/events', [$community, 'storeEvent'])->name('community.events.store');
+    Route::post('/community/events/{id}/cancel', [$community, 'cancelEvent'])->name('community.events.cancel');
     Route::post('/community/announcements', [$community, 'storeAnnouncement'])->name('community.announcements.store');
     Route::patch('/community/announcements/{id}', [$community, 'updateAnnouncement'])->name('community.announcements.update');
     Route::get('/', [PlatformController::class, 'dashboard'])->name('dashboard');
@@ -510,6 +513,16 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         $c = \App\Http\Controllers\CommunityController::class;
         Route::get('/', [$c, 'index'])->name('index');
         Route::get('/papan', [$c, 'board'])->name('board');
+        $lib = \App\Http\Controllers\CommunityLibraryController::class;
+        Route::get('/pustaka', [$lib, 'index'])->name('library');
+        Route::get('/pustaka/kirim', [$lib, 'create'])->name('library.create');
+        Route::post('/pustaka', [$lib, 'store'])->middleware('throttle:10,60')->name('library.store');
+        Route::get('/pustaka/{id}', [$lib, 'show'])->whereUuid('id')->name('library.show');
+        Route::get('/pustaka/{id}/unduh', [$lib, 'download'])->middleware('throttle:60,1')->whereUuid('id')->name('library.download');
+        Route::delete('/pustaka/{id}', [$lib, 'destroy'])->whereUuid('id')->name('library.destroy');
+        $events = \App\Http\Controllers\CommunityEventController::class;
+        Route::get('/acara', [$events, 'index'])->name('events');
+        Route::post('/acara/{id}/ikut', [$events, 'toggle'])->middleware('throttle:30,60')->whereUuid('id')->name('events.toggle');
         Route::get('/tulis', [$c, 'create'])->name('create');
         Route::post('/', [$c, 'store'])->middleware('throttle:10,60')->name('store');
         Route::get('/{id}', [$c, 'show'])->whereUuid('id')->name('show');

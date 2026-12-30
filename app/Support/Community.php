@@ -23,6 +23,12 @@ class Community
 
     public const BUG_STATES = ['investigating' => 'Diselidiki', 'fixing' => 'Diperbaiki', 'fixed' => 'Sudah beres'];
 
+    public const RESOURCE_KINDS = ['guide' => 'Panduan', 'video' => 'Video pendek', 'template' => 'Templat'];
+
+    public const EVENT_KINDS = ['online' => 'Tanya jawab daring', 'meetup' => 'Kopdar kota'];
+
+    public const POINTS_RESOURCE = 5;
+
     public const POINTS_BEST_ANSWER = 10;
 
     public const POINTS_HELPFUL = 1;
@@ -47,6 +53,15 @@ class Community
         return null;
     }
 
+    /** Tautan video hanya https dari penyedia video umum; tidak menerima skema lain. */
+    public static function videoUrlValid(string $url): bool
+    {
+        $parts = parse_url($url);
+        $host = strtolower((string) ($parts['host'] ?? ''));
+
+        return ($parts['scheme'] ?? '') === 'https' && in_array(preg_replace('/^(www|m)\./', '', $host), ['youtube.com', 'youtu.be', 'vimeo.com', 'tiktok.com', 'instagram.com'], true);
+    }
+
     /** Topik pajak, hukum, dan syariah diberi penanda "pendapat anggota, bukan nasihat resmi". */
     public static function needsDisclaimer(string $text): bool
     {
@@ -59,7 +74,9 @@ class Community
             ->where('community_replies.user_id', $userId)->where('community_replies.status', 'visible')->count();
         $helpful = (int) DB::table('community_replies')->where('user_id', $userId)->where('status', 'visible')->sum('helpful_count');
 
-        return $best * self::POINTS_BEST_ANSWER + $helpful * self::POINTS_HELPFUL;
+        $resources = DB::table('community_resources')->where('user_id', $userId)->where('status', 'approved')->count();
+
+        return $best * self::POINTS_BEST_ANSWER + $helpful * self::POINTS_HELPFUL + $resources * self::POINTS_RESOURCE;
     }
 
     /** @return list<string> */
