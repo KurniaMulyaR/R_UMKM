@@ -100,15 +100,19 @@ class AnomalyDetector
      */
     private static function cashDifferences(string $tenantId, string $outletId, string $from, string $to, float $threshold): array
     {
-        $rows = DB::table('cash_shifts')->leftJoin('users', 'users.id', '=', 'cash_shifts.cashier_user_id')->where('cash_shifts.tenant_id', $tenantId)->where('cash_shifts.outlet_id', $outletId)->where('cash_shifts.status', 'closed')
-            ->whereDate('cash_shifts.closed_at', '>=', $from)->whereDate('cash_shifts.closed_at', '<=', $to)->whereRaw('ABS(cash_shifts.cash_difference) >= ?', [$threshold])
-            ->orderByRaw('ABS(cash_shifts.cash_difference) DESC')->limit(10)->get(['cash_shifts.closed_at', 'cash_shifts.cash_difference', 'cash_shifts.expected_cash', 'cash_shifts.counted_cash', 'users.name as cashier']);
+        $rows = DB::table('cash_shifts')->where('tenant_id', $tenantId)->where('outlet_id', $outletId)->where('status', 'closed')
+            ->get(['cashier_user_id', 'closed_at', 'cash_difference', 'expected_cash', 'counted_cash'])
+            ->filter(fn ($row) => substr((string) $row->closed_at, 0, 10) >= $from
+                && substr((string) $row->closed_at, 0, 10) <= $to
+                && abs((float) $row->cash_difference) >= $threshold)
+            ->sortByDesc(fn ($row) => abs((float) $row->cash_difference))->take(10)->values();
 
         return $rows->map(function ($row) {
             $diff = (float) $row->cash_difference;
+            $cashier = $row->cashier_user_id ? DB::table('users')->where('id', $row->cashier_user_id)->value('name') : null;
 
             return ['type' => 'selisih_kas', 'severity' => abs($diff) >= 100000 ? 'tinggi' : 'sedang', 'title' => 'Selisih kas '.($diff < 0 ? 'kurang ' : 'lebih ').self::rp(abs($diff)),
-                'detail' => 'Shift '.($row->cashier ?? 'kasir tidak diketahui').' ditutup '.substr((string) $row->closed_at, 0, 10).': seharusnya '.self::rp((float) $row->expected_cash).', dihitung '.self::rp((float) $row->counted_cash).'.',
+                'detail' => 'Shift '.($cashier ?? 'kasir tidak diketahui').' ditutup '.substr((string) $row->closed_at, 0, 10).': seharusnya '.self::rp((float) $row->expected_cash).', dihitung '.self::rp((float) $row->counted_cash).'.',
                 'amount' => round($diff, 2), 'url' => route('shifts.index')];
         })->all();
     }
@@ -119,13 +123,35 @@ class AnomalyDetector
     private static function stockLosses(string $tenantId, string $outletId, string $from, string $to, float $threshold): array
     {
         $labels = ['count_adjustment' => 'selisih stok opname', 'expired_writeoff' => 'dibuang karena kedaluwarsa'];
-        $rows = DB::table('stock_movements')->join('product_variants', 'product_variants.id', '=', 'stock_movements.product_variant_id')->join('products', 'products.id', '=', 'product_variants.product_id')
-            ->where('stock_movements.tenant_id', $tenantId)->where('stock_movements.outlet_id', $outletId)->whereIn('stock_movements.movement_type', array_keys($labels))->where('stock_movements.value_delta', '<', 0)
-            ->whereDate('stock_movements.occurred_at', '>=', $from)->whereDate('stock_movements.occurred_at', '<=', $to)->groupBy('products.id', 'products.name', 'stock_movements.movement_type')
-            ->havingRaw('ABS(SUM(stock_movements.value_delta)) >= ?', [$threshold])
-            ->selectRaw('products.name as name, stock_movements.movement_type as type, ABS(SUM(stock_movements.value_delta)) as loss, ABS(SUM(stock_movements.quantity_delta)) as qty')->orderByDesc('loss')->limit(10)->get();
+        $movements = DB::table('stock_movements')->where('tenant_id', $tenantId)->where('outlet_id', $outletId)
+            ->whereIn('movement_type', array_keys($labels))->where('value_delta', '<', 0)
+            ->get(['product_variant_id', 'movement_type', 'quantity_delta', 'value_delta', 'occurred_at'])
+            ->filter(fn ($movement) => substr((string) $movement->occurred_at, 0, 10) >= $from
+                && substr((string) $movement->occurred_at, 0, 10) <= $to);
 
-        return $rows->map(fn ($row) => ['type' => 'kerugian_stok', 'severity' => (float) $row->loss >= $threshold * 5 ? 'tinggi' : 'sedang', 'title' => 'Stok hilang: '.$row->name,
+        $rows = $movements->groupBy(fn ($movement) => $movement->product_variant_id.'|'.$movement->movement_type)
+            ->map(function (Collection $group) {
+                $first = $group->first();
+
+                return (object) [
+                    'variant_id' => $first->product_variant_id,
+                    'type' => $first->movement_type,
+                    'loss' => abs((float) $group->sum('value_delta')),
+                    'qty' => abs((float) $group->sum('quantity_delta')),
+                ];
+            })
+            ->filter(fn ($row) => $row->loss >= $threshold)
+            ->sortByDesc('loss')->take(10)->values();
+
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        $names = DB::table('product_variants')->join('products', 'products.id', '=', 'product_variants.product_id')
+            ->whereIn('product_variants.id', $rows->pluck('variant_id')->unique())
+            ->pluck('products.name', 'product_variants.id');
+
+        return $rows->map(fn ($row) => ['type' => 'kerugian_stok', 'severity' => (float) $row->loss >= $threshold * 5 ? 'tinggi' : 'sedang', 'title' => 'Stok hilang: '.($names[$row->variant_id] ?? 'Produk'),
             'detail' => rtrim(rtrim(number_format((float) $row->qty, 2, ',', '.'), '0'), ',').' unit hilang ('.($labels[$row->type] ?? $row->type).') senilai '.self::rp((float) $row->loss).'.', 'amount' => round((float) $row->loss, 2), 'url' => route('stock-counts.index')])->all();
     }
 

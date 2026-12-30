@@ -9,6 +9,7 @@ use App\Support\CustomerImport;
 use App\Support\ProductImport;
 use App\Support\XlsxReader;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Response;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -31,14 +32,15 @@ class DataTransferController extends Controller
         return view('data-transfer.index', ['batches' => $batches, 'types' => self::TYPES, 'monthStart' => Carbon::now($tenant->timezone)->startOfMonth()->toDateString(), 'today' => $today]);
     }
 
-    public function template(string $type): StreamedResponse
+    public function template(string $type): Response
     {
         abort_unless(isset(self::TYPES[$type]), 404);
-        $content = $this->importer($type)::template();
+        $content = "\xEF\xBB\xBF".$this->importer($type)::template();
 
-        return response()->streamDownload(function () use ($content) {
-            echo "\xEF\xBB\xBF".$content;
-        }, "templat-import-{$type}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return response($content, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="template-import-'.$type.'.csv"',
+        ]);
     }
 
     public function upload(Request $request, string $type): RedirectResponse

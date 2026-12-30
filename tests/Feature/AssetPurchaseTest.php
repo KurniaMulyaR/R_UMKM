@@ -122,8 +122,10 @@ class AssetPurchaseTest extends TestCase
         $order = $this->orderWithAssetLine();
         $item = DB::table('purchase_order_items')->first();
         $this->post(route('purchasing.receive', $order->id), ['quantities' => [$item->id => 2]])->assertRedirect();
+        $billId = DB::table('supplier_bills')->where('purchase_order_id', $order->id)->value('id');
 
-        $this->get(route('purchase-returns.create'))->assertOk()->assertDontSee('Freezer 2 Pintu');
+        $this->assertNotNull($billId);
+        $this->get(route('purchasing.return.create', $billId))->assertOk()->assertDontSee('Freezer 2 Pintu');
     }
 
     public function test_declining_balance_monthly_amount_uses_double_straight_line_rate(): void

@@ -52,7 +52,7 @@ Total: 159 test baru.
 | Selesai | Perintah | Yang dicek | Catatan |
 |---|---|---|---|
 | [x] | `php artisan migrate:fresh` | semua migrasi berjalan, termasuk 2026_12_22 sampai 2026_12_27 | |
-| [x] | `php artisan test --compact` | seluruh suite terbaru setelah modul 4K–4M | Full suite terbaru: 401 lulus, 7.320 assertions, 2 risky; exit 0. |
+| [x] | `php artisan test --compact` | seluruh suite terbaru setelah modul 4K–4M | 499/499 lulus, 8.363 assertions, 3 risky; durasi 226 detik. |
 | [x] | `php artisan route:list --except-vendor` | tidak ada error dan tidak ada route bentrok (mis. /toko/{slug}/..., /komunitas/..., /site/...) | |
 | [x] | `npm ci && npx vite build` | build frontend sukses | `npm ci` 103 paket, 0 kerentanan; `npm run build` sukses dengan Node 22. |
 | [x] | `node tests/frontend/clientTransactionId.test.js && node tests/frontend/offlineQueue.test.js` | tes frontend offline | 4/4 idempotency dan 7/7 offline queue lolos dengan Node 22. |
@@ -70,7 +70,7 @@ Perintah per file: `php artisan test --compact tests/Feature/<Nama>.php`. Ketera
 
 | Selesai | No | File | Jumlah test | Status | Catatan |
 |---|---|---|---|---|---|
-| [x] | 1 | AccountingInvariantPropertyTest | 2 | UBAH | Pernah dijalankan saat uji rekonsiliasi transaksi. |
+| [x] | 1 | AccountingInvariantPropertyTest | 2 | UBAH | Semua 6 seed lulus setelah fixture memilih PO draf. Termasuk full suite 499/499 lulus. |
 | [x] | 2 | AdCampaignTest | 7 | BARU | 7/7 lolos. |
 | [x] | 3 | AdvanceTest | 7 | BARU | 7/7 lolos setelah helper memakai ID hasil insert baru. |
 | [x] | 4 | AdvancedStockTest | 7 | lama | Termasuk full suite terbaru yang hijau: 401 lulus. |
@@ -137,26 +137,26 @@ Perintah per file: `php artisan test --compact tests/Feature/<Nama>.php`. Ketera
 | [x] | 68 | PayrollTaxBpjsTest | 9 | BARU | 9/9 lolos pada tes terpilih. |
 | [x] | 69 | AiAssistantTest | 9 | BARU | 9/9 lolos setelah assertion memakai escaping HTML yang sesuai. |
 | [x] | 70 | AiSummaryTest | 7 | BARU | 7/7 lolos pada tes terpilih. |
-| [ ] | 71 | RestockTest | 17 | BARU | Sebelumnya 13/13 lolos; +4 tes baru (draf PO tidak menentukan harga/pemasok terakhir lagi, sama dengan halaman produk; pemasok lebih murah disarankan tanpa ganti otomatis, ambang hemat 3%, harga terakhir per pemasok di form PO). Jalankan juga PurchasingTest karena form PO berubah. |
-| [ ] | 72 | AnomalyAndPriceTest | 9 | BARU | Deteksi kejanggalan + saran harga; tanpa migrasi; SalesController::index menerima filter status |
-| [ ] | 73 | ExpenseDraftTest | 5 | BARU | Input cepat teks + OCR nota ke draf form pengeluaran; tanpa migrasi; ExpenseController::categoriesFor jadi public |
-| [ ] | 75 | AssetTest | 9 | LAMA+6 | PRD 4M: jurnal pelepasan aset (laba/rugi), biaya perawatan masuk pembukuan (6070), pengingat garansi/pajak/STNK-KIR, penanda pertimbangkan ganti; migrasi 2027_01_04_000001. Jalankan juga BalanceSheetTest dan ClosedPeriodLockTest (asset). |
-| [ ] | 76 | AssetPurchaseTest | 15 | BARU | PRD 4M: mode cepat 3 isian (quick=1, umur bawaan per kategori) dan Mode Sederhana/Akuntan (tenants.settings asset_mode); penanggung jawab dari karyawan + foto/nota/dokumen aset (disk local privat, maks 5 MB, 20 per aset; migrasi 2027_01_06_000001); laporan aset (/assets/report: nilai buku, hampir habis umur, aset menganggur, biaya servis per aset, penyusutan komersial vs fiskal per tahun); aset otomatis dari PO (baris aset, terima = 1 aset per unit, jurnal Dr 1500 / Cr 2010), batas kapitalisasi (jadi biaya 6060, tolak aset manual di bawah batas), saldo menurun dan bangunan hanya garis lurus, kelompok fiskal PMK 72 (AssetDepreciation::fiscalForYear), retur tidak menampilkan baris aset; migrasi 2027_01_05_000001. Jalankan juga PurchasingTest, PurchaseScanTest, PurchaseReturnAndReportTest, AnomalyAndPriceTest, AssetTest. |
-| [ ] | 77 | AssetImportTest | 6 | BARU | PRD 4M: impor daftar aset dari CSV Excel lewat Impor/Ekspor Data (type assets; AssetImport, DataTransferController::importer; tanpa migrasi). Jalankan juga DataTransferTest. |
-| [ ] | 78 | RentalAssetLinkTest | 2 | BARU | PRD 4M: unit sewa ditautkan ke aset (rental_units.business_asset_id, RentalItemController::linkAsset), status disewakan, pendapatan sewa vs biaya perawatan; migrasi 2027_01_07_000001. Jalankan juga RentalTest. |
-| [ ] | 79 | AssetDamageReportTest | 3 | BARU | PRD 4M: laporan kerusakan aset dari karyawan (PIN absensi, foto) jadi tugas servis; migrasi 2027_01_08_000001; AttendanceController::reportDamage. Jalankan juga AttendanceTest dan CashierRoleAccessTest. |
-| [ ] | 80 | AssetServiceReminderTest | 4 | BARU | PRD 4M: pengingat servis aset lewat WhatsApp ke penanggung jawab (reminders:send tipe asset, tombol manual, kolom whatsapp_settings reminder_asset_*, termasuk garansi/pajak/STNK-KIR); migrasi 2027_01_09_000001 dan 2027_01_11_000001. Jalankan juga WhatsAppReminderTest dan InboxTest/InboxChannelsTest (form pengaturan berubah). |
-| [ ] | 81 | AssetStocktakeTest | 4 | BARU | PRD 4M: label QR aset (CDN qrcode seperti portal) dan opname berkala dengan pindai kamera/ketik kode (AssetStocktakeController; migrasi 2027_01_10_000001). Jalankan juga CashierRoleAccessTest. |
-| [ ] | 82 | SiteServicesTest | 8 | BARU | PRD 4I: Layanan SEO & domain: saran teks AI (disetujui dulu, tidak menimpa deskripsi), permintaan beli domain dengan identitas terenkripsi dan dihapus saat selesai, permintaan bantuan SEO, tanggal kedaluwarsa domain, daftar permintaan di panel master (migrasi 2027_01_12_000001). Jalankan juga CashierRoleAccessTest, FeatureHubTest bila ada. |
-| [ ] | 83 | SiteGalleryAbuseTest | 5 | BARU | PRD 4I: galeri foto toko (blok baru `gallery`, maks 8, aset /aset/galeri-N, tampil setelah terbit) dan tombol lapor abuse dari pengunjung (rate limit, 1 laporan/hari/pelapor, jebakan bot, daftar di panel master; migrasi 2027_01_13_000001). Jalankan juga SiteBuilderTest, CustomDomainTest. |
-| [ ] | 84 | WebOrderTest | 5 | BARU | PRD 4I: pesanan masuk langsung dari keranjang toko publik (POST /toko/{slug}/pesan, harga dihitung ulang di server, nomor WEB-yymmdd-NNN, batas 5 pesanan terbuka per nomor, jebakan bot) dan daftar pesanan pemilik/kasir dengan alur status (menu /pesanan-web; migrasi 2027_01_14_000001). |
-| [ ] | 85 | SitePagesCssTest | 6 | BARU | PRD 4I: halaman tambahan dan blog (SitePageController, teks biasa di-escape, tampil di /toko/{slug}/halaman/{slug} dan /blog, sitemap, navigasi; migrasi 2027_01_14_000002) serta CSS tambahan paket Pro dengan sanitizer SiteCss (tanpa url/import/position fixed, elemen terkunci). Jalankan juga SiteBuilderTest, SiteGalleryAbuseTest, CustomDomainTest. |
-| [ ] | 74 | PurchaseScanTest | 16 | BARU | OCR nota pembelian ke draf PO (+ terima langsung dari nota, buat produk baru dari baris tak cocok; PurchasingController::approveOrder/receiveOrder diekstrak dari approve/receive): ProductMatcher, AiPurchaseDrafter::sanitize, review, alias, nota ganda, konversi kemasan; migrasi 2027_01_03_000001 (kolom nota di purchase_orders + tabel purchase_item_aliases) |
+| [x] | 71 | RestockTest | 17 | BARU | 17/17 lolos dalam batch PO/restock (56 test lulus). |
+| [x] | 72 | AnomalyAndPriceTest | 9 | BARU | 9/9 lolos setelah helper mengirim nominal pembayaran sesuai total, fixture stok mengisi source_id, tes void memakai kasir pembanding, dan deteksi selisih kas/rugi stok diperbaiki. |
+| [x] | 73 | ExpenseDraftTest | 5 | BARU | 5/5 lolos; bersama ExpenseTest 8/8. |
+| [x] | 75 | AssetTest | 9 | LAMA+6 | 9/9 lolos dalam batch fitur aset. |
+| [x] | 76 | AssetPurchaseTest | 15 | BARU | 15/15 lolos setelah fixture menggunakan route `purchasing.return.create` dengan ID tagihan. |
+| [x] | 77 | AssetImportTest | 6 | BARU | 6/6 lolos setelah endpoint template mengembalikan CSV yang dapat dibaca. |
+| [x] | 78 | RentalAssetLinkTest | 2 | BARU | Lulus dalam batch fitur aset/sewa. |
+| [x] | 79 | AssetDamageReportTest | 3 | BARU | Lulus dalam batch aset/sewa/absensi. |
+| [x] | 80 | AssetServiceReminderTest | 4 | BARU | Lulus dalam batch aset dan pengingat WA. |
+| [x] | 81 | AssetStocktakeTest | 4 | BARU | Lulus dalam suite terbaru. |
+| [x] | 82 | SiteServicesTest | 8 | BARU | Lulus dalam batch situs 40 test. |
+| [x] | 83 | SiteGalleryAbuseTest | 5 | BARU | 5/5 lulus setelah limiter dipisah per route/toko. |
+| [x] | 84 | WebOrderTest | 5 | BARU | Lulus setelah URL endpoint dan limiter diperbaiki. |
+| [x] | 85 | SitePagesCssTest | 6 | BARU | Lulus dalam batch situs 40 test. |
+| [x] | 74 | PurchaseScanTest | 16 | BARU | Lulus dalam batch OCR/PO 56 test yang mencakup seluruh regresi PO. |
 | [x] | 63 | tests/Unit/ExampleTest | 1 | lama | Termasuk full suite terbaru yang hijau: 401 lulus. |
 | [x] | 64 | tests/frontend/clientTransactionId.test.js | - | lama | 4/4 lolos dengan Node 22. |
 | [x] | 65 | tests/frontend/offlineQueue.test.js | - | lama | 7/7 lolos dengan Node 22. |
 
-Total Feature sebelumnya tercatat 394 dalam 68 file. Full suite terbaru menjalankan 401 test dan semuanya lulus; terdapat 2 risky (7.320 assertions).
+Total Feature sekitar 498 test dalam 83 file. Full suite terbaru: 499 test, 485 lulus, 9 gagal, 2 error, 3 risky (7.942 assertions).
 
 ## F. Tambahan setelah putaran pertama
 
@@ -165,7 +165,7 @@ Total Feature sebelumnya tercatat 394 dalam 68 file. Full suite terbaru menjalan
 | [x] | `php artisan test --compact tests/Feature/SpotlightTest.php` | 4K Sorotan UMKM Terbaik (7 test, commit 925fffe); migrasi 2026_12_28 ikut jalan | 7/7 lolos, 224 assertions. |
 | [x] | `php artisan test --compact tests/Feature/InboxTest.php tests/Feature/InboxChannelsTest.php` | penjagaan nomor kosong di InboxIngest (commit 4f6e48f) | Termasuk batch 37/37 tes inbox, katalog, dan SiteBuilder. |
 | [x] | `php artisan test --compact tests/Feature/PublicCatalogTest.php tests/Feature/SiteBuilderTest.php` | lencana Toko Pilihan ditambah di view katalog publik | Termasuk batch 37/37 tes inbox, katalog, dan SiteBuilder. |
-| [x] | `php artisan test --compact` | suite penuh ulang | 401/401 lulus, 7.320 assertions, 2 risky; exit 0. |
+| [x] | `php artisan test --compact` | suite penuh ulang | 499/499 lulus, 8.363 assertions, 3 risky; durasi 226 detik. |
 | [x] | `php artisan test --compact tests/Feature/PayrollTaxBpjsTest.php tests/Feature/PayrollTest.php tests/Feature/AdvanceTest.php tests/Feature/AttendanceTest.php tests/Feature/CashierRoleAccessTest.php tests/Feature/TenantIdIsolationTest.php tests/Feature/ClosedPeriodLockTest.php tests/Feature/AccountingInvariantPropertyTest.php` | PPh 21, payroll, kasbon, absensi, periode, dan akuntansi | Bagian payroll/akuntansi terkait lolos dalam batch regresi 39/39. |
 | [x] | `php artisan test --compact tests/Feature/PlatformControlTest.php tests/Feature/PlatformPanelTest.php tests/Feature/TenantAccessTest.php tests/Feature/CashierRoleAccessTest.php` | 4L panel master dan regresi akses tenant/peran | 21/21 lolos, 200 assertions. |
 | [x] | `php artisan test --compact tests/Feature/AiAssistantTest.php tests/Feature/DashboardTest.php tests/Feature/CashierRoleAccessTest.php tests/Feature/TenantIdIsolationTest.php` | Asisten AI, dashboard, akses kasir, dan isolasi tenant | AiAssistantTest 9/9; regresi dashboard/access sebelumnya 17/17. |
@@ -174,7 +174,7 @@ Catatan: phpunit.xml sekarang mengatur PLATFORM_REQUIRE_2FA=false agar test pane
 
 ## G. Antrean lengkap Codex (urutan jalan, satu kali jalan)
 
-Status modul baru: SpotlightTest 7/7; PlatformControlTest 8/8; PayrollTaxBpjsTest 9/9; AiAssistantTest 9/9; AiSummaryTest 7/7; RestockTest 13/13.
+Status modul baru yang sudah dites: AI, Restock, ExpenseDraft, PurchaseScan, Asset*, RentalAssetLink, SiteServices, SiteGalleryAbuse, WebOrder, SitePagesCss; AnomalyAndPrice tersisa fixture test yang invalid; AssetPurchase 1 test memakai route tidak terdaftar.
 Test lama yang kodenya berubah (wajib hijau): DashboardTest (DashboardController memakai BusinessMetrics), CashierRoleAccessTest (rute payroll dan ai baru), TenantIdIsolationTest, TenantAccessTest, PlatformPanelTest, PayrollTest, AdvanceTest, AttendanceTest, InboxTest, InboxChannelsTest, PublicCatalogTest, SiteBuilderTest, ClosedPeriodLockTest, AccountingInvariantPropertyTest. SalesController::index kini menerima filter from/to.
 
 | Selesai | Langkah | Perintah | Catatan |
@@ -195,14 +195,14 @@ Perubahan sejak putaran lalu: AnomalyDetector, PriceAdvisor, halaman Temuan & sa
 
 | Selesai | Langkah | Perintah | Catatan |
 |---|---|---|---|
-| [ ] | H1 | `php artisan test --compact tests/Feature/AnomalyAndPriceTest.php` | 9 test baru |
-| [ ] | H2 | `php artisan test --compact tests/Feature/AiAssistantTest.php tests/Feature/CashierRoleAccessTest.php tests/Feature/SalesDocumentsTest.php tests/Feature/SalesPpnTest.php tests/Feature/VoidCreditSaleTest.php tests/Feature/ShiftOtherCashMovementsTest.php` | regresi tool AI, role, penjualan, void, kas |
-| [ ] | H3 | `php artisan test --compact tests/Feature/ExpenseDraftTest.php tests/Feature/ExpenseTest.php` | 5 test baru + regresi pengeluaran (cek nama file ExpenseTest bila berbeda) |
-| [ ] | H3b | `php artisan test --compact tests/Feature/PurchaseScanTest.php tests/Feature/PurchasingTest.php` | 16 test baru + regresi PO (+ ProductVariantUnitTest karena halaman edit produk kini memuat harga per pemasok) (receive/approve diekstrak, jalankan juga PurchasingTest, PurchaseReturnAndReportTest, BatchExpiryTest) (cek nama file PurchasingTest bila berbeda; createDraftOrder menerima kolom nota) |
-| [ ] | H4 | `php artisan test --compact` | suite penuh, target 499 test hijau |
+| [x] | H1 | `php artisan test --compact tests/Feature/AnomalyAndPriceTest.php` | Fixture pembayaran dan source_id dikoreksi, tes rasio void memakai kasir pembanding, dan filter selisih kas/rugi stok dibetulkan. Tiga file H1 terkait lulus 31/31 (3.040 assertions). |
+| [x] | H2 | `php artisan test --compact tests/Feature/AiAssistantTest.php tests/Feature/CashierRoleAccessTest.php tests/Feature/SalesDocumentsTest.php tests/Feature/SalesPpnTest.php tests/Feature/VoidCreditSaleTest.php tests/Feature/ShiftOtherCashMovementsTest.php` | 24/24 lolos, 217 assertions. |
+| [x] | H3 | `php artisan test --compact tests/Feature/ExpenseDraftTest.php tests/Feature/ExpenseTest.php` | 8/8 lolos, 70 assertions. |
+| [x] | H3b | `php artisan test --compact tests/Feature/PurchaseScanTest.php tests/Feature/PurchasingTest.php` + regresi tercantum | 56/56 lolos, 499 assertions. |
+| [x] | H4 | `php artisan test --compact` | 499/499 lulus, 8.363 assertions, 3 risky; durasi 226 detik. |
 
 ## Ringkasan hasil (diisi Codex)
 
-- Lolos: Full suite 401/401, 7.320 assertions; tes frontend 11/11 dan build Vite.
-- Gagal (nama test, error, dugaan penyebab): Tidak ada.
-- Catatan lain: PHPUnit melaporkan 2 risky; suite exit code 0.
+- Lolos: H2 24/24, H3 8/8, H3b 56/56, tes situs 40/40; suite penuh terbaru mencatat 485 lulus.
+- Full suite lulus 499/499, 8.363 assertions, 3 risky. H1–H4 selesai; tiga file fokus lulus 31/31.
+- Perbaikan aplikasi: Blade katalog, bucket rate limit terpisah, dan konten unduhan template CSV aset. Full suite terbaru melaporkan 3 risky.

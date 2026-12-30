@@ -41,7 +41,17 @@ class AnomalyAndPriceTest extends TestCase
 
     private function sell(int $quantity = 1): void
     {
-        $this->post(route('pos.checkout'), ['items' => [['variant_id' => $this->variantId, 'quantity' => $quantity]], 'cash_received' => 1000000, 'payments' => [['method' => 'cash', 'amount' => 1000000]]])->assertSessionHasNoErrors();
+        $unitPrice = (float) DB::table('product_prices')
+            ->where('product_variant_id', $this->variantId)
+            ->where('is_active', true)
+            ->value('price');
+        $total = $unitPrice * $quantity;
+
+        $this->post(route('pos.checkout'), [
+            'items' => [['variant_id' => $this->variantId, 'quantity' => $quantity]],
+            'cash_received' => max(1000000, $total),
+            'payments' => [['method' => 'cash', 'amount' => $total]],
+        ])->assertSessionHasNoErrors();
     }
 
     /**
@@ -98,7 +108,15 @@ class AnomalyAndPriceTest extends TestCase
         }
         $this->assertSame([], $this->ofType('void_banyak'));
 
-        DB::table('sales')->orderBy('sold_at')->limit(4)->get('id')->each(fn ($row) => DB::table('sales')->where('id', $row->id)->update(['status' => 'voided']));
+        $ownerSales = DB::table('sales')->where('cashier_user_id', auth()->id())->pluck('id')->all();
+        $this->post(route('staff.store'), ['name' => 'Kasir pembanding', 'phone' => '081200000002', 'role' => 'cashier', 'password' => 'rahasia123', 'password_confirmation' => 'rahasia123'])->assertSessionHasNoErrors();
+        $comparisonCashierId = DB::table('users')->where('phone', '081200000002')->value('id');
+        foreach (range(1, 30) as $i) {
+            $this->sell(1);
+        }
+        DB::table('sales')->where('cashier_user_id', auth()->id())->whereNotIn('id', $ownerSales)->update(['cashier_user_id' => $comparisonCashierId]);
+
+        DB::table('sales')->whereIn('id', array_slice($ownerSales, 0, 4))->update(['status' => 'voided']);
         $found = $this->ofType('void_banyak');
         $this->assertCount(1, $found);
         $this->assertStringContainsString('4 dari 10', $found[0]['detail']);
@@ -109,7 +127,6 @@ class AnomalyAndPriceTest extends TestCase
         $this->prepare();
         $this->sell(1);
         DB::table('cash_shifts')->update(['status' => 'closed', 'closed_at' => '2026-06-15 20:00:00', 'expected_cash' => 110000, 'counted_cash' => 60000, 'cash_difference' => -50000]);
-
         $found = $this->ofType('selisih_kas');
         $this->assertCount(1, $found);
         $this->assertEquals(-50000.0, $found[0]['amount']);
@@ -119,8 +136,9 @@ class AnomalyAndPriceTest extends TestCase
     public function test_stock_loss_from_count_adjustment_is_flagged(): void
     {
         $this->prepare();
+        $sourceId = (string) \Illuminate\Support\Str::uuid();
         DB::table('stock_movements')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'tenant_id' => $this->tenant->id, 'outlet_id' => $this->outletId, 'product_variant_id' => $this->variantId, 'occurred_at' => '2026-06-10 10:00:00',
-            'movement_type' => 'count_adjustment', 'quantity_delta' => -30, 'unit_cost' => 6000, 'value_delta' => -180000, 'source_type' => 'test', 'idempotency_key' => 'anomaly-test-1', 'created_at' => now(), 'updated_at' => now()]);
+            'movement_type' => 'count_adjustment', 'quantity_delta' => -30, 'unit_cost' => 6000, 'value_delta' => -180000, 'source_type' => 'test', 'source_id' => $sourceId, 'idempotency_key' => 'anomaly-test-1', 'created_at' => now(), 'updated_at' => now()]);
 
         $found = $this->ofType('kerugian_stok');
         $this->assertCount(1, $found);

@@ -66,12 +66,19 @@
     @if(! empty($nav))<div class="foot" style="margin-top:12px">@foreach($nav as $n)<a href="{{ $links['home'] }}{{ $n['path'] }}">{{ $n['label'] }}</a>@if(! $loop->last) · @endif @endforeach</div>@endif
     @unless($preview)
     <details class="foot" style="margin-top:12px"><summary>Laporkan halaman ini</summary>
-        @if(request('dilapor') === '1')<p>Terima kasih, laporan Anda sudah kami terima.</p>@else@if(request('dilapor') === 'gagal')<p>Laporan belum terkirim, periksa isian Anda.</p>@endif
+        @if(request('dilapor') === '1')
+            <p>Terima kasih, laporan Anda sudah kami terima.</p>
+        @elseif(request('dilapor') === 'gagal')
+            <p>Laporan belum terkirim, periksa isian Anda.</p>
+        @else
         <form method="post" action="{{ $links['home'] }}/lapor">@csrf
             <select name="reason" required>@foreach(\App\Http\Controllers\PublicCatalogController::REPORT_REASONS as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select>
             <input name="detail" maxlength="500" placeholder="Jelaskan singkat (opsional)"> <input name="contact" maxlength="120" placeholder="Kontak Anda (opsional)">
             <input name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
-            <button class="btn ghost" type="submit">Kirim laporan</button></form>@endif</details>
+            <button class="btn ghost" type="submit">Kirim laporan</button>
+        </form>
+        @endif
+    </details>
     @endunless
     <div class="foot">Harga dan ketersediaan dapat berubah. Pesanan dikonfirmasi lewat WhatsApp.</div>
     @if($badge)<div class="madeby">Dibuat dengan R Kasir</div>@endif
@@ -123,7 +130,7 @@
             e.preventDefault();
             var items = Object.keys(basket).map(function (id) { return { id: id, qty: basket[id].qty }; });
             var btn = document.getElementById('order-submit'); btn.disabled = true; msg.textContent = 'Mengirim...';
-            fetch(@json($links['home'].'/pesan'), { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': @json(csrf_token()) },
+            fetch(@json($links['home'].'/pesan', JSON_UNESCAPED_SLASHES), { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': @json(csrf_token()) },
                 body: JSON.stringify({ name: form.name.value, phone: form.phone.value, note: form.note.value, website: form.website.value, items: items }) })
                 .then(function (r) { return r.json().then(function (j) { return { ok: r.ok && j.ok, j: j }; }); })
                 .then(function (r) {

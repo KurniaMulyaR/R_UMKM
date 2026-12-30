@@ -712,7 +712,12 @@ class AccountingInvariantPropertyTest extends TestCase
             'items' => [['variant_id' => $trackedVariantId, 'quantity' => $qty, 'unit_cost' => $unitCost]],
         ])->assertRedirect();
 
-        $order = DB::table('purchase_orders')->where('tenant_id', $tenantId)->orderByDesc('created_at')->first();
+        $order = DB::table('purchase_orders')
+            ->where('tenant_id', $tenantId)
+            ->where('status', 'draft')
+            ->orderByDesc('created_at')
+            ->first();
+        $this->assertNotNull($order, 'The just-created purchase order should remain a draft before approval.');
         $this->post(route('purchasing.approve', $order->id))->assertRedirect();
 
         $poItem = DB::table('purchase_order_items')->where('purchase_order_id', $order->id)->first();
