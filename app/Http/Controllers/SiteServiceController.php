@@ -103,6 +103,13 @@ class SiteServiceController extends Controller
             }
             $payload = ['domain' => $host, 'dns_hint' => SiteServices::availabilityHint($host, app(DnsLookup::class))];
             $identity = ['name' => trim($data['name']), 'id_number' => preg_replace('/\D/', '', $data['id_number']), 'address' => trim($data['address']), 'phone' => trim($data['phone'])];
+        } elseif ($type === 'email_addon') {
+            $data = $request->validate(['domain_id' => ['required', 'uuid'], 'mailboxes' => ['required', 'string', 'max:200']]);
+            $domain = DB::table('custom_domains')->where('tenant_id', $tenant->id)->where('id', $data['domain_id'])->value('domain');
+            if ($domain === null) {
+                throw ValidationException::withMessages(['domain_id' => 'Pilih domain milik toko Anda. Tambahkan atau beli domain dulu.']);
+            }
+            $payload = ['domain' => $domain, 'mailboxes' => Str::limit(trim(strip_tags($data['mailboxes'])), 200, '')];
         } else {
             $payload = ['note' => Str::limit(trim(strip_tags((string) $request->validate(['note' => ['nullable', 'string', 'max:500']])['note'] ?? '')), 500, '')];
         }

@@ -26,13 +26,36 @@
 </div>
 
 <div class="card form-card" style="margin-bottom:20px"><h2>Susunan blok</h2>
-    <div class="table-wrap"><table><thead><tr><th>URUTAN</th><th>BLOK</th><th>TAMPIL</th></tr></thead><tbody>
+    <div class="table-wrap"><table><thead><tr><th>URUTAN</th><th>BLOK</th><th>TAMPIL</th></tr></thead><tbody id="block-rows">
     @foreach($draft['blocks'] as $i => $block)
-        <tr><td><button class="btn btn-secondary" name="move" value="{{ $block['type'] }}:up" @disabled($loop->first)>Naik</button> <button class="btn btn-secondary" name="move" value="{{ $block['type'] }}:down" @disabled($loop->last)>Turun</button></td>
+        <tr draggable="true" data-block-row><td><span class="drag-handle" title="Seret untuk mengurutkan" style="cursor:grab;margin-right:6px" aria-hidden="true">⠿</span><button class="btn btn-secondary" name="move" value="{{ $block['type'] }}:up" @disabled($loop->first)>Naik</button> <button class="btn btn-secondary" name="move" value="{{ $block['type'] }}:down" @disabled($loop->last)>Turun</button></td>
             <td>{{ $blockLabels[$block['type']] }}<input type="hidden" name="blocks[{{ $i }}][type]" value="{{ $block['type'] }}"></td>
             <td><input type="hidden" name="blocks[{{ $i }}][visible]" value="0"><input type="checkbox" name="blocks[{{ $i }}][visible]" value="1" @checked($block['visible'])></td></tr>
     @endforeach
-    </tbody></table></div></div>
+    </tbody></table></div>
+    <p class="optional">Seret baris untuk mengubah urutan, atau pakai tombol Naik dan Turun. Klik Simpan draf setelah selesai.</p></div>
+<script>
+(function () {
+    var body = document.getElementById('block-rows'), dragged = null;
+    if (!body) { return; }
+    function renumber() {
+        Array.prototype.forEach.call(body.querySelectorAll('tr[data-block-row]'), function (row, index) {
+            Array.prototype.forEach.call(row.querySelectorAll('input[name^="blocks["]'), function (input) { input.name = input.name.replace(/^blocks\[\d+\]/, 'blocks[' + index + ']'); });
+            var up = row.querySelector('button[value$=":up"]'), down = row.querySelector('button[value$=":down"]');
+            if (up) { up.disabled = index === 0; } if (down) { down.disabled = index === body.children.length - 1; }
+        });
+    }
+    body.addEventListener('dragstart', function (e) { dragged = e.target.closest('tr[data-block-row]'); if (dragged) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'block'); dragged.style.opacity = '.5'; } });
+    body.addEventListener('dragend', function () { if (dragged) { dragged.style.opacity = ''; } dragged = null; renumber(); });
+    body.addEventListener('dragover', function (e) {
+        e.preventDefault();
+        var target = e.target.closest('tr[data-block-row]');
+        if (!dragged || !target || target === dragged) { return; }
+        var rect = target.getBoundingClientRect(), after = (e.clientY - rect.top) > rect.height / 2;
+        body.insertBefore(dragged, after ? target.nextSibling : target);
+    });
+})();
+</script>
 
 <div class="card form-card" style="margin-bottom:20px"><h2>Isi halaman</h2>
     <div class="form-grid">

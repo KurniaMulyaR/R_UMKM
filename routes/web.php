@@ -72,6 +72,9 @@ Route::middleware('throttle:60,1')->prefix('toko')->name('catalog.')->group(func
     Route::get('/{slug}/sitemap.xml', [PublicCatalogController::class, 'sitemap'])->name('sitemap');
     Route::get('/{slug}/robots.txt', [PublicCatalogController::class, 'robots'])->name('robots');
     Route::get('/{slug}/aset/{kind}', [PublicCatalogController::class, 'asset'])->name('asset');
+    Route::get('/{slug}/pesanan/{token}', [PublicCatalogController::class, 'orderPage'])->name('order.show');
+    Route::post('/{slug}/pesanan/{token}/qris', [PublicCatalogController::class, 'orderQris'])->middleware('throttle:10,60')->name('order.qris');
+    Route::get('/{slug}/pesanan/{token}/qris/{chargeId}', [PublicCatalogController::class, 'orderQrisStatus'])->middleware('throttle:120,1')->name('order.qris.status');
     Route::post('/{slug}/pesan', [PublicCatalogController::class, 'order'])->middleware('throttle:web-order')->name('order');
     Route::post('/{slug}/lapor', [PublicCatalogController::class, 'report'])->middleware('throttle:site-abuse-report')->name('report');
     Route::post('/{slug}/klik', [PublicCatalogController::class, 'click'])->middleware('throttle:60,1')->name('click');

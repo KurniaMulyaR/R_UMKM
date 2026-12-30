@@ -14,6 +14,7 @@ class SiteServices
         'seo_setup' => 'Setup SEO awal (Google Business Profile dan Search Console)',
         'seo_content' => 'Penulisan konten produk',
         'seo_monthly_report' => 'Laporan SEO bulanan',
+        'email_addon' => 'Email bisnis (nama@domain-anda)',
     ];
 
     public const STATUSES = ['new' => 'Baru', 'in_progress' => 'Diproses', 'done' => 'Selesai', 'cancelled' => 'Dibatalkan'];

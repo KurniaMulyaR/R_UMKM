@@ -199,7 +199,71 @@ class PublicCatalogController extends Controller
         $settings = PublicCatalog::settings($tenant);
         $text = 'Halo '.$tenant->name.', saya sudah kirim pesanan '.$result['number'].' lewat halaman toko atas nama '.trim(strip_tags($data['name'])).'.';
 
-        return response()->json(['ok' => true, 'number' => $result['number'], 'total' => $result['total'], 'whatsapp' => 'https://wa.me/'.$settings['whatsapp'].'?text='.rawurlencode($text)]);
+        return response()->json(['ok' => true, 'number' => $result['number'], 'total' => $result['total'], 'track_url' => $this->links($request, $tenant)['home'].'/pesanan/'.$result['token'], 'whatsapp' => 'https://wa.me/'.$settings['whatsapp'].'?text='.rawurlencode($text)]);
+    }
+
+    /** Halaman status pesanan untuk pelanggan; tautannya bersifat rahasia (token acak) dan tidak diindeks. */
+    public function orderPage(Request $request, string $slug, string $token): Response
+    {
+        $tenant = $this->tenant($slug);
+        $order = $this->orderByToken($tenant, $token);
+        $links = $this->links($request, $tenant);
+        $html = view('catalog.order', ['tenant' => $tenant, 'settings' => PublicCatalog::settings($tenant), 'order' => $order,
+            'items' => DB::table('web_order_items')->where('web_order_id', $order->id)->get(), 'statuses' => \App\Support\WebOrders::STATUSES, 'links' => $links, 'token' => $token,
+            'canPay' => \App\Support\WebOrders::canPayQris($order), 'site' => SiteBuilder::live($tenant), 'jsonLd' => [], 'preview' => true,
+            'qrisUrl' => $links['home'].'/pesanan/'.$token.'/qris'])->render();
+
+        return response($html)->header('X-Robots-Tag', 'noindex, nofollow')->header('Referrer-Policy', 'no-referrer')->header('Cache-Control', 'no-store');
+    }
+
+    public function orderQris(Request $request, string $slug, string $token): JsonResponse
+    {
+        $tenant = $this->tenant($slug);
+        $order = $this->orderByToken($tenant, $token);
+        if ($order->paid_at !== null) {
+            return response()->json(['message' => 'Pesanan ini sudah dibayar.'], 422);
+        }
+        if (! \App\Support\WebOrders::canPayQris($order)) {
+            return response()->json(['message' => 'Pembayaran QRIS belum tersedia untuk pesanan ini. Bayar langsung ke toko.'], 422);
+        }
+        $pending = DB::table('payment_gateway_charges')->where('tenant_id', $tenant->id)->where('web_order_id', $order->id)->where('status', 'pending')->where('expires_at', '>', now())->orderByDesc('created_at')->first();
+        if ($pending) {
+            $charge = ['id' => $pending->id, 'qr_string' => $pending->qr_string, 'expires_at' => \Illuminate\Support\Carbon::parse($pending->expires_at)->toIso8601String()];
+        } else {
+            try {
+                $charge = \App\Support\WebOrders::createQris($order);
+            } catch (\RuntimeException $exception) {
+                report($exception);
+
+                return response()->json(['message' => 'QRIS belum bisa dibuat. Coba lagi sebentar.'], 502);
+            }
+        }
+
+        return response()->json($charge + ['amount' => $order->total, 'status_url' => $this->links($request, $tenant)['home'].'/pesanan/'.$token.'/qris/'.$charge['id']]);
+    }
+
+    public function orderQrisStatus(Request $request, string $slug, string $token, string $chargeId): JsonResponse
+    {
+        $tenant = $this->tenant($slug);
+        $order = $this->orderByToken($tenant, $token);
+        $charge = DB::table('payment_gateway_charges')->where('tenant_id', $tenant->id)->where('web_order_id', $order->id)->where('id', $chargeId)->first();
+        abort_unless($charge, 404);
+        $status = $charge->status;
+        if ($status === 'pending' && $charge->expires_at && now()->greaterThan($charge->expires_at)) {
+            DB::table('payment_gateway_charges')->where('id', $charge->id)->where('status', 'pending')->update(['status' => 'expired', 'updated_at' => now()]);
+            $status = 'expired';
+        }
+
+        return response()->json(['status' => $status === 'used' ? 'paid' : $status]);
+    }
+
+    private function orderByToken(object $tenant, string $token): object
+    {
+        abort_unless(preg_match('/^[a-z0-9]{40}$/', $token) === 1, 404);
+        $order = DB::table('web_orders')->where('tenant_id', $tenant->id)->where('public_token', $token)->first();
+        abort_unless($order !== null, 404);
+
+        return $order;
     }
 
     public function click(Request $request, string $slug): JsonResponse

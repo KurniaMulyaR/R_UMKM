@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Services\XenditClient;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -18,9 +20,15 @@ class WebOrders
 
     public const MAX_OPEN_PER_PHONE = 5;
 
+    public const QRIS_MIN = 1;
+
+    public const QRIS_MAX = 10000000;
+
+    public const QRIS_EXPIRY_MINUTES = 30;
+
     /**
      * @param  list<array{id: string, qty: int}>  $lines
-     * @return array{number: string, total: int}
+     * @return array{number: string, total: int, token: string}
      */
     public static function place(object $tenant, string $name, string $phone, ?string $note, array $lines, string $submitterHash): array
     {
@@ -52,12 +60,49 @@ class WebOrders
             }
             $number = self::nextNumber($tenant->id);
             $orderId = (string) Str::uuid();
-            DB::table('web_orders')->insert(['id' => $orderId, 'tenant_id' => $tenant->id, 'number' => $number, 'customer_name' => $name, 'customer_phone' => $phone, 'note' => $note,
+            $token = Str::lower(Str::random(40));
+            DB::table('web_orders')->insert(['id' => $orderId, 'tenant_id' => $tenant->id, 'number' => $number, 'public_token' => $token, 'customer_name' => $name, 'customer_phone' => $phone, 'note' => $note,
                 'total' => $total, 'status' => 'new', 'submitter_hash' => $submitterHash, 'created_at' => now(), 'updated_at' => now()]);
             DB::table('web_order_items')->insert(array_map(fn ($i) => $i + ['web_order_id' => $orderId], $items));
 
-            return ['number' => $number, 'total' => $total];
+            return ['number' => $number, 'total' => $total, 'token' => $token];
         });
+    }
+
+    public static function qrisSetting(string $tenantId): ?object
+    {
+        $setting = DB::table('payment_gateway_settings')->where('tenant_id', $tenantId)->where('provider', 'xendit')->where('is_active', true)->first();
+
+        return $setting && $setting->secret_key ? $setting : null;
+    }
+
+    /** QRIS bisa dibuat bila toko mengaktifkan Xendit, pesanan belum lunas atau batal, dan nominal dalam batas. */
+    public static function canPayQris(object $order): bool
+    {
+        return $order->paid_at === null && $order->status !== 'cancelled' && $order->total >= self::QRIS_MIN && $order->total <= self::QRIS_MAX && self::qrisSetting($order->tenant_id) !== null;
+    }
+
+    /** @return array{id: string, qr_string: string, expires_at: string} */
+    public static function createQris(object $order): array
+    {
+        $setting = self::qrisSetting($order->tenant_id);
+        $outletId = DB::table('outlets')->where('tenant_id', $order->tenant_id)->orderByDesc('is_default')->orderBy('created_at')->value('id');
+        $referenceId = 'rk-'.Str::uuid();
+        $expiresAt = now()->addMinutes(self::QRIS_EXPIRY_MINUTES);
+        $qr = (new XenditClient(Crypt::decryptString($setting->secret_key)))->createDynamicQr($referenceId, (float) $order->total, $expiresAt->clone()->utc()->format('Y-m-d\TH:i:s\Z'));
+        $id = (string) Str::uuid();
+        DB::table('payment_gateway_charges')->insert(['id' => $id, 'tenant_id' => $order->tenant_id, 'outlet_id' => $outletId, 'cashier_user_id' => null, 'provider' => 'xendit', 'reference_id' => $referenceId,
+            'provider_qr_id' => $qr['qr_id'], 'amount' => $order->total, 'status' => 'pending', 'qr_string' => $qr['qr_string'], 'expires_at' => $expiresAt, 'web_order_id' => $order->id,
+            'payload' => json_encode(['web_order' => $order->number]), 'created_at' => now(), 'updated_at' => now()]);
+
+        return ['id' => $id, 'qr_string' => $qr['qr_string'], 'expires_at' => $expiresAt->toIso8601String()];
+    }
+
+    /** Dipanggil webhook setelah pembayaran QRIS pesanan web diterima. */
+    public static function markPaid(object $charge): void
+    {
+        DB::table('web_orders')->where('tenant_id', $charge->tenant_id)->where('id', $charge->web_order_id)->whereNull('paid_at')
+            ->update(['paid_at' => now(), 'paid_amount' => (int) round((float) $charge->amount), 'updated_at' => now()]);
     }
 
     private static function nextNumber(string $tenantId): string

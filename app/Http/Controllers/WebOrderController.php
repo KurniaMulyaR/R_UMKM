@@ -37,6 +37,9 @@ class WebOrderController extends Controller
         $order = DB::table('web_orders')->where('tenant_id', $tenant->id)->where('id', $id)->first();
         abort_unless($order !== null, 404);
         $data = $request->validate(['method' => ['required', 'in:cash,bank_transfer,qris_external'], 'cash_received' => ['nullable', 'numeric', 'min:0']]);
+        if ($order->paid_at !== null) {
+            $data['method'] = 'qris_external';
+        }
         if ($order->sale_id !== null) {
             return back()->withErrors(['status' => 'Pesanan ini sudah dijadikan penjualan.']);
         }
@@ -60,6 +63,7 @@ class WebOrderController extends Controller
         } catch (ValidationException $e) {
             return back()->withErrors($e->errors());
         }
+        DB::table('payment_gateway_charges')->where('tenant_id', $tenant->id)->where('web_order_id', $id)->where('status', 'paid')->update(['status' => 'used', 'sale_id' => $saleId, 'updated_at' => now()]);
         DB::table('web_orders')->where('id', $id)->update(['sale_id' => $saleId, 'customer_id' => $customerId, 'status' => 'done', 'completed_at' => now(), 'handled_by_user_id' => auth()->id(), 'updated_at' => now()]);
         $grand = (float) DB::table('sales')->where('id', $saleId)->value('grand_total');
         $note = abs($grand - (float) $order->total) > 0.5 ? ' Total penjualan Rp '.number_format($grand, 0, ',', '.').' berbeda dari pesanan karena harga atau pajak POS saat ini.' : '';
@@ -111,6 +115,9 @@ class WebOrderController extends Controller
         $data = $request->validate(['status' => ['required', 'in:'.implode(',', array_keys(WebOrders::STATUSES))], 'owner_note' => ['nullable', 'string', 'max:300']]);
         if ($data['status'] !== $order->status && ! in_array($data['status'], WebOrders::NEXT[$order->status] ?? [], true)) {
             return back()->withErrors(['status' => 'Status tidak bisa diubah dari '.WebOrders::STATUSES[$order->status].' ke '.WebOrders::STATUSES[$data['status']].'.']);
+        }
+        if ($data['status'] === 'cancelled' && $order->paid_at !== null) {
+            return back()->withErrors(['status' => 'Pesanan ini sudah dibayar lewat QRIS. Kembalikan dana lewat dashboard Xendit dulu, lalu selesaikan pesanan secara manual.']);
         }
         $changed = $data['status'] !== $order->status;
         DB::table('web_orders')->where('id', $id)->update([

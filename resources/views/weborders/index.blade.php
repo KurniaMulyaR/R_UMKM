@@ -6,7 +6,7 @@
     <form method="get"><select name="status" onchange="this.form.submit()">@foreach(['active' => 'Perlu ditangani', 'all' => 'Semua'] + $statuses as $k => $l)<option value="{{ $k }}" @selected($status === $k)>{{ $l }}</option>@endforeach</select></form></div>
 @if($errors->any())<div class="alert">{{ $errors->first() }}</div>@endif
 @forelse($orders as $o)
-<div class="card form-card" style="margin-bottom:14px"><b>{{ $o->number }}</b> · {{ $statuses[$o->status] }} · {{ \Illuminate\Support\Carbon::parse($o->created_at)->timezone($tenant->timezone ?? 'Asia/Jakarta')->format('d M Y H:i') }}
+<div class="card form-card" style="margin-bottom:14px"><b>{{ $o->number }}</b> · {{ $statuses[$o->status] }}@if($o->paid_at) · <b>Lunas QRIS</b>@endif · {{ \Illuminate\Support\Carbon::parse($o->created_at)->timezone($tenant->timezone ?? 'Asia/Jakarta')->format('d M Y H:i') }}
     <p style="margin:6px 0">{{ $o->customer_name }} · <a href="https://wa.me/{{ $o->customer_phone }}?text={{ rawurlencode('Halo '.$o->customer_name.', pesanan '.$o->number.' kami konfirmasi.') }}" target="_blank" rel="noopener">{{ $o->customer_phone }}</a>@if($o->note)<br><small>Catatan: {{ $o->note }}</small>@endif</p>
     <ul style="margin:6px 0">@foreach($items[$o->id] ?? [] as $i)<li>{{ $i->quantity }} x {{ $i->name }} — Rp {{ number_format($i->line_total, 0, ',', '.') }}</li>@endforeach</ul>
     <b>Total Rp {{ number_format($o->total, 0, ',', '.') }}</b>

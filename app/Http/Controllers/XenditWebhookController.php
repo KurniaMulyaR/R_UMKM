@@ -44,6 +44,9 @@ class XenditWebhookController extends Controller
             DB::table('payment_gateway_charges')->where('id', $charge->id)->update([
                 'status' => 'paid', 'paid_at' => now(), 'provider_payment_id' => $data['id'] ?? null, 'raw_callback' => json_encode($payload), 'updated_at' => now(),
             ]);
+            if ($charge->web_order_id) {
+                \App\Support\WebOrders::markPaid($charge);
+            }
             if ($charge->portal_link_id) {
                 $tenant = DB::table('tenants')->where('id', $tenantId)->first();
                 PortalPayments::apply($tenant, $charge);

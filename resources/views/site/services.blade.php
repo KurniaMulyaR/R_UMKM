@@ -46,6 +46,14 @@
         <label><input type="checkbox" name="consent" value="1" required> Saya setuju data ini dipakai untuk mendaftarkan domain atas nama saya.</label>
         <div class="form-actions"><button class="btn btn-primary">Ajukan pembelian domain</button></div></form></div>
 
+<div class="card form-card" style="margin-bottom:20px"><h2>Email bisnis</h2>
+    <p class="optional">Alamat email dengan nama domain Anda (mis. info@tokoanda.com). Tim kami menyiapkan kotak surat dan catatan DNS-nya; biaya dikonfirmasi lewat penawaran.</p>
+    @if($domains->isEmpty())<p>Tambahkan atau beli domain dulu agar bisa memesan email bisnis.</p>
+    @else<form method="post" action="{{ route('site.services.request') }}">@csrf<input type="hidden" name="type" value="email_addon">
+        <label>Domain<select name="domain_id" required>@foreach($domains as $d)<option value="{{ $d->id }}">{{ $d->domain }}</option>@endforeach</select></label>
+        <label>Nama kotak surat yang diinginkan <span class="optional">pisahkan dengan koma, mis. info, admin</span><input name="mailboxes" required maxlength="200"></label>
+        <div class="form-actions"><button class="btn btn-primary">Minta penawaran email</button></div></form>@endif</div>
+
 @if($domains->isNotEmpty())
 <div class="card form-card" style="margin-bottom:20px"><h2>Domain Anda</h2>
     @foreach($domains as $d)<form method="post" action="{{ route('site.services.domain', $d->id) }}" style="margin-bottom:8px">@csrf @method('PUT')

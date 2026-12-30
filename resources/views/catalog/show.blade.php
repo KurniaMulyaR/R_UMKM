@@ -137,7 +137,7 @@
                     btn.disabled = false;
                     if (!r.ok) { msg.textContent = r.j.message || 'Pesanan belum terkirim, coba lagi.'; return; }
                     basket = {}; save();
-                    msg.innerHTML = 'Pesanan <b>' + r.j.number + '</b> terkirim.' + (r.j.whatsapp ? ' <a href="' + r.j.whatsapp + '" rel="noopener">Kabari lewat WhatsApp</a>' : '');
+                    msg.innerHTML = 'Pesanan <b>' + r.j.number + '</b> terkirim.' + (r.j.track_url ? ' <a href="' + r.j.track_url + '">Lihat atau bayar pesanan</a>' : '') + (r.j.whatsapp ? ' · <a href="' + r.j.whatsapp + '" rel="noopener">Kabari lewat WhatsApp</a>' : '');
                     form.querySelectorAll('input').forEach(function (i) { if (i.name !== 'website') i.disabled = true; }); btn.hidden = true;
                 })
                 .catch(function () { btn.disabled = false; msg.textContent = 'Koneksi bermasalah, coba lagi.'; });
