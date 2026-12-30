@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -110,5 +111,61 @@ class WebOrderTest extends TestCase
         $this->prepare();
         $this->get(route('catalog.public', 'warung-pesan'))->assertOk()->assertSee('Kirim pesanan')->assertSee('warung-pesan/pesan', false);
         $this->get(route('site.preview'))->assertOk()->assertDontSee('id="basket-send"', false);
+    }
+
+    public function test_confirmed_order_becomes_pos_sale_once_and_reuses_customer(): void
+    {
+        $this->prepare();
+        $this->order()->assertOk();
+        $id = (string) DB::table('web_orders')->value('id');
+
+        $this->post(route('weborders.convert', $id), ['method' => 'bank_transfer'])->assertSessionHasErrors('status');
+        $this->put(route('weborders.update', $id), ['status' => 'confirmed'])->assertSessionHasNoErrors();
+        $this->post(route('weborders.convert', $id), ['method' => 'bank_transfer'])->assertSessionHasErrors('shift');
+        $this->post(route('shifts.open'), ['opening_cash' => 100000])->assertRedirect(route('pos.index'));
+
+        $this->post(route('weborders.convert', $id), ['method' => 'bank_transfer'])->assertSessionHasNoErrors();
+        $this->post(route('weborders.convert', $id), ['method' => 'bank_transfer'])->assertSessionHasErrors('status');
+
+        $order = DB::table('web_orders')->first();
+        $this->assertSame('done', $order->status);
+        $this->assertNotNull($order->sale_id);
+        $sale = DB::table('sales')->where('id', $order->sale_id)->first();
+        $this->assertSame(10000.0, (float) $sale->grand_total);
+        $this->assertSame($order->customer_id, $sale->customer_id);
+        $this->assertSame('Budi', DB::table('customers')->where('id', $order->customer_id)->value('name'));
+        $this->assertSame(1, DB::table('sales')->count());
+        $this->assertSame(8.0, (float) DB::table('stock_balances')->sum('quantity_on_hand'));
+        $this->get(route('weborders.index', ['status' => 'done']))->assertOk()->assertSee('lihat transaksi');
+    }
+
+    public function test_owner_gets_whatsapp_template_for_new_web_order_and_sidebar_badge(): void
+    {
+        $this->prepare();
+        $this->post(route('inbox.settings.save'), ['phone_number_id' => '1234567890', 'access_token' => 'TOKEN', 'app_secret' => 'sekret', 'is_active' => 1, 'open_time' => '08:00', 'close_time' => '17:00',
+            'open_days' => [1, 2, 3, 4, 5, 6, 7], 'sla_minutes' => 15, 'owner_notify_enabled' => 1, 'owner_notify_phone' => '08111222333', 'owner_notify_template' => 'pesan_baru_masuk'])->assertSessionHasNoErrors();
+        Http::fake(['graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.OUT1']]])]);
+        $this->get(route('dashboard'))->assertDontSee('Pesanan toko online (', false);
+        $this->post('/logout');
+
+        $this->order()->assertOk();
+
+        Http::assertSent(fn ($request) => $request['to'] === '628111222333' && $request['template']['name'] === 'pesan_baru_masuk'
+            && str_contains($request['template']['components'][0]['parameters'][0]['text'], 'WEB-261230-001'));
+        $this->post('/login', ['identity' => '081234567890', 'password' => 'rahasia123']);
+        $this->get(route('dashboard'))->assertSee('Pesanan toko online (1)', false);
+    }
+
+    public function test_order_still_saved_when_owner_notification_fails(): void
+    {
+        $this->prepare();
+        $this->post(route('inbox.settings.save'), ['phone_number_id' => '1234567890', 'access_token' => 'TOKEN', 'app_secret' => 'sekret', 'is_active' => 1, 'open_time' => '08:00', 'close_time' => '17:00',
+            'open_days' => [1, 2, 3, 4, 5, 6, 7], 'sla_minutes' => 15, 'owner_notify_enabled' => 1, 'owner_notify_phone' => '08111222333', 'owner_notify_template' => 'pesan_baru_masuk']);
+        Http::fake(['graph.facebook.com/*' => Http::response(['error' => 'x'], 500)]);
+        $this->post('/logout');
+
+        $this->order()->assertOk()->assertJson(['ok' => true]);
+
+        $this->assertSame(1, DB::table('web_orders')->count());
     }
 }

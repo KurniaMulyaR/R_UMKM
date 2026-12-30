@@ -10,6 +10,13 @@
     <p style="margin:6px 0">{{ $o->customer_name }} · <a href="https://wa.me/{{ $o->customer_phone }}?text={{ rawurlencode('Halo '.$o->customer_name.', pesanan '.$o->number.' kami konfirmasi.') }}" target="_blank" rel="noopener">{{ $o->customer_phone }}</a>@if($o->note)<br><small>Catatan: {{ $o->note }}</small>@endif</p>
     <ul style="margin:6px 0">@foreach($items[$o->id] ?? [] as $i)<li>{{ $i->quantity }} x {{ $i->name }} — Rp {{ number_format($i->line_total, 0, ',', '.') }}</li>@endforeach</ul>
     <b>Total Rp {{ number_format($o->total, 0, ',', '.') }}</b>
+    @if($o->sale_id)<p style="margin:8px 0 0">Sudah jadi penjualan: <a href="{{ route('sales.show', $o->sale_id) }}">lihat transaksi</a></p>
+    @elseif(in_array($o->status, ['confirmed', 'ready'], true))
+    <form method="post" action="{{ route('weborders.convert', $o->id) }}" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center">@csrf
+        <select name="method" aria-label="Metode bayar"><option value="cash">Tunai</option><option value="bank_transfer">Transfer bank</option><option value="qris_external">QRIS</option></select>
+        <input type="number" name="cash_received" min="0" step="any" value="{{ $o->total }}" aria-label="Uang tunai diterima" title="Uang tunai diterima (hanya untuk tunai)">
+        <button class="btn btn-primary" onclick="return confirm('Jadikan penjualan? Stok berkurang dan jurnal dibuat. Perlu shift kasir terbuka.')">Jadikan penjualan</button></form>
+    @endif
     @if($next[$o->status])
     <form method="post" action="{{ route('weborders.update', $o->id) }}" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">@csrf @method('PUT')
         <input name="owner_note" maxlength="300" placeholder="Catatan untuk internal" value="{{ $o->owner_note }}">

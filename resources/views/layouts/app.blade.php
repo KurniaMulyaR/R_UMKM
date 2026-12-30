@@ -15,6 +15,12 @@
         $inboxAttention = \App\Support\InboxSettings::attentionCounts($currentTenant->id);
         $sidebarLinks[] = ['group' => 'PELANGGAN & HARGA', 'label' => 'Kotak masuk'.($inboxAttention['unread'] > 0 ? ' ('.$inboxAttention['unread'].')' : ''), 'href' => route('inbox.index'), 'icon' => 'users', 'active' => request()->routeIs('inbox.*')];
     }
+    if (! $isWarehouse && in_array($currentRole->key ?? '', ['owner', 'manager', 'cashier'], true) && isset($currentTenant->id)) {
+        $newWebOrders = (int) \Illuminate\Support\Facades\DB::table('web_orders')->where('tenant_id', $currentTenant->id)->where('status', 'new')->count();
+        if ($newWebOrders > 0) {
+            $sidebarLinks[] = ['group' => 'PELANGGAN & HARGA', 'label' => 'Pesanan toko online ('.$newWebOrders.')', 'href' => route('weborders.index'), 'icon' => 'receipt', 'active' => request()->routeIs('weborders.*')];
+        }
+    }
     if ($isOwnerOrManager) {
         $sidebarLinks[] = ['group' => 'PELANGGAN & HARGA', 'label' => 'Anggota & harga', 'href' => route('customers.index'), 'icon' => 'users', 'active' => request()->routeIs('customers.*', 'pricing.*', 'promos.*', 'approval-pin.*', 'loyalty.*', 'price-groups.*', 'quotations.*')];
         $sidebarLinks[] = ['group' => 'KEUANGAN', 'label' => 'Asisten AI', 'href' => route('ai.index'), 'icon' => 'grid', 'active' => request()->routeIs('ai.*')];

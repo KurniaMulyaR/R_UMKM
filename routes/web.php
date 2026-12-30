@@ -486,6 +486,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::middleware('role:owner,manager,cashier')->prefix('pesanan-web')->name('weborders.')->group(function () {
         Route::get('/', [\App\Http\Controllers\WebOrderController::class, 'index'])->name('index');
         Route::put('/{id}', [\App\Http\Controllers\WebOrderController::class, 'update'])->whereUuid('id')->name('update');
+        Route::post('/{id}/penjualan', [\App\Http\Controllers\WebOrderController::class, 'convert'])->whereUuid('id')->name('convert');
     });
     Route::middleware('role:owner')->prefix('sorotan')->name('spotlight.')->group(function () {
         $c = \App\Http\Controllers\SpotlightController::class;

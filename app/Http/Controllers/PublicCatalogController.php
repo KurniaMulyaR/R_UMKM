@@ -192,6 +192,10 @@ class PublicCatalogController extends Controller
         } catch (\InvalidArgumentException $e) {
             return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
         }
+        $inbox = \App\Support\InboxSettings::find($tenant->id);
+        if ($inbox) {
+            \App\Support\InboxNotifier::webOrder($inbox, $result['number'], trim(strip_tags($data['name'])), $result['total']);
+        }
         $settings = PublicCatalog::settings($tenant);
         $text = 'Halo '.$tenant->name.', saya sudah kirim pesanan '.$result['number'].' lewat halaman toko atas nama '.trim(strip_tags($data['name'])).'.';
 
