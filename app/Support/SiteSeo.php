@@ -57,6 +57,9 @@ class SiteSeo
     {
         $data = ['@context' => 'https://schema.org', '@type' => 'Product', 'name' => $product->name, 'url' => $url,
             'offers' => ['@type' => 'Offer', 'price' => (string) round($product->price), 'priceCurrency' => 'IDR', 'availability' => $product->available ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock']];
+        if (! empty($product->has_image)) {
+            $data['image'] = rtrim(preg_replace('#/produk/[^/]+$#', '', $url) ?? '', '/').'/foto/'.$product->id;
+        }
         if (trim((string) $product->description) !== '') {
             $data['description'] = $product->description;
         }

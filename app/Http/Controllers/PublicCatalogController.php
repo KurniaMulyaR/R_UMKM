@@ -38,6 +38,9 @@ class PublicCatalogController extends Controller
             ->whereIn('id', DB::table('products')->where('tenant_id', $tenant->id)->where('is_active', true)->where('show_in_catalog', true)->whereNull('deleted_at')->whereNotNull('category_id')->select('category_id'))
             ->orderBy('name')->get(['id', 'name']);
         $links = $this->links($request, $tenant);
+        if ($preview) {
+            $links['asset'] = fn (string $kind) => route('site.preview.asset', $kind);
+        }
 
         return view('catalog.show', [
             'tenant' => $tenant, 'settings' => $settings, 'products' => $products, 'categories' => $categories, 'search' => $search, 'categoryId' => $categoryId,
@@ -72,6 +75,17 @@ class PublicCatalogController extends Controller
 
         return view('catalog.page', ['tenant' => $tenant, 'settings' => PublicCatalog::settings($tenant), 'page' => null, 'site' => $site, 'links' => $links, 'badge' => SiteBuilder::showBadge($tenant),
             'pageUrl' => $links['pageUrl']('/blog'), 'jsonLd' => SiteSeo::storeJsonLd($tenant, $site, PublicCatalog::settings($tenant), $links['canonical']), 'nav' => \App\Support\SitePages::navItems($tenant->id), 'posts' => $posts]);
+    }
+
+    /** Foto produk hanya disajikan untuk produk yang tampil di katalog publik. */
+    public function productPhoto(string $slug, string $productId): StreamedResponse
+    {
+        $tenant = $this->tenant($slug);
+        abort_unless(preg_match('/^[0-9a-f-]{36}$/', $productId) === 1, 404);
+        $path = DB::table('products')->where('tenant_id', $tenant->id)->where('id', $productId)->where('is_active', true)->where('show_in_catalog', true)->whereNull('deleted_at')->value('image_path');
+        abort_unless($path && str_starts_with($path, 'site/'.$tenant->id.'/') && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->response($path, null, ['Cache-Control' => 'public, max-age=3600', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     public function product(Request $request, string $slug, string $productId): View
@@ -284,7 +298,7 @@ class PublicCatalogController extends Controller
         $canonicalIsCustom = CustomDomains::activeFor($tenant) !== null;
 
         return [
-            'home' => $root, 'asset' => fn (string $kind) => $root.'/aset/'.$kind, 'click' => $root.'/klik', 'product' => fn (string $id) => ($canonicalIsCustom ? $canonical : $root).'/produk/'.$id,
+            'home' => $root, 'asset' => fn (string $kind) => $root.'/aset/'.$kind, 'click' => $root.'/klik', 'photo' => fn (string $id) => $root.'/foto/'.$id, 'product' => fn (string $id) => ($canonicalIsCustom ? $canonical : $root).'/produk/'.$id,
             'productLocal' => fn (string $id) => $root.'/produk/'.$id, 'pageUrl' => fn (string $path) => ($canonicalIsCustom ? $canonical : $root).$path, 'canonical' => $canonical, 'sitemap' => $canonical.'/sitemap.xml',
         ];
     }

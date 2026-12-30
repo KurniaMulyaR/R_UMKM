@@ -3,7 +3,8 @@
 <meta name="description" content="{{ $description }}">
 <link rel="canonical" href="{{ $canonical }}">
 <meta property="og:title" content="{{ $title }}"><meta property="og:description" content="{{ $description }}"><meta property="og:type" content="{{ $ogType }}"><meta property="og:url" content="{{ $canonical }}"><meta property="og:site_name" content="{{ $tenant->name }}">
-@if($site['cover_path'])<meta property="og:image" content="{{ $links['asset']('cover') }}"><meta name="twitter:card" content="summary_large_image">@endif
+@php $ogImageUrl = $ogImage ?? ($site['cover_path'] ? $links['asset']('cover') : null); @endphp
+@if($ogImageUrl)<meta property="og:image" content="{{ $ogImageUrl }}"><meta name="twitter:card" content="summary_large_image">@endif
 @if(! empty($preview))<meta name="robots" content="noindex,nofollow">@endif
 <link rel="stylesheet" href="{{ asset('css/catalog.css') }}">
 <style>:root{--brand:{{ $site['brand_color'] }};--brand-ink:{{ \App\Support\SiteBuilder::contrastInk($site['brand_color']) }};--btn-radius:{{ \App\Support\SiteBuilder::buttonRadius($site['button_style']) }}}

@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SiteSettingsController extends Controller
 {
@@ -147,6 +148,18 @@ class SiteSettingsController extends Controller
         return response($view->render())->header('X-Robots-Tag', 'noindex');
     }
 
+    /** Gambar draf untuk pratinjau pemilik; gambar yang belum diterbitkan tidak pernah lewat rute publik. */
+    public function previewAsset(Request $request, string $kind): StreamedResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        abort_unless(in_array($kind, ['logo', 'cover'], true) || preg_match('/^galeri-[1-8]$/', $kind) === 1, 404);
+        $draft = SiteBuilder::load($tenant)['draft'];
+        $path = str_starts_with($kind, 'galeri-') ? ((array) ($draft['gallery'] ?? []))[((int) substr($kind, 7)) - 1] ?? null : ($draft[$kind.'_path'] ?? null);
+        abort_unless($path && str_starts_with($path, 'site/'.$tenant->id.'/') && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->response($path, null, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
     public function addDomain(Request $request): RedirectResponse
     {
         $tenant = $request->attributes->get('tenant');
@@ -227,31 +240,7 @@ class SiteSettingsController extends Controller
 
     private function storeImage(object $tenant, UploadedFile $file, string $kind, int $maxWidth): string
     {
-        $dir = 'site/'.$tenant->id;
-        $name = $kind.'-'.Str::lower(Str::random(10));
-        if (function_exists('imagewebp') && function_exists('imagecreatefromstring')) {
-            $image = @imagecreatefromstring((string) file_get_contents($file->getRealPath()));
-            if ($image !== false) {
-                if (imagesx($image) > $maxWidth) {
-                    $image = imagescale($image, $maxWidth) ?: $image;
-                }
-                imagepalettetotruecolor($image);
-                imagealphablending($image, true);
-                imagesavealpha($image, true);
-                ob_start();
-                imagewebp($image, null, 82);
-                $binary = (string) ob_get_clean();
-                if ($binary !== '') {
-                    Storage::disk('local')->put($dir.'/'.$name.'.webp', $binary);
-
-                    return $dir.'/'.$name.'.webp';
-                }
-            }
-        }
-        $extension = $file->guessExtension() ?: 'jpg';
-        Storage::disk('local')->putFileAs($dir, $file, $name.'.'.$extension);
-
-        return $dir.'/'.$name.'.'.$extension;
+        return \App\Support\SiteImages::store($tenant->id, $file, $kind, $maxWidth);
     }
 
     private function deleteAsset(object $tenant, ?string $path): void

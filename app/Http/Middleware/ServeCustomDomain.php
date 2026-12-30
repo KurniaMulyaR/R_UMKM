@@ -38,6 +38,7 @@ class ServeCustomDomain
             $method === 'GET' && $path === '/sitemap.xml' => $controller->sitemap($request, $tenant->slug),
             $method === 'GET' && $path === '/robots.txt' => $controller->robots($request, $tenant->slug),
             $method === 'POST' && $path === '/klik' => $controller->click($request, $tenant->slug),
+            $method === 'GET' && (bool) preg_match('#^/foto/([0-9a-f-]{36})$#', $path, $m) => $controller->productPhoto($tenant->slug, $m[1]),
             $method === 'GET' && $path === '/blog' => $controller->blog($request, $tenant->slug),
             $method === 'GET' && (bool) preg_match('#^/halaman/([a-z0-9-]{3,80})$#', $path, $m) => $controller->staticPage($request, $tenant->slug, $m[1]),
             $method === 'GET' && (bool) preg_match('#^/pesanan/([a-z0-9]{40})$#', $path, $m) => $controller->orderPage($request, $tenant->slug, $m[1]),

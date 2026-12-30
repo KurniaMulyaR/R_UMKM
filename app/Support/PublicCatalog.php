@@ -61,7 +61,7 @@ class PublicCatalog
             ->when($productId, fn ($q) => $q->where('products.id', $productId))
             ->when($categoryId, fn ($q) => $q->where('products.category_id', $categoryId))
             ->when($search, fn ($q) => $q->where('products.name', 'like', '%'.$search.'%'))
-            ->select('products.id', 'products.name', 'products.description', 'products.track_stock', 'products.category_id', 'product_categories.name as category_name',
+            ->select('products.id', 'products.name', 'products.description', 'products.image_path', 'products.track_stock', 'products.category_id', 'product_categories.name as category_name',
                 'units.symbol as unit_symbol', 'product_variants.id as variant_id', 'product_prices.price')
             ->orderBy('products.name')->get();
 
@@ -76,7 +76,7 @@ class PublicCatalog
 
             return (object) [
                 'id' => $first->id, 'name' => $first->name, 'description' => $first->description, 'category_id' => $first->category_id,
-                'category_name' => $first->category_name, 'unit_symbol' => $first->unit_symbol, 'price' => $prices->min(),
+                'has_image' => $first->image_path !== null, 'category_name' => $first->category_name, 'unit_symbol' => $first->unit_symbol, 'price' => $prices->min(),
                 'has_price_range' => $prices->min() !== $prices->max(), 'available' => $available,
             ];
         })->values();

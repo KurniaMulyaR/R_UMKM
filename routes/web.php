@@ -72,6 +72,7 @@ Route::middleware('throttle:60,1')->prefix('toko')->name('catalog.')->group(func
     Route::get('/{slug}/sitemap.xml', [PublicCatalogController::class, 'sitemap'])->name('sitemap');
     Route::get('/{slug}/robots.txt', [PublicCatalogController::class, 'robots'])->name('robots');
     Route::get('/{slug}/aset/{kind}', [PublicCatalogController::class, 'asset'])->name('asset');
+    Route::get('/{slug}/foto/{productId}', [PublicCatalogController::class, 'productPhoto'])->name('photo');
     Route::get('/{slug}/pesanan/{token}', [PublicCatalogController::class, 'orderPage'])->name('order.show');
     Route::post('/{slug}/pesanan/{token}/qris', [PublicCatalogController::class, 'orderQris'])->middleware('throttle:10,60')->name('order.qris');
     Route::get('/{slug}/pesanan/{token}/qris/{chargeId}', [PublicCatalogController::class, 'orderQrisStatus'])->middleware('throttle:120,1')->name('order.qris.status');
@@ -191,6 +192,11 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/units', [ProductVariantController::class, 'storeUnit'])->name('units.store');
         Route::put('/units/{unitId}/prices', [ProductVariantController::class, 'updateUnitPrices'])->name('units.prices');
         Route::delete('/units/{unitId}', [ProductVariantController::class, 'destroyUnit'])->name('units.destroy');
+    });
+    Route::middleware('role:owner,manager')->prefix('products/{id}/foto')->name('products.photo')->group(function () {
+        Route::get('/', [\App\Http\Controllers\ProductPhotoController::class, 'show'])->name('.show');
+        Route::post('/', [\App\Http\Controllers\ProductPhotoController::class, 'store']);
+        Route::delete('/', [\App\Http\Controllers\ProductPhotoController::class, 'destroy'])->name('.destroy');
     });
     Route::put('/products/{id}', [ProductController::class, 'update'])->middleware('role:owner,manager')->name('products.update');
     Route::post('/products/{id}/archive', [ProductController::class, 'archive'])->middleware('role:owner,manager')->name('products.archive');
@@ -473,6 +479,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/domains', [$controller, 'addDomain'])->name('domains.store');
         Route::post('/domains/{id}/check', [$controller, 'checkDomain'])->name('domains.check');
         Route::delete('/domains/{id}', [$controller, 'removeDomain'])->name('domains.destroy');
+        Route::get('/pratinjau-aset/{kind}', [$controller, 'previewAsset'])->name('preview.asset');
         $pages = \App\Http\Controllers\SitePageController::class;
         Route::get('/halaman', [$pages, 'index'])->name('pages');
         Route::post('/halaman', [$pages, 'store'])->name('pages.store');

@@ -2,13 +2,14 @@
 <html lang="id">
 <head>
     @php $metaDescription = $product->description ? \Illuminate\Support\Str::limit($product->description, 150) : $product->name.' di '.$tenant->name; @endphp
-    @include('catalog._head', ['title' => $product->name.' · '.$tenant->name, 'description' => $metaDescription, 'canonical' => $productUrl, 'ogType' => 'product', 'preview' => false])
+    @include('catalog._head', ['title' => $product->name.' · '.$tenant->name, 'description' => $metaDescription, 'canonical' => $productUrl, 'ogType' => 'product', 'preview' => false, 'ogImage' => $product->has_image ? $links['photo']($product->id) : null])
 </head>
 <body>
 @php $orderText = 'Halo '.$tenant->name.', saya mau pesan '.$product->name.' (Rp '.number_format($product->price, 0, ',', '.').'). Apakah tersedia?'; @endphp
 <div class="wrap"><div class="detail">
     <a href="{{ $links['home'] }}">&larr; {{ $tenant->name }}</a>
     @if($product->category_name)<div class="cat" style="margin-top:14px">{{ $product->category_name }}</div>@endif
+    @if($product->has_image)<img src="{{ $links['photo']($product->id) }}" alt="{{ $product->name }}" style="width:100%;max-width:420px;border-radius:12px">@endif
     <h1>{{ $product->name }}</h1>
     <div class="price" style="font-size:24px">{{ $product->has_price_range ? 'Mulai ' : '' }}Rp {{ number_format($product->price, 0, ',', '.') }}@if($product->unit_symbol) <small style="font-weight:400;color:var(--muted)">/ {{ $product->unit_symbol }}</small>@endif</div>
     <p><span class="badge {{ $product->available ? 'ok' : 'no' }}">{{ $product->available ? 'Tersedia' : 'Habis' }}</span></p>

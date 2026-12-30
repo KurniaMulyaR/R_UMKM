@@ -51,6 +51,7 @@
     <div class="grid">
         @foreach($products as $p)
         <article class="card">
+            @if($p->has_image)<a href="{{ $links['productLocal']($p->id) }}"><img src="{{ $links['photo']($p->id) }}" alt="{{ $p->name }}" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;margin-bottom:8px"></a>@endif
             @if($p->category_name)<span class="cat">{{ $p->category_name }}</span>@endif
             <h3><a href="{{ $links['productLocal']($p->id) }}">{{ $p->name }}</a></h3>
             <div class="price">{{ $p->has_price_range ? 'Mulai ' : '' }}Rp {{ number_format($p->price, 0, ',', '.') }}@if($p->unit_symbol) <small style="font-weight:400;color:var(--muted)">/ {{ $p->unit_symbol }}</small>@endif</div>
