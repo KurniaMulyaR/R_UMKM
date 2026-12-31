@@ -23,7 +23,7 @@ class SpotlightController extends Controller
         return view('spotlight.index', [
             'consent' => $consent, 'active' => $consent && $consent->withdrawn_at === null, 'entries' => $entries, 'assessment' => $assessment, 'sizeClasses' => Spotlight::SIZE_CLASSES,
             'consentText' => Spotlight::CONSENT_TEXT, 'objections' => DB::table('spotlight_objections')->where('tenant_id', $tenant->id)->orderByDesc('created_at')->limit(10)->get(),
-            'badge' => Spotlight::hasBadge($tenant->id), 'flagLabels' => self::FLAG_LABELS,
+            'badge' => Spotlight::hasBadge($tenant->id), 'flagLabels' => self::FLAG_LABELS, 'rewards' => DB::table('spotlight_rewards')->where('tenant_id', $tenant->id)->where('status', '!=', 'cancelled')->orderByDesc('created_at')->get()->groupBy('entry_id'),
         ]);
     }
 
@@ -83,9 +83,10 @@ class SpotlightController extends Controller
         $data = $request->validate(['message' => ['required', 'string', 'min:10', 'max:1000']]);
         $assessment = DB::table('spotlight_assessments')->where('tenant_id', $tenant->id)->orderByDesc('period')->first();
         abort_unless($assessment, 404);
-        DB::table('spotlight_objections')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'assessment_id' => $assessment->id, 'message' => $data['message'], 'created_at' => now(), 'updated_at' => now()]);
+        $result = Spotlight::reassess($assessment);
+        DB::table('spotlight_objections')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'assessment_id' => $assessment->id, 'message' => $data['message'], 'recheck_result' => $result, 'rechecked_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
 
-        return back()->with('success', 'Keberatan terkirim. Tim R Tech akan menjawab.');
+        return back()->with('success', 'Keberatan terkirim. '.$result.' Tim R Tech tetap akan menjawab.');
     }
 
     public function publicPage(): View
@@ -101,6 +102,16 @@ class SpotlightController extends Controller
         });
 
         return view('spotlight.public', ['entries' => $entries]);
+    }
+
+    /** Poster siap cetak dari materi yang sudah disetujui toko. */
+    public function poster(Request $request, string $entryId): View
+    {
+        $tenant = $request->attributes->get('tenant');
+        $entry = DB::table('spotlight_entries')->where('id', $entryId)->where('tenant_id', $tenant->id)->whereIn('status', ['approved', 'published'])->first();
+        abort_unless($entry && Spotlight::consent($tenant->id) !== null, 404);
+
+        return view('spotlight.poster', Spotlight::posterData($entry, $tenant->name));
     }
 
     /** @param array<string, mixed> $after */

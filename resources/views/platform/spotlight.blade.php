@@ -22,6 +22,6 @@
 @foreach($assessments as $a)@if(in_array($a->status, ['flagged','candidate','approved','rejected']))<form id="rv-{{ $a->id }}" method="post" action="{{ route('platform.spotlight.review', $a->id) }}">@csrf</form>@endif @endforeach
 
 <div class="card section-card" style="margin-bottom:20px"><h2>Keberatan terbuka ({{ $objections->count() }})</h2>
-@forelse($objections as $o)<div style="padding:10px;border-bottom:1px solid #eee"><b>{{ $o->tenant_name }}</b>: {{ $o->message }}<form method="post" action="{{ route('platform.spotlight.objection', $o->id) }}" style="display:flex;gap:6px;margin-top:6px">@csrf<input name="response" required minlength="5" placeholder="Jawaban"><button class="btn btn-secondary">Kirim</button></form></div>@empty<p>Tidak ada.</p>@endforelse</div>
+@forelse($objections as $o)<div style="padding:10px;border-bottom:1px solid #eee"><b>{{ $o->tenant_name }}</b>: {{ $o->message }}@if($o->recheck_result)<br><small>{{ $o->recheck_result }}</small>@endif<form method="post" action="{{ route('platform.spotlight.objection', $o->id) }}" style="display:flex;gap:6px;margin-top:6px">@csrf<input name="response" required minlength="5" placeholder="Jawaban"><button class="btn btn-secondary">Kirim</button></form></div>@empty<p>Tidak ada.</p>@endforelse</div>
 <div class="card section-card"><h2>Campaign</h2>@forelse($campaigns as $c)<p><a href="{{ route('platform.spotlight.campaign', $c->id) }}">{{ $c->title }}</a> · {{ $c->period }} · {{ $c->status }}</p>@empty<p>Belum ada.</p>@endforelse</div>
 @endsection

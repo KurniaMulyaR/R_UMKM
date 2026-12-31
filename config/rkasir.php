@@ -22,6 +22,11 @@ return [
     /** Kuota pertanyaan Asisten AI per toko per bulan menurut paket (kunci API milik toko sendiri). */
     'ai_quota' => ['free' => (int) env('AI_QUOTA_FREE', 30), 'starter' => (int) env('AI_QUOTA_STARTER', 150), 'pro' => (int) env('AI_QUOTA_PRO', 600), 'business' => (int) env('AI_QUOTA_BUSINESS', 3000)],
 
+    /** Kunci API milik R Tech untuk menyusun bahan campaign Sorotan UMKM. Kosong berarti bahan memakai templat tanpa AI. */
+    'platform_ai_key' => env('PLATFORM_AI_KEY'),
+
+    'platform_ai_model' => env('PLATFORM_AI_MODEL', 'claude-sonnet-5-5'),
+
     /** Harga paket per bulan (Rupiah) untuk perkiraan MRR di panel master. Isi lewat .env setelah harga final ditetapkan. */
     'plan_prices' => ['free' => 0, 'starter' => (int) env('PRICE_STARTER', 0), 'pro' => (int) env('PRICE_PRO', 0), 'business' => (int) env('PRICE_BUSINESS', 0)],
 ];

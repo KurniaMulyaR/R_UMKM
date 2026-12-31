@@ -138,6 +138,10 @@ Route::middleware(['auth', 'platform', 'platform.2fa', 'platform.access'])->pref
     Route::get('/spotlight/campaigns/{id}', [$spot, 'campaign'])->name('spotlight.campaign');
     Route::post('/spotlight/campaigns/{id}/publish', [$spot, 'publish'])->name('spotlight.campaigns.publish');
     Route::post('/spotlight/campaigns/{id}/close', [$spot, 'close'])->name('spotlight.campaigns.close');
+    Route::post('/spotlight/campaigns/{id}/announce', [$spot, 'announce'])->name('spotlight.campaigns.announce');
+    Route::post('/spotlight/entries/{entryId}/rewards', [$spot, 'storeReward'])->name('spotlight.rewards.store');
+    Route::post('/spotlight/rewards/{rewardId}', [$spot, 'updateReward'])->name('spotlight.rewards.update');
+    Route::get('/spotlight/entries/{entryId}/poster', [$spot, 'poster'])->name('spotlight.poster');
     $community = \App\Http\Controllers\PlatformCommunityController::class;
     Route::get('/community', [$community, 'index'])->name('community');
     Route::post('/community/reports/{id}', [$community, 'handleReport'])->name('community.report');
@@ -511,6 +515,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/tarik-izin', [$c, 'withdraw'])->name('withdraw');
         Route::post('/undangan/{entryId}', [$c, 'respond'])->whereUuid('entryId')->name('respond');
         Route::post('/keberatan', [$c, 'objection'])->middleware('throttle:5,60')->name('objection');
+        Route::get('/poster/{entryId}', [$c, 'poster'])->whereUuid('entryId')->name('poster');
     });
     Route::prefix('komunitas')->name('community.')->group(function () {
         $c = \App\Http\Controllers\CommunityController::class;

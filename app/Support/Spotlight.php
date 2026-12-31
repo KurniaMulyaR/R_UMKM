@@ -138,6 +138,25 @@ class Spotlight
         return $count;
     }
 
+    /**
+     * Menghitung ulang satu penilaian yang belum final (bukan disetujui/ditolak tim) dan mengembalikan ringkasan perubahan.
+     */
+    public static function reassess(object $assessment): string
+    {
+        if (in_array($assessment->status, ['approved', 'rejected'], true)) {
+            return 'Penilaian sudah final oleh tim R Tech, jadi tidak dihitung ulang otomatis.';
+        }
+        $tenant = DB::table('tenants')->where('id', $assessment->tenant_id)->first();
+        if (! $tenant) {
+            return 'Toko tidak ditemukan.';
+        }
+        $row = self::assess($tenant, $assessment->period);
+        DB::table('spotlight_assessments')->where('id', $assessment->id)->update($row + ['rank_in_group' => null, 'updated_at' => now()]);
+        self::rank($assessment->period);
+
+        return 'Dihitung ulang otomatis: status '.$assessment->status.' menjadi '.$row['status'].', skor '.number_format((float) $assessment->score, 2, ',', '').' menjadi '.number_format((float) $row['score'], 2, ',', '').'.';
+    }
+
     public static function rank(string $period): void
     {
         $groups = DB::table('spotlight_assessments')->where('period', $period)->whereIn('status', ['candidate', 'approved'])->orderByDesc('score')->get()->groupBy(fn ($a) => $a->niche.'|'.$a->size_class);
@@ -172,6 +191,20 @@ class Spotlight
         $parts[] = '#RKasir #UMKM #TokoPilihan';
 
         return ['caption' => implode("\n\n", $parts), 'shows_growth' => $showsGrowth];
+    }
+
+    /**
+     * Data poster: angka pertumbuhan hanya tampil bila toko mengizinkannya untuk entri ini.
+     *
+     * @return array<string, mixed>
+     */
+    public static function posterData(object $entry, string $tenantName): array
+    {
+        $campaign = DB::table('spotlight_campaigns')->where('id', $entry->campaign_id)->first();
+        $assessment = $entry->assessment_id ? DB::table('spotlight_assessments')->where('id', $entry->assessment_id)->first() : null;
+
+        return ['tenantName' => $tenantName, 'theme' => $campaign->theme ?? 'Toko Pilihan', 'headline' => $entry->poster_headline ?: 'Toko Pilihan R Kasir',
+            'story' => $entry->story_text ? Str::limit($entry->story_text, 220, '…') : null, 'growth' => $entry->shows_growth && $assessment ? self::growthSentence($assessment) : null];
     }
 
     /** @return array{net: float, completed: int, voided: int, buyers: int, repeat_customers: int, active_days: int} */

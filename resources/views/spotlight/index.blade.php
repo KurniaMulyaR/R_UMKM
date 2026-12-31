@@ -40,6 +40,9 @@
 @foreach($entries as $e)
     <div class="card" style="padding:12px;margin-bottom:10px"><b>{{ $e->title }}</b> · {{ $e->theme }} · <span class="badge ok">{{ ['invited' => 'Menunggu jawaban Anda', 'approved' => 'Disetujui, menunggu terbit', 'declined' => 'Ditolak', 'published' => 'Tayang', 'withdrawn' => 'Diturunkan'][$e->status] ?? $e->status }}</span>
         <div style="white-space:pre-line;margin:8px 0">{{ $e->caption }}</div>
+        @if($e->material_source === 'ai')<p class="optional">Materi disusun AI hanya dari data yang Anda setujui. Periksa sebelum menyetujui.</p>@endif
+        @if(in_array($e->status, ['approved', 'published'], true))<a class="btn btn-secondary" href="{{ route('spotlight.poster', $e->id) }}" target="_blank" rel="noopener">Poster siap cetak</a>@endif
+        @foreach($rewards[$e->id] ?? [] as $r)<p><span class="badge ok">Hadiah</span> {{ $r->description }} <small>({{ $r->status === 'redeemed' ? 'sudah dipakai' : 'diberikan' }})</small></p>@endforeach
         @if($e->status === 'invited')<form method="post" action="{{ route('spotlight.respond', $e->id) }}" style="display:flex;gap:8px">@csrf<button class="btn btn-primary" name="decision" value="approve">Setujui materi</button><button class="btn btn-secondary" name="decision" value="decline">Tolak</button></form>@endif</div>
 @endforeach</div>
 @endif

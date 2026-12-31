@@ -3,16 +3,21 @@
 namespace App\Http\Controllers;
 
 use App\Support\SiteBuilder;
+use App\Support\InboxNotifier;
 use App\Support\Spotlight;
+use App\Support\SpotlightAi;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /** Sisi R Tech: penilaian, tinjauan manual, keberatan, dan pembuat campaign. Keputusan akhir ada pada tim R Tech. */
 class PlatformSpotlightController extends Controller
 {
+    public const REWARD_KINDS = ['subscription_discount' => 'Potongan langganan', 'domain_discount' => 'Potongan domain', 'free_promo' => 'Promosi gratis', 'business_access' => 'Akses fitur Bisnis'];
+
     public function index(Request $request): View
     {
         $period = preg_match('/^\d{4}-\d{2}$/', (string) $request->query('period')) ? (string) $request->query('period') : Spotlight::defaultPeriod();
@@ -71,11 +76,22 @@ class PlatformSpotlightController extends Controller
                     continue;
                 }
                 $material = Spotlight::material($tenant, $consent, $assessment, $data['theme']);
-                DB::table('spotlight_entries')->insert(['id' => (string) Str::uuid(), 'campaign_id' => $id, 'tenant_id' => $tenant->id, 'assessment_id' => $assessment->id, 'caption' => $material['caption'],
+                $ai = SpotlightAi::generate($tenant, $material['caption'], $data['theme']);
+                $caption = $ai ? $ai['caption']."\n\n#RKasir #UMKM #TokoPilihan" : $material['caption'];
+                DB::table('spotlight_entries')->insert(['id' => (string) Str::uuid(), 'campaign_id' => $id, 'tenant_id' => $tenant->id, 'assessment_id' => $assessment->id, 'caption' => $caption,
+                    'story_text' => $ai['story'] ?? null, 'poster_headline' => $ai['headline'] ?? null, 'material_source' => $ai ? 'ai' : 'template',
                     'shows_growth' => $material['shows_growth'], 'created_at' => now(), 'updated_at' => now()]);
                 $invited++;
             }
         });
+
+        foreach (DB::table('spotlight_entries')->where('campaign_id', $id)->whereNull('notified_at')->get() as $entry) {
+            $setting = DB::table('whatsapp_settings')->where('tenant_id', $entry->tenant_id)->first();
+            if ($setting) {
+                InboxNotifier::communityActivity($setting, 'Tokomu diundang campaign Sorotan UMKM "'.$data['title'].'". Buka menu Sorotan UMKM di R Kasir untuk meninjau materi dan menyetujuinya.');
+            }
+            DB::table('spotlight_entries')->where('id', $entry->id)->update(['notified_at' => now()]);
+        }
 
         return redirect()->route('platform.spotlight.campaign', $id)->with('success', $invited.' toko diundang. Mereka perlu menyetujui materi sebelum terbit.');
     }
@@ -86,7 +102,10 @@ class PlatformSpotlightController extends Controller
         abort_unless($campaign, 404);
         $entries = DB::table('spotlight_entries')->join('tenants', 'tenants.id', '=', 'spotlight_entries.tenant_id')->where('campaign_id', $id)->orderBy('tenants.name')->get(['spotlight_entries.*', 'tenants.name as tenant_name']);
 
-        return view('platform.spotlight-campaign', ['campaign' => $campaign, 'entries' => $entries]);
+        $rewards = DB::table('spotlight_rewards')->whereIn('entry_id', $entries->pluck('id'))->orderBy('created_at')->get()->groupBy('entry_id');
+
+        return view('platform.spotlight-campaign', ['campaign' => $campaign, 'entries' => $entries, 'rewards' => $rewards, 'rewardKinds' => self::REWARD_KINDS,
+            'rewardCost' => (float) DB::table('spotlight_rewards')->whereIn('entry_id', $entries->pluck('id'))->where('status', '!=', 'cancelled')->sum('cost_idr')]);
     }
 
     /** Hanya materi yang disetujui toko dan izinnya masih aktif yang terbit. */
@@ -113,5 +132,59 @@ class PlatformSpotlightController extends Controller
         abort_unless(DB::table('spotlight_campaigns')->where('id', $id)->update(['status' => 'closed', 'updated_at' => now()]) > 0, 404);
 
         return back()->with('success', 'Campaign ditutup.');
+    }
+
+    /** Hadiah wajib mencantumkan biaya bagi R Tech dan hanya untuk toko yang entrinya disetujui atau terbit. */
+    public function storeReward(Request $request, string $entryId): RedirectResponse
+    {
+        $data = $request->validate(['kind' => ['required', Rule::in(array_keys(self::REWARD_KINDS))], 'description' => ['required', 'string', 'min:5', 'max:200'], 'cost_idr' => ['required', 'numeric', 'min:0', 'max:100000000']]);
+        $entry = DB::table('spotlight_entries')->where('id', $entryId)->whereIn('status', ['approved', 'published'])->first();
+        abort_unless($entry, 404);
+        DB::table('spotlight_rewards')->insert(['id' => (string) Str::uuid(), 'entry_id' => $entryId, 'tenant_id' => $entry->tenant_id, 'kind' => $data['kind'], 'description' => $data['description'], 'cost_idr' => $data['cost_idr'],
+            'granted_by_user_id' => auth()->id(), 'created_at' => now(), 'updated_at' => now()]);
+
+        return back()->with('success', 'Hadiah dicatat.');
+    }
+
+    public function updateReward(Request $request, string $rewardId): RedirectResponse
+    {
+        $data = $request->validate(['status' => ['required', 'in:redeemed,cancelled']]);
+        abort_unless(DB::table('spotlight_rewards')->where('id', $rewardId)->where('status', 'granted')->update(['status' => $data['status'], 'updated_at' => now()]) > 0, 404);
+
+        return back()->with('success', 'Status hadiah diperbarui.');
+    }
+
+    public function poster(string $entryId): View
+    {
+        $entry = DB::table('spotlight_entries')->where('id', $entryId)->whereNotIn('status', ['declined', 'withdrawn'])->first();
+        abort_unless($entry, 404);
+
+        return view('spotlight.poster', Spotlight::posterData($entry, (string) DB::table('tenants')->where('id', $entry->tenant_id)->value('name')));
+    }
+
+    /** Buletin: ringkasan toko yang terbit dikirim sebagai pengumuman komunitas, sekali per campaign. */
+    public function announce(string $id): RedirectResponse
+    {
+        $campaign = DB::table('spotlight_campaigns')->where('id', $id)->where('status', 'published')->whereNull('announced_at')->first();
+        abort_unless($campaign, 404);
+        $entries = DB::table('spotlight_entries')->join('tenants', 'tenants.id', '=', 'spotlight_entries.tenant_id')->join('spotlight_consents', 'spotlight_consents.tenant_id', '=', 'spotlight_entries.tenant_id')
+            ->where('spotlight_entries.campaign_id', $id)->where('spotlight_entries.status', 'published')->whereNull('spotlight_consents.withdrawn_at')->where('spotlight_consents.allow_name', true)->get(['tenants.name', 'spotlight_entries.story_text']);
+        if ($entries->isEmpty()) {
+            return back()->withErrors(['announce' => 'Belum ada toko terbit yang boleh disebut namanya.']);
+        }
+        $body = 'Selamat kepada toko pilihan periode '.$campaign->period.' ('.$campaign->theme."):
+
+".$entries->map(fn ($e) => '- '.$e->name.($e->story_text ? ': '.Str::limit($e->story_text, 160, '…') : ''))->implode("
+")
+            ."
+
+Kriteria penilaian: pertumbuhan, pelanggan berulang, konsistensi, dan kerapian data, per jenis usaha dan kelas ukuran. Ingin ikut? Aktifkan izin di menu Sorotan UMKM.";
+        DB::transaction(function () use ($campaign, $body): void {
+            DB::table('community_announcements')->insert(['id' => (string) Str::uuid(), 'kind' => 'announcement', 'title' => 'Toko Pilihan: '.$campaign->theme, 'body' => $body, 'is_published' => true, 'published_at' => now(),
+                'created_by_user_id' => auth()->id(), 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('spotlight_campaigns')->where('id', $campaign->id)->update(['announced_at' => now(), 'updated_at' => now()]);
+        });
+
+        return back()->with('success', 'Buletin terkirim ke papan pengumuman komunitas.');
     }
 }
