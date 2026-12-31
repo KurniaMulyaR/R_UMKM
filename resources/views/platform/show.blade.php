@@ -27,6 +27,10 @@
         </form>
     </div>
 </div>
+<div class="card form-card" style="margin-bottom:24px"><h2>Kuota AI tambahan bulan ini</h2>
+    <form method="post" action="{{ route('platform.tenants.quota', $tenant->id) }}">@csrf
+        <div class="form-grid"><label>Tambahan pertanyaan<input type="number" name="extra" min="1" max="5000" required></label><label>Alasan (tercatat)<input name="reason" required minlength="5" maxlength="300"></label></div>
+        <div class="form-actions"><button class="btn btn-primary">Tambah kuota</button></div></form></div>
 <div class="platform-two">
     <div class="card form-card"><h2>Fitur toko</h2>
         <form method="post" action="{{ route('platform.flags.update', $tenant->id) }}">@csrf @method('PUT')

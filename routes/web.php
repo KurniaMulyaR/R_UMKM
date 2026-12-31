@@ -118,6 +118,9 @@ Route::middleware(['auth', 'platform', 'platform.2fa', 'platform.access'])->pref
     $ctl = \App\Http\Controllers\PlatformControlController::class;
     Route::get('/analytics', [$ctl, 'analytics'])->name('analytics');
     Route::get('/health', [$ctl, 'health'])->name('health');
+    Route::get('/health/alerts', [$ctl, 'alerts'])->name('health.alerts');
+    Route::get('/analytics/usage', [$ctl, 'usage'])->name('analytics.usage');
+    Route::get('/security/audit-chain', [$ctl, 'auditChain'])->name('security.audit');
     Route::get('/security', [$ctl, 'security'])->name('security');
     Route::get('/activity', [$ctl, 'activity'])->name('activity');
     Route::get('/staff', [$ctl, 'staff'])->name('staff');
@@ -162,6 +165,7 @@ Route::middleware(['auth', 'platform', 'platform.2fa', 'platform.access'])->pref
     Route::get('/tenants', [PlatformController::class, 'tenants'])->name('tenants');
     Route::get('/tenants/{tenantId}', [PlatformController::class, 'show'])->name('tenants.show');
     Route::post('/tenants/{tenantId}/plan', [PlatformController::class, 'updatePlan'])->name('tenants.plan');
+    Route::post('/tenants/{tenantId}/ai-quota', [PlatformController::class, 'grantAiQuota'])->name('tenants.quota');
     Route::post('/tenants/{tenantId}/suspend', [PlatformController::class, 'suspend'])->name('tenants.suspend');
     Route::post('/tenants/{tenantId}/activate', [PlatformController::class, 'activate'])->name('tenants.activate');
     Route::get('/logs', [PlatformController::class, 'logs'])->name('logs');

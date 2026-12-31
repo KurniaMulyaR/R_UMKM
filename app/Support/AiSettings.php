@@ -50,7 +50,10 @@ class AiSettings
     /** Batas pertanyaan per bulan menurut paket. */
     public static function quota(object $tenant): int
     {
-        return (int) (config('rkasir.ai_quota')[$tenant->plan] ?? config('rkasir.ai_quota')['free']);
+        $base = (int) (config('rkasir.ai_quota')[$tenant->plan] ?? config('rkasir.ai_quota')['free']);
+        $extra = (int) DB::table('ai_quota_grants')->where('tenant_id', $tenant->id)->where('period', Carbon::now($tenant->timezone)->format('Y-m'))->sum('extra');
+
+        return $base + $extra;
     }
 
     /** Pertanyaan berhasil bulan ini (zona waktu toko). Gagal dan ringkasan otomatis tidak dihitung; draf pengeluaran dari teks/foto dihitung. */

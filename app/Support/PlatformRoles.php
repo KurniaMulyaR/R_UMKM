@@ -49,13 +49,13 @@ class PlatformRoles
     {
         return match (true) {
             $routeName === null => null,
-            in_array($routeName, ['platform.tenants.plan'], true) => 'plans',
+            in_array($routeName, ['platform.tenants.plan', 'platform.tenants.quota'], true) => 'plans',
             in_array($routeName, ['platform.tenants.suspend', 'platform.tenants.activate'], true) => 'tenants_manage',
             str_starts_with($routeName, 'platform.payroll') => 'plans',
             str_starts_with($routeName, 'platform.flags') || str_starts_with($routeName, 'platform.notices') => 'flags',
             str_starts_with($routeName, 'platform.tenants') => 'tenants',
             $routeName === 'platform.dashboard' || str_starts_with($routeName, 'platform.analytics') => 'analytics',
-            str_starts_with($routeName, 'platform.health') => 'health',
+            str_starts_with($routeName, 'platform.health') || str_starts_with($routeName, 'platform.alerts') => 'health',
             $routeName === 'platform.logs' || str_starts_with($routeName, 'platform.activity') => 'logs',
             str_starts_with($routeName, 'platform.security') => 'security',
             str_starts_with($routeName, 'platform.tickets') => 'tickets',

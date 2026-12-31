@@ -14,3 +14,4 @@ Schedule::command('reminders:send')->hourly();
 Schedule::command('community:event-reminders')->hourly();
 Schedule::command('ai:summaries')->hourlyAt(10);
 Schedule::command('spotlight:assess')->monthlyOn(2, '03:00');
+Schedule::command('platform:alerts')->hourlyAt(20);

@@ -94,9 +94,23 @@ class PlatformController extends Controller
         return view('platform.logs', ['logs' => $logs, 'action' => $action]);
     }
 
+    /** Kuota AI tambahan untuk bulan berjalan (zona waktu toko). Tercatat di log toko dan rantai audit panel. */
+    public function grantAiQuota(Request $request, string $tenantId): RedirectResponse
+    {
+        $tenant = DB::table('tenants')->where('id', $tenantId)->whereNull('deleted_at')->first();
+        abort_unless($tenant !== null, 404);
+        $data = $request->validate(['extra' => ['required', 'integer', 'min:1', 'max:5000'], 'reason' => ['required', 'string', 'min:5', 'max:300']]);
+        $period = now($tenant->timezone)->format('Y-m');
+        DB::table('ai_quota_grants')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'period' => $period, 'extra' => $data['extra'], 'reason' => $data['reason'], 'granted_by_user_id' => auth()->id(), 'created_at' => now(), 'updated_at' => now()]);
+        $this->audit($request, $tenantId, 'platform.ai_quota_granted', [], ['period' => $period, 'extra' => $data['extra']], $data['reason']);
+
+        return back()->with('success', 'Kuota AI tambahan '.$data['extra'].' untuk bulan '.$period.' dicatat.');
+    }
+
     /**     * @param  array<string, mixed>  $before     * @param  array<string, mixed>  $after     */
     private function audit(Request $request, string $tenantId, string $action, array $before, array $after, string $reason): void
     {
         DB::table('audit_logs')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'actor_user_id' => auth()->id(), 'action' => $action,            'subject_type' => 'tenant', 'subject_id' => $tenantId, 'before' => json_encode($before), 'after' => json_encode($after),            'reason' => $reason, 'ip_address' => $request->ip(), 'occurred_at' => now()]);
+        \App\Support\PlatformAudit::record($action, $tenantId, ['reason' => $reason]);
     }
 }

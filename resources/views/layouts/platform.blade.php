@@ -13,8 +13,10 @@
         <nav class="platform-nav">
             @php $can = fn (string $area) => \App\Support\PlatformRoles::allows($platformRole ?? 'super_admin', $area, false); @endphp
             @if($can('analytics'))<a href="{{ route('platform.dashboard') }}" @class(['active' => request()->routeIs('platform.dashboard')])>Ringkasan</a>
-            <a href="{{ route('platform.analytics') }}" @class(['active' => request()->routeIs('platform.analytics')])>Analitik</a>@endif
-            @if($can('health'))<a href="{{ route('platform.health') }}" @class(['active' => request()->routeIs('platform.health')])>Kesehatan</a>@endif
+            <a href="{{ route('platform.analytics') }}" @class(['active' => request()->routeIs('platform.analytics')])>Analitik</a>
+            <a href="{{ route('platform.analytics.usage') }}" @class(['active' => request()->routeIs('platform.analytics.usage')])>Pemakaian</a>@endif
+            @if($can('health'))<a href="{{ route('platform.health') }}" @class(['active' => request()->routeIs('platform.health')])>Kesehatan</a>
+            <a href="{{ route('platform.health.alerts') }}" @class(['active' => request()->routeIs('platform.health.alerts')])>Peringatan</a>@endif
             @if($can('tenants'))<a href="{{ route('platform.tenants') }}" @class(['active' => request()->routeIs('platform.tenants*')])>Usaha</a>@endif
             @if($can('tickets'))<a href="{{ route('platform.tickets.index') }}" @class(['active' => request()->routeIs('platform.tickets.*')])>Tiket</a>
             <a href="{{ route('platform.tickets.site-services') }}" @class(['active' => request()->routeIs('platform.tickets.site-services*')])>Layanan situs</a>
@@ -24,7 +26,8 @@
             @if($can('logs'))<a href="{{ route('platform.logs') }}" @class(['active' => request()->routeIs('platform.logs')])>Log audit</a>
             <a href="{{ route('platform.activity') }}" @class(['active' => request()->routeIs('platform.activity')])>Aktivitas</a>@endif
             @if($can('plans'))<a href="{{ route('platform.payroll.index') }}" @class(['active' => request()->routeIs('platform.payroll*')])>Pajak &amp; BPJS</a>@endif
-            @if($can('security'))<a href="{{ route('platform.security') }}" @class(['active' => request()->routeIs('platform.security')])>Keamanan</a>@endif
+            @if($can('security'))<a href="{{ route('platform.security') }}" @class(['active' => request()->routeIs('platform.security')])>Keamanan</a>
+            <a href="{{ route('platform.security.audit') }}" @class(['active' => request()->routeIs('platform.security.audit')])>Rantai audit</a>@endif
             @if($can('staff'))<a href="{{ route('platform.staff') }}" @class(['active' => request()->routeIs('platform.staff*')])>Tim</a>@endif
         </nav>
         <form method="post" action="{{ route('logout') }}">@csrf<button class="btn btn-secondary" type="submit">Keluar</button></form>

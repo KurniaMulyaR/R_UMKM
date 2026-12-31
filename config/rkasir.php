@@ -26,6 +26,10 @@ return [
     'spotlight_social_tenant_id' => env('SPOTLIGHT_SOCIAL_TENANT_ID'),
     'spotlight_ad_tenant_id' => env('SPOTLIGHT_AD_TENANT_ID'),
     'spotlight_ad_daily_cap' => (float) env('SPOTLIGHT_AD_DAILY_CAP', 50000),
+    /** Harga satuan untuk memperkirakan biaya pemakaian per toko (rupiah). 0 berarti hanya jumlah yang ditampilkan. */
+    'ai_price_per_million_input_idr' => (float) env('AI_PRICE_INPUT_IDR_PER_M', 0),
+    'ai_price_per_million_output_idr' => (float) env('AI_PRICE_OUTPUT_IDR_PER_M', 0),
+    'wa_price_per_message_idr' => (float) env('WA_PRICE_PER_MESSAGE_IDR', 0),
     'platform_ai_key' => env('PLATFORM_AI_KEY'),
 
     'platform_ai_model' => env('PLATFORM_AI_MODEL', 'claude-sonnet-5-5'),

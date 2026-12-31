@@ -122,5 +122,39 @@ class PlatformControlController extends Controller
     {
         DB::table('audit_logs')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'actor_user_id' => auth()->id(), 'action' => $action, 'subject_type' => 'tenant', 'subject_id' => $tenantId,
             'before' => json_encode([]), 'after' => json_encode($after + ['reason' => $reason]), 'ip_address' => $request->ip(), 'occurred_at' => now()]);
+
+        \App\Support\PlatformAudit::record($action, $tenantId, ['reason' => $reason]);
+    }
+
+    public function alerts(): View
+    {
+        return view('platform.alerts', ['alerts' => DB::table('platform_alerts')->leftJoin('tenants', 'tenants.id', '=', 'platform_alerts.tenant_id')->whereNull('platform_alerts.resolved_at')
+            ->orderByRaw("case platform_alerts.severity when 'danger' then 0 else 1 end")->orderByDesc('platform_alerts.created_at')->limit(200)->get(['platform_alerts.*', 'tenants.name as tenant_name'])]);
+    }
+
+    /** Pemakaian AI dan WhatsApp keluar per toko bulan ini; biaya hanya muncul bila harga satuan diisi di konfigurasi. */
+    public function usage(): View
+    {
+        $start = now()->startOfMonth();
+        $ai = DB::table('ai_requests')->where('created_at', '>=', $start)->where('status', 'ok')->groupBy('tenant_id')->selectRaw('tenant_id, count(*) as requests, sum(input_tokens) as input_tokens, sum(output_tokens) as output_tokens')->get()->keyBy('tenant_id');
+        $wa = DB::table('inbox_messages')->where('direction', 'out')->where('created_at', '>=', $start)->groupBy('tenant_id')->selectRaw('tenant_id, count(*) as total')->get()->keyBy('tenant_id');
+        $priceIn = (float) config('rkasir.ai_price_per_million_input_idr');
+        $priceOut = (float) config('rkasir.ai_price_per_million_output_idr');
+        $priceWa = (float) config('rkasir.wa_price_per_message_idr');
+        $rows = DB::table('tenants')->whereNull('deleted_at')->get(['id', 'name', 'plan'])->map(function ($tenant) use ($ai, $wa, $priceIn, $priceOut, $priceWa) {
+            $a = $ai[$tenant->id] ?? null;
+            $w = (int) ($wa[$tenant->id]->total ?? 0);
+
+            return (object) ['name' => $tenant->name, 'plan' => $tenant->plan, 'ai_requests' => (int) ($a->requests ?? 0), 'input_tokens' => (int) ($a->input_tokens ?? 0), 'output_tokens' => (int) ($a->output_tokens ?? 0), 'wa' => $w,
+                'ai_cost' => (($a->input_tokens ?? 0) * $priceIn + ($a->output_tokens ?? 0) * $priceOut) / 1000000, 'wa_cost' => $w * $priceWa];
+        })->filter(fn ($r) => $r->ai_requests > 0 || $r->wa > 0)->sortByDesc(fn ($r) => $r->ai_cost + $r->wa_cost + $r->ai_requests)->values();
+
+        return view('platform.usage', ['rows' => $rows, 'priced' => $priceIn + $priceOut + $priceWa > 0]);
+    }
+
+    public function auditChain(): View
+    {
+        return view('platform.audit-chain', ['check' => \App\Support\PlatformAudit::verify(), 'rows' => DB::table('platform_audit_chain')->leftJoin('users', 'users.id', '=', 'platform_audit_chain.actor_user_id')->leftJoin('tenants', 'tenants.id', '=', 'platform_audit_chain.tenant_id')
+            ->orderByDesc('platform_audit_chain.id')->limit(200)->get(['platform_audit_chain.*', 'users.name as actor', 'tenants.name as tenant'])]);
     }
 }
