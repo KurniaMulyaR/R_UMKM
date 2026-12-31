@@ -4,7 +4,8 @@
 @section('content')
 <div class="page-heading"><div><div class="eyebrow">KOMUNITAS</div><h1>Tulis baru</h1></div></div>
 @include('community._nav')
-<div class="card form-card"><form method="post" action="{{ route('community.store') }}">@csrf
+<div class="card form-card"><form method="post" action="{{ route('community.store') }}">
+@if($room)<input type="hidden" name="room_id" value="{{ $room->id }}"><p class="badge ok">Ruang privat: {{ $room->name }}</p>@endif@csrf
     <div class="form-grid">
         <label>Kategori<select name="category">@foreach($categories as $k => $l)<option value="{{ $k }}" @selected(old('category') === $k)>{{ $l }}</option>@endforeach</select></label>
         <label>Jenis<select name="kind">@foreach($kinds as $k => $l)<option value="{{ $k }}" @selected(old('kind') === $k)>{{ $l }}</option>@endforeach</select></label>

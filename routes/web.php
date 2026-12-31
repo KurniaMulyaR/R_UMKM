@@ -144,6 +144,7 @@ Route::middleware(['auth', 'platform', 'platform.2fa', 'platform.access'])->pref
     Route::patch('/community/posts/{id}', [$community, 'updatePost'])->name('community.post');
     Route::post('/community/posts/{id}/official-reply', [$community, 'officialReply'])->name('community.reply');
     Route::post('/community/resources/{id}', [$community, 'reviewResource'])->name('community.resources.review');
+    Route::post('/community/rooms/{id}', [$community, 'reviewRoom'])->name('community.rooms.review');
     Route::post('/community/events', [$community, 'storeEvent'])->name('community.events.store');
     Route::post('/community/events/{id}/cancel', [$community, 'cancelEvent'])->name('community.events.cancel');
     Route::post('/community/announcements', [$community, 'storeAnnouncement'])->name('community.announcements.store');
@@ -520,6 +521,17 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::get('/pustaka/{id}', [$lib, 'show'])->whereUuid('id')->name('library.show');
         Route::get('/pustaka/{id}/unduh', [$lib, 'download'])->middleware('throttle:60,1')->whereUuid('id')->name('library.download');
         Route::delete('/pustaka/{id}', [$lib, 'destroy'])->whereUuid('id')->name('library.destroy');
+        $ai = \App\Http\Controllers\CommunityAiController::class;
+        Route::get('/tanya-ai', [$ai, 'show'])->name('ask');
+        Route::post('/tanya-ai', [$ai, 'ask'])->middleware('throttle:10,60')->name('ask.send');
+        $rooms = \App\Http\Controllers\CommunityRoomController::class;
+        Route::get('/ruang', [$rooms, 'index'])->name('rooms');
+        Route::post('/ruang', [$rooms, 'request'])->middleware('throttle:5,60')->name('rooms.request');
+        Route::post('/ruang/gabung', [$rooms, 'join'])->middleware('throttle:10,1')->name('rooms.join');
+        Route::get('/ruang/{id}', [$rooms, 'show'])->whereUuid('id')->name('rooms.show');
+        Route::post('/ruang/{id}/kode', [$rooms, 'regenerate'])->whereUuid('id')->name('rooms.regenerate');
+        Route::delete('/ruang/{id}/anggota/{userId}', [$rooms, 'removeMember'])->whereUuid(['id', 'userId'])->name('rooms.remove');
+        Route::post('/ruang/{id}/keluar', [$rooms, 'leave'])->whereUuid('id')->name('rooms.leave');
         $events = \App\Http\Controllers\CommunityEventController::class;
         Route::get('/acara', [$events, 'index'])->name('events');
         Route::post('/acara/{id}/ikut', [$events, 'toggle'])->middleware('throttle:30,60')->whereUuid('id')->name('events.toggle');

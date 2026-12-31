@@ -30,6 +30,7 @@ class PlatformCommunityController extends Controller
             'features' => DB::table('community_posts')->where('kind', 'feature')->where('status', '!=', 'hidden')->orderByDesc('vote_count')->limit(30)->get(),
             'pendingResources' => DB::table('community_resources')->where('status', 'pending')->orderBy('created_at')->limit(50)->get(),
             'events' => DB::table('community_events')->where('starts_at', '>=', now()->subDays(7))->orderBy('starts_at')->limit(30)->get(),
+            'rooms' => DB::table('community_rooms')->where('status', '!=', 'closed')->orderByRaw("case when status = 'pending' then 0 else 1 end")->orderBy('created_at')->limit(50)->get(),
             'resourceKinds' => Community::RESOURCE_KINDS, 'eventKinds' => Community::EVENT_KINDS,
             'kinds' => Community::ANNOUNCEMENT_KINDS, 'bugStates' => Community::BUG_STATES, 'featureStates' => Community::FEATURE_STATES,
         ]);
@@ -159,5 +160,20 @@ class PlatformCommunityController extends Controller
         abort_unless(DB::table('community_events')->where('id', $id)->where('status', 'scheduled')->update(['status' => 'cancelled', 'updated_at' => now()]) > 0, 404);
 
         return back()->with('success', 'Acara dibatalkan.');
+    }
+
+    public function reviewRoom(Request $request, string $id): RedirectResponse
+    {
+        $data = $request->validate(['action' => ['required', 'in:approve,reject,close'], 'note' => ['nullable', 'string', 'max:300']]);
+        $room = DB::table('community_rooms')->where('id', $id)->first();
+        abort_unless($room, 404);
+        if ($data['action'] === 'reject' && trim((string) ($data['note'] ?? '')) === '') {
+            throw ValidationException::withMessages(['note' => 'Tulis alasan penolakan.']);
+        }
+        $allowed = ['approve' => 'pending', 'reject' => 'pending', 'close' => 'active'];
+        abort_unless($room->status === $allowed[$data['action']], 404);
+        DB::table('community_rooms')->where('id', $id)->update(['status' => $data['action'] === 'approve' ? 'active' : 'closed', 'review_note' => $data['note'] ?? null, 'updated_at' => now()]);
+
+        return back()->with('success', 'Ruang diperbarui.');
     }
 }

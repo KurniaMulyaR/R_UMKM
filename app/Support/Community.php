@@ -27,6 +27,8 @@ class Community
 
     public const EVENT_KINDS = ['online' => 'Tanya jawab daring', 'meetup' => 'Kopdar kota'];
 
+    public const ROOM_KINDS = ['city' => 'Komunitas kota', 'niche' => 'Komunitas niche'];
+
     public const POINTS_RESOURCE = 5;
 
     public const POINTS_BEST_ANSWER = 10;
@@ -51,6 +53,17 @@ class Community
         }
 
         return null;
+    }
+
+    /** Anggota ruang privat yang ruangnya aktif. Tulisan tanpa ruang selalu terbuka. */
+    public static function canSee(?string $roomId, ?string $userId): bool
+    {
+        if ($roomId === null) {
+            return true;
+        }
+
+        return $userId !== null && DB::table('community_room_members')->join('community_rooms', 'community_rooms.id', '=', 'community_room_members.room_id')
+            ->where('community_rooms.id', $roomId)->where('community_rooms.status', 'active')->where('community_room_members.user_id', $userId)->exists();
     }
 
     /** Tautan video hanya https dari penyedia video umum; tidak menerima skema lain. */

@@ -19,7 +19,7 @@ class CommunityController extends Controller
         $category = (string) $request->query('kategori', '');
         $kind = (string) $request->query('jenis', '');
         $search = trim((string) $request->query('q', ''));
-        $posts = DB::table('community_posts')->where('status', '!=', 'hidden')
+        $posts = DB::table('community_posts')->where('status', '!=', 'hidden')->whereNull('room_id')
             ->when(isset(Community::CATEGORIES[$category]), fn ($q) => $q->where('category', $category))
             ->when(isset(Community::KINDS[$kind]), fn ($q) => $q->where('kind', $kind))
             ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('title', 'like', '%'.addcslashes($search, '%_\\').'%')->orWhere('body', 'like', '%'.addcslashes($search, '%_\\').'%')))
@@ -43,7 +43,7 @@ class CommunityController extends Controller
     public function show(Request $request, string $id): View
     {
         $post = DB::table('community_posts')->where('id', $id)->where('status', '!=', 'hidden')->first();
-        abort_unless($post, 404);
+        abort_unless($post && Community::canSee($post->room_id, auth()->id()), 404);
         $replies = DB::table('community_replies')->where('post_id', $id)->where('status', 'visible')->orderBy('created_at')->get()->sortBy(fn ($r) => $r->id === $post->best_reply_id ? 0 : 1)->values();
         $userIds = $replies->pluck('user_id')->push($post->user_id)->filter()->unique();
         $badges = $userIds->mapWithKeys(fn ($uid) => [$uid => Community::badges((string) $uid)])->all();
@@ -56,22 +56,27 @@ class CommunityController extends Controller
         ]);
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
-        return view('community.create', ['categories' => Community::CATEGORIES, 'kinds' => Community::KINDS]);
+        $room = (string) $request->query('ruang', '');
+        $room = $room !== '' && Community::canSee($room, auth()->id()) ? DB::table('community_rooms')->where('id', $room)->first() : null;
+
+        return view('community.create', ['categories' => Community::CATEGORIES, 'kinds' => Community::KINDS, 'room' => $room]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
             'category' => ['required', 'in:'.implode(',', array_keys(Community::CATEGORIES))], 'kind' => ['required', 'in:'.implode(',', array_keys(Community::KINDS))],
-            'title' => ['required', 'string', 'min:8', 'max:160'], 'body' => ['required', 'string', 'min:10', 'max:4000'], 'adult' => ['accepted'],
+            'title' => ['required', 'string', 'min:8', 'max:160'], 'body' => ['required', 'string', 'min:10', 'max:4000'], 'adult' => ['accepted'], 'room_id' => ['nullable', 'uuid'],
         ], ['adult.accepted' => 'Centang pernyataan aturan komunitas dan usia dewasa.']);
+        $roomId = $data['room_id'] ?? null;
+        abort_unless(Community::canSee($roomId, auth()->id()), 403, 'Kamu bukan anggota ruang ini.');
         $this->guard($data['title']."\n".$data['body'], 'community_posts', 'body', $data['body']);
         $tenant = $request->attributes->get('tenant');
         $id = (string) Str::uuid();
         DB::table('community_posts')->insert([
-            'id' => $id, 'tenant_id' => $tenant->id, 'user_id' => auth()->id(), 'author_name' => Str::limit((string) auth()->user()->name, 80, ''), 'business_name' => $tenant->name,
+            'id' => $id, 'tenant_id' => $tenant->id, 'room_id' => $roomId, 'user_id' => auth()->id(), 'author_name' => Str::limit((string) auth()->user()->name, 80, ''), 'business_name' => $tenant->name,
             'category' => $data['category'], 'kind' => $data['kind'], 'title' => $data['title'], 'body' => $data['body'], 'feature_status' => $data['kind'] === 'feature' ? 'reviewing' : null,
             'has_disclaimer' => Community::needsDisclaimer($data['title']."\n".$data['body']), 'last_activity_at' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
@@ -82,7 +87,7 @@ class CommunityController extends Controller
     public function reply(Request $request, string $id): RedirectResponse
     {
         $post = DB::table('community_posts')->where('id', $id)->where('status', 'open')->first();
-        abort_unless($post, 404);
+        abort_unless($post && Community::canSee($post->room_id, auth()->id()), 404);
         $data = $request->validate(['body' => ['required', 'string', 'min:3', 'max:3000']]);
         $this->guard($data['body'], 'community_replies', 'body', $data['body']);
         $tenant = $request->attributes->get('tenant');
@@ -101,7 +106,8 @@ class CommunityController extends Controller
     public function best(Request $request, string $id, string $replyId): RedirectResponse
     {
         $post = DB::table('community_posts')->where('id', $id)->where('kind', 'question')->first();
-        abort_unless($post && $post->user_id === auth()->id(), 403, 'Hanya penanya yang bisa menandai jawaban terbaik.');
+        abort_unless($post && Community::canSee($post->room_id, auth()->id()), 404);
+        abort_unless($post->user_id === auth()->id(), 403, 'Hanya penanya yang bisa menandai jawaban terbaik.');
         $reply = DB::table('community_replies')->where('id', $replyId)->where('post_id', $id)->where('status', 'visible')->first();
         abort_unless($reply, 404);
         if ($reply->user_id === auth()->id()) {
@@ -115,7 +121,7 @@ class CommunityController extends Controller
     public function helpful(Request $request, string $replyId): RedirectResponse
     {
         $reply = DB::table('community_replies')->where('id', $replyId)->where('status', 'visible')->first();
-        abort_unless($reply, 404);
+        abort_unless($reply && Community::canSee(DB::table('community_posts')->where('id', $reply->post_id)->value('room_id'), auth()->id()), 404);
         if ($reply->user_id === auth()->id()) {
             throw ValidationException::withMessages(['reply' => 'Jawaban sendiri tidak bisa diberi tanda membantu.']);
         }
@@ -135,7 +141,7 @@ class CommunityController extends Controller
     public function vote(Request $request, string $id): RedirectResponse
     {
         $post = DB::table('community_posts')->where('id', $id)->where('kind', 'feature')->where('status', '!=', 'hidden')->first();
-        abort_unless($post, 404);
+        abort_unless($post && Community::canSee($post->room_id, auth()->id()), 404);
         DB::transaction(function () use ($post): void {
             if (DB::table('community_post_votes')->insertOrIgnore(['post_id' => $post->id, 'user_id' => auth()->id(), 'created_at' => now()])) {
                 DB::table('community_posts')->where('id', $post->id)->increment('vote_count');
@@ -152,8 +158,10 @@ class CommunityController extends Controller
     {
         abort_unless(in_array($type, ['post', 'reply'], true), 404);
         $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:300']]);
-        $exists = DB::table($type === 'post' ? 'community_posts' : 'community_replies')->where('id', $id)->exists();
-        abort_unless($exists, 404);
+        $target = DB::table($type === 'post' ? 'community_posts' : 'community_replies')->where('id', $id)->first();
+        abort_unless($target, 404);
+        $roomId = $type === 'post' ? $target->room_id : DB::table('community_posts')->where('id', $target->post_id)->value('room_id');
+        abort_unless(Community::canSee($roomId, auth()->id()), 404);
         DB::table('community_reports')->insertOrIgnore([
             'id' => (string) Str::uuid(), 'subject_type' => $type, 'subject_id' => $id, 'reporter_user_id' => auth()->id(), 'reason' => $data['reason'], 'created_at' => now(), 'updated_at' => now(),
         ]);

@@ -26,6 +26,11 @@
     <form method="post" action="{{ route('platform.community.resources.review', $r->id) }}" style="display:flex;gap:6px;margin-top:6px">@csrf<input name="note" placeholder="Alasan (wajib bila ditolak)" maxlength="300" style="flex:1">
         <button class="btn btn-primary" name="action" value="approve">Setujui</button><button class="btn btn-secondary" name="action" value="reject">Tolak</button></form></div>
 @empty<p class="optional">Tidak ada antrean.</p>@endforelse</div>
+<div class="card form-card"><h2>Ruang privat</h2>
+@forelse($rooms as $r)<div style="border-top:1px solid #eee;padding:8px 0"><b>{{ $r->name }}</b> <small>{{ $r->label }} · {{ $r->status === 'pending' ? 'menunggu' : 'aktif' }}</small><div>{{ $r->description }}</div>
+    <form method="post" action="{{ route('platform.community.rooms.review', $r->id) }}" style="display:flex;gap:6px;margin-top:6px">@csrf<input name="note" placeholder="Alasan (wajib bila ditolak)" maxlength="300" style="flex:1">
+        @if($r->status === 'pending')<button class="btn btn-primary" name="action" value="approve">Setujui</button><button class="btn btn-secondary" name="action" value="reject">Tolak</button>@else<button class="btn btn-secondary" name="action" value="close">Tutup ruang</button>@endif</form></div>
+@empty<p class="optional">Belum ada permintaan ruang.</p>@endforelse</div>
 <div class="card form-card"><h2>Acara komunitas</h2><form method="post" action="{{ route('platform.community.events.store') }}">@csrf
     <div class="form-grid"><label>Jenis<select name="kind">@foreach($eventKinds as $k => $l)<option value="{{ $k }}">{{ $l }}</option>@endforeach</select></label>
         <label>Judul<input name="title" required maxlength="160"></label><label>Mulai (WIB)<input type="datetime-local" name="starts_at" required></label>
