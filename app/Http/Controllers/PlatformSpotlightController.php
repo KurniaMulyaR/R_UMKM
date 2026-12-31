@@ -2,13 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\SpotlightNewsletterMail;
+use App\Support\AdPlanner;
 use App\Support\SiteBuilder;
+use App\Support\SocialPlanner;
 use App\Support\InboxNotifier;
 use App\Support\Spotlight;
 use App\Support\SpotlightAi;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -186,5 +191,118 @@ Kriteria penilaian: pertumbuhan, pelanggan berulang, konsistensi, dan kerapian d
         });
 
         return back()->with('success', 'Buletin terkirim ke papan pengumuman komunitas.');
+    }
+    /** Toko terbit yang namanya boleh disebut, untuk buletin dan distribusi. */
+    private function namedEntries(string $campaignId): \Illuminate\Support\Collection
+    {
+        return DB::table('spotlight_entries')->join('tenants', 'tenants.id', '=', 'spotlight_entries.tenant_id')->join('spotlight_consents', 'spotlight_consents.tenant_id', '=', 'spotlight_entries.tenant_id')
+            ->where('spotlight_entries.campaign_id', $campaignId)->where('spotlight_entries.status', 'published')->whereNull('spotlight_consents.withdrawn_at')->where('spotlight_consents.allow_name', true)
+            ->get(['spotlight_entries.id', 'spotlight_entries.caption', 'spotlight_entries.story_text', 'tenants.name']);
+    }
+
+    /** Buletin lewat email dan WhatsApp ke penerima izin sorotan yang masih aktif (email hanya bila memilih ikut), sekali per campaign. */
+    public function newsletter(string $id): RedirectResponse
+    {
+        $campaign = DB::table('spotlight_campaigns')->where('id', $id)->where('status', 'published')->whereNull('newsletter_sent_at')->first();
+        abort_unless($campaign, 404);
+        $entries = $this->namedEntries($id);
+        if ($entries->isEmpty()) {
+            return back()->withErrors(['newsletter' => 'Belum ada toko terbit yang boleh disebut namanya.']);
+        }
+        if (DB::table('spotlight_campaigns')->where('id', $id)->whereNull('newsletter_sent_at')->update(['newsletter_sent_at' => now(), 'updated_at' => now()]) === 0) {
+            abort(404);
+        }
+        $title = 'Toko Pilihan: '.$campaign->theme;
+        $body = 'Selamat kepada toko pilihan periode '.$campaign->period.":\n".$entries->map(fn ($e) => '- '.$e->name)->implode("\n");
+        $emails = 0;
+        $whatsapp = 0;
+        foreach (DB::table('spotlight_consents')->whereNull('withdrawn_at')->get(['tenant_id', 'granted_by_user_id']) as $consent) {
+            $user = $consent->granted_by_user_id ? DB::table('users')->where('id', $consent->granted_by_user_id)->first(['email', 'community_email_optin']) : null;
+            if ($user && $user->email && $user->community_email_optin) {
+                try {
+                    Mail::to($user->email)->send(new SpotlightNewsletterMail($title, $body, route('spotlight.index'), route('community.notifications')));
+                    $emails++;
+                } catch (\Throwable $exception) {
+                    Log::warning('Buletin sorotan gagal: '.$exception->getMessage());
+                }
+            }
+            $setting = DB::table('whatsapp_settings')->where('tenant_id', $consent->tenant_id)->first();
+            if ($setting) {
+                InboxNotifier::communityActivity($setting, $title.': '.$entries->pluck('name')->take(3)->implode(', '));
+                $whatsapp++;
+            }
+        }
+
+        return back()->with('success', "Buletin dikirim: {$emails} email, {$whatsapp} toko dicoba lewat WhatsApp.");
+    }
+
+    /** Distribusi 4E: draf posting di akun media sosial R Tech (tenant dari SPOTLIGHT_SOCIAL_TENANT_ID) untuk tiap toko terbit. Diunggah manual setelah ditinjau. */
+    public function distribute(string $id): RedirectResponse
+    {
+        $campaign = DB::table('spotlight_campaigns')->where('id', $id)->where('status', 'published')->first();
+        abort_unless($campaign, 404);
+        $socialTenant = (string) config('rkasir.spotlight_social_tenant_id');
+        if ($socialTenant === '' || ! DB::table('tenants')->where('id', $socialTenant)->exists()) {
+            return back()->withErrors(['distribute' => 'Akun media sosial R Tech belum diatur (SPOTLIGHT_SOCIAL_TENANT_ID). Pakai caption dan poster secara manual.']);
+        }
+        $made = 0;
+        foreach ($this->namedEntries($id) as $entry) {
+            if (DB::table('spotlight_entries')->where('id', $entry->id)->whereNull('social_post_id')->exists() === false) {
+                continue;
+            }
+            $postId = (string) Str::uuid();
+            DB::transaction(function () use ($postId, $socialTenant, $entry): void {
+                DB::table('social_posts')->insert(['id' => $postId, 'tenant_id' => $socialTenant, 'created_by_user_id' => auth()->id(), 'title' => Str::limit('Toko Pilihan: '.$entry->name, 120, ''), 'caption' => Str::limit((string) $entry->caption, 2000, ''),
+                    'tracking_code' => $this->uniqueSocialCode($socialTenant), 'status' => 'draft', 'created_at' => now(), 'updated_at' => now()]);
+                foreach (['instagram', 'facebook', 'threads'] as $platform) {
+                    DB::table('social_post_targets')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $socialTenant, 'post_id' => $postId, 'platform' => $platform, 'created_at' => now(), 'updated_at' => now()]);
+                }
+                DB::table('spotlight_entries')->where('id', $entry->id)->update(['social_post_id' => $postId, 'updated_at' => now()]);
+            });
+            $made++;
+        }
+        DB::table('spotlight_campaigns')->where('id', $id)->update(['social_distributed_at' => now(), 'updated_at' => now()]);
+
+        return back()->with('success', "{$made} draf posting dibuat di akun media sosial R Tech. Tinjau lalu unggah manual.");
+    }
+
+    /** Sponsor iklan 4G: satu draf iklan (tidak pernah tayang otomatis) dengan anggaran harian dibatasi SPOTLIGHT_AD_DAILY_CAP. */
+    public function sponsorAd(Request $request, string $id): RedirectResponse
+    {
+        $campaign = DB::table('spotlight_campaigns')->where('id', $id)->where('status', 'published')->whereNull('ad_drafted_at')->first();
+        abort_unless($campaign, 404);
+        $cap = (float) config('rkasir.spotlight_ad_daily_cap');
+        $data = $request->validate(['daily_budget' => ['required', 'numeric', 'min:10000', 'max:'.max($cap, 10000)]]);
+        $adTenant = (string) config('rkasir.spotlight_ad_tenant_id');
+        $outletId = $adTenant !== '' ? DB::table('outlets')->where('tenant_id', $adTenant)->orderBy('created_at')->value('id') : null;
+        if (! $outletId) {
+            return back()->withErrors(['sponsor' => 'Akun iklan R Tech belum diatur (SPOTLIGHT_AD_TENANT_ID).']);
+        }
+        $names = $this->namedEntries($id)->pluck('name');
+        if ($names->isEmpty()) {
+            return back()->withErrors(['sponsor' => 'Belum ada toko terbit yang boleh disebut namanya.']);
+        }
+        do {
+            $code = AdPlanner::trackingCode();
+        } while (DB::table('ad_campaigns')->where('tenant_id', $adTenant)->where('tracking_code', $code)->exists());
+        $adId = (string) Str::uuid();
+        DB::transaction(function () use ($adId, $adTenant, $outletId, $campaign, $data, $code, $names, $id): void {
+            DB::table('ad_campaigns')->insert(['id' => $adId, 'tenant_id' => $adTenant, 'outlet_id' => $outletId, 'created_by_user_id' => auth()->id(), 'name' => Str::limit('Toko Pilihan '.$campaign->period, 120, ''), 'objective' => 'visit',
+                'status' => 'draft', 'tracking_code' => $code, 'daily_budget' => $data['daily_budget'], 'starts_on' => now()->addDay()->toDateString(), 'ends_on' => now()->addDays(7)->toDateString(),
+                'headline' => Str::limit('Toko Pilihan UMKM: '.$campaign->theme, 120, ''), 'creative_text' => Str::limit('Kenalan dengan toko pilihan periode '.$campaign->period.': '.$names->take(5)->implode(', ').'. Dukung UMKM lokal!', 500, ''),
+                'created_at' => now(), 'updated_at' => now()]);
+            DB::table('spotlight_campaigns')->where('id', $id)->update(['ad_drafted_at' => now(), 'updated_at' => now()]);
+        });
+
+        return back()->with('success', 'Draf iklan dibuat dan belum tayang. Tinjau di menu Iklan akun R Tech lalu buka Ads Manager.');
+    }
+
+    private function uniqueSocialCode(string $tenantId): string
+    {
+        do {
+            $code = SocialPlanner::trackingCode();
+        } while (DB::table('social_posts')->where('tenant_id', $tenantId)->where('tracking_code', $code)->exists());
+
+        return $code;
     }
 }

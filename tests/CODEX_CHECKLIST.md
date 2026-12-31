@@ -188,6 +188,7 @@ Test lama yang kodenya berubah (wajib hijau): DashboardTest (DashboardController
 | Selesai | Langkah | Perintah | Catatan |
 |---|---|---|---|
 | [ ] | 1 | `git pull origin main && composer install && php artisan migrate:fresh --env=testing` | migrasi sampai 2027_01_02_000001 harus jalan |
+| [ ] | 94 | SpotlightDistributionTest | 7 | BARU | PRD 4K: buletin email (hanya yang ikut notifikasi) dan WhatsApp sekali per campaign, ditolak bila tidak ada toko yang boleh disebut namanya; draf posting 4E di tenant R Tech (SPOTLIGHT_SOCIAL_TENANT_ID) tanpa duplikat; draf iklan 4G tidak pernah tayang otomatis dengan batas anggaran SPOTLIGHT_AD_DAILY_CAP. Belum dijalankan. |
 | [x] | 2 | `php artisan test --compact tests/Feature/SpotlightTest.php tests/Feature/PlatformControlTest.php tests/Feature/PayrollTaxBpjsTest.php tests/Feature/AiAssistantTest.php tests/Feature/AiSummaryTest.php tests/Feature/RestockTest.php` | 53 test baru | 53/53 lolos: Spotlight 7, PlatformControl 8, PayrollTaxBpjs 9, AiAssistant 9, AiSummary 7, Restock 13. |
 | [x] | 3 | `php artisan test --compact tests/Feature/DashboardTest.php tests/Feature/CashierRoleAccessTest.php tests/Feature/TenantIdIsolationTest.php tests/Feature/TenantAccessTest.php tests/Feature/PlatformPanelTest.php` | regresi | 17/17 lolos, 158 assertions. |
 | [x] | 4 | `php artisan test --compact tests/Feature/PurchasingTest.php tests/Feature/PurchaseReturnAndReportTest.php tests/Feature/ProductVariantUnitTest.php tests/Feature/PayrollTest.php tests/Feature/AdvanceTest.php tests/Feature/AttendanceTest.php tests/Feature/ClosedPeriodLockTest.php tests/Feature/AccountingInvariantPropertyTest.php` | regresi payroll dan akuntansi | 39/39 lolos, 3.189 assertions. |
@@ -207,7 +208,7 @@ Perubahan sejak putaran lalu: AnomalyDetector, PriceAdvisor, halaman Temuan & sa
 | [x] | H2 | `php artisan test --compact tests/Feature/AiAssistantTest.php tests/Feature/CashierRoleAccessTest.php tests/Feature/SalesDocumentsTest.php tests/Feature/SalesPpnTest.php tests/Feature/VoidCreditSaleTest.php tests/Feature/ShiftOtherCashMovementsTest.php` | 24/24 lolos, 217 assertions. |
 | [x] | H3 | `php artisan test --compact tests/Feature/ExpenseDraftTest.php tests/Feature/ExpenseTest.php` | 8/8 lolos, 70 assertions. |
 | [x] | H3b | `php artisan test --compact tests/Feature/PurchaseScanTest.php tests/Feature/PurchasingTest.php` + regresi tercantum | 56/56 lolos, 499 assertions. |
-| [x] | H4 | `php artisan test --compact` | 499/499 lulus, 8.363 assertions, 3 risky; durasi 226 detik. Target berikutnya 544 (+3 tes baru WebOrderTest, +5 WebOrderQrisTest). |
+| [x] | H4 | `php artisan test --compact` | 499/499 lulus, 8.363 assertions, 3 risky; durasi 226 detik. Target berikutnya 551 (+3 tes baru WebOrderTest, +5 WebOrderQrisTest). |
 
 ## Ringkasan hasil (diisi Codex)
 

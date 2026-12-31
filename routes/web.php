@@ -139,6 +139,9 @@ Route::middleware(['auth', 'platform', 'platform.2fa', 'platform.access'])->pref
     Route::post('/spotlight/campaigns/{id}/publish', [$spot, 'publish'])->name('spotlight.campaigns.publish');
     Route::post('/spotlight/campaigns/{id}/close', [$spot, 'close'])->name('spotlight.campaigns.close');
     Route::post('/spotlight/campaigns/{id}/announce', [$spot, 'announce'])->name('spotlight.campaigns.announce');
+    Route::post('/spotlight/campaigns/{id}/newsletter', [$spot, 'newsletter'])->middleware('throttle:5,1')->name('spotlight.campaigns.newsletter');
+    Route::post('/spotlight/campaigns/{id}/distribute', [$spot, 'distribute'])->name('spotlight.campaigns.distribute');
+    Route::post('/spotlight/campaigns/{id}/sponsor-ad', [$spot, 'sponsorAd'])->name('spotlight.campaigns.sponsor');
     Route::post('/spotlight/entries/{entryId}/rewards', [$spot, 'storeReward'])->name('spotlight.rewards.store');
     Route::post('/spotlight/rewards/{rewardId}', [$spot, 'updateReward'])->name('spotlight.rewards.update');
     Route::get('/spotlight/entries/{entryId}/poster', [$spot, 'poster'])->name('spotlight.poster');

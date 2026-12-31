@@ -23,6 +23,9 @@ return [
     'ai_quota' => ['free' => (int) env('AI_QUOTA_FREE', 30), 'starter' => (int) env('AI_QUOTA_STARTER', 150), 'pro' => (int) env('AI_QUOTA_PRO', 600), 'business' => (int) env('AI_QUOTA_BUSINESS', 3000)],
 
     /** Kunci API milik R Tech untuk menyusun bahan campaign Sorotan UMKM. Kosong berarti bahan memakai templat tanpa AI. */
+    'spotlight_social_tenant_id' => env('SPOTLIGHT_SOCIAL_TENANT_ID'),
+    'spotlight_ad_tenant_id' => env('SPOTLIGHT_AD_TENANT_ID'),
+    'spotlight_ad_daily_cap' => (float) env('SPOTLIGHT_AD_DAILY_CAP', 50000),
     'platform_ai_key' => env('PLATFORM_AI_KEY'),
 
     'platform_ai_model' => env('PLATFORM_AI_MODEL', 'claude-sonnet-5-5'),
