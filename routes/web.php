@@ -524,6 +524,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::get('/pustaka/{id}/unduh', [$lib, 'download'])->middleware('throttle:60,1')->whereUuid('id')->name('library.download');
         Route::delete('/pustaka/{id}', [$lib, 'destroy'])->whereUuid('id')->name('library.destroy');
         Route::get('/notifikasi', [\App\Http\Controllers\CommunityNotificationController::class, 'index'])->name('notifications');
+        Route::post('/notifikasi/email', [\App\Http\Controllers\CommunityNotificationController::class, 'email'])->name('notifications.email');
         Route::get('/gambar/{id}', [$c, 'image'])->middleware('throttle:120,1')->whereUuid('id')->name('image');
         $mod = \App\Http\Controllers\CommunityModerationController::class;
         Route::post('/{id}/moderasi', [$mod, 'post'])->middleware('throttle:60,1')->whereUuid('id')->name('mod.post');

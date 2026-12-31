@@ -104,7 +104,29 @@ class Community
         if ($userId === null) {
             return;
         }
-        DB::table('community_notifications')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'user_id' => $userId, 'type' => $type, 'post_id' => $postId, 'text' => \Illuminate\Support\Str::limit($text, 190, '…'), 'created_at' => now()]);
+        $id = (string) \Illuminate\Support\Str::uuid();
+        $text = \Illuminate\Support\Str::limit($text, 190, '…');
+        DB::table('community_notifications')->insert(['id' => $id, 'user_id' => $userId, 'type' => $type, 'post_id' => $postId, 'text' => $text, 'created_at' => now()]);
+        self::emailIfOptedIn($id, $userId, $postId, $text);
+    }
+
+    /** Email hanya untuk pengguna yang memilih ikut, paling banyak 5 per jam; gagal kirim tidak boleh mengganggu aksi pengguna. */
+    private static function emailIfOptedIn(string $notificationId, string $userId, ?string $postId, string $text): void
+    {
+        $user = DB::table('users')->where('id', $userId)->first(['email', 'community_email_optin']);
+        if (! $user || ! $user->community_email_optin || ! $user->email) {
+            return;
+        }
+        $recent = DB::table('community_notifications')->where('user_id', $userId)->where('emailed_at', '>=', now()->subHour())->count();
+        if ($recent >= 5) {
+            return;
+        }
+        try {
+            \Illuminate\Support\Facades\Mail::to($user->email)->send(new \App\Mail\CommunityNotificationMail($text, $postId ? route('community.show', $postId) : route('community.notifications'), route('community.notifications')));
+            DB::table('community_notifications')->where('id', $notificationId)->update(['emailed_at' => now()]);
+        } catch (\Throwable $exception) {
+            \Illuminate\Support\Facades\Log::warning('Email notifikasi komunitas gagal: '.$exception->getMessage());
+        }
     }
 
     /** Balasan resmi tim: disimpan, penulis tulisan diberi notifikasi dan pemilik tokonya dikabari lewat WhatsApp. */

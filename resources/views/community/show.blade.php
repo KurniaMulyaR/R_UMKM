@@ -39,6 +39,7 @@
     @if($r->has_disclaimer)<div class="alert" style="margin:8px 0">Pendapat anggota, bukan nasihat resmi.</div>@endif
     @if($r->status === 'hidden')<div class="alert" style="margin:8px 0">Balasan ini disembunyikan.</div>@endif
     <div style="white-space:pre-line;margin-top:6px">{{ $r->body }}</div>
+    @foreach($replyImages[$r->id] ?? [] as $imageId)<a href="{{ route('community.image', $imageId) }}" target="_blank" rel="noopener"><img src="{{ route('community.image', $imageId) }}" alt="Tangkapan layar" loading="lazy" style="max-width:200px;max-height:160px;margin:6px 6px 0 0;border-radius:8px;border:1px solid #ddd"></a>@endforeach
     @if($modLevel)<form method="post" action="{{ route('community.mod.reply', $r->id) }}" style="margin-top:6px">@csrf<button class="btn btn-secondary" name="action" value="{{ $r->status === 'hidden' ? 'restore' : 'hide' }}">{{ $r->status === 'hidden' ? 'Pulihkan balasan' : 'Sembunyikan balasan' }}</button></form>@endif
     <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
         @if($r->user_id !== $me)<form method="post" action="{{ route('community.helpful', $r->id) }}">@csrf<button class="btn btn-secondary">{{ in_array($r->id, $helpedByMe, true) ? '✓ ' : '' }}Membantu ({{ $r->helpful_count }})</button></form>@else<small>{{ $r->helpful_count }} membantu</small>@endif
@@ -49,8 +50,11 @@
 </div>
 @endforeach
 @if($post->status === 'open')
-<div class="card form-card"><h2>Tulis balasan</h2><form method="post" action="{{ route('community.reply', $post->id) }}">@csrf
+<div class="card form-card"><h2>Tulis balasan</h2><form method="post" action="{{ route('community.reply', $post->id) }}" enctype="multipart/form-data">@csrf
     <label><textarea name="body" rows="4" required minlength="3" maxlength="3000">{{ old('body') }}</textarea></label>
+    <label>Tangkapan layar <span class="optional">opsional, maksimal 2 gambar</span><input type="file" name="images[]" accept="image/*" multiple></label>
+    <label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" name="redacted" value="1"> Saya sudah menyamarkan data pelanggan, nomor telepon, dan angka penjualan pribadi di gambar.</label>
+    @error('redacted')<div class="alert error">{{ $message }}</div>@enderror
     <p class="optional">Jangan bagikan data pelanggan atau penjualan pribadi. Nasihat pajak, hukum, dan syariah dari anggota akan diberi penanda otomatis.</p>
     <div class="form-actions"><button class="btn btn-primary">Kirim balasan</button></div></form></div>
 @else<p class="optional">Diskusi ini dikunci.</p>@endif
