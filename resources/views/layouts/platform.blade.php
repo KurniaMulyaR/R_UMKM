@@ -22,6 +22,7 @@
             <a href="{{ route('platform.tickets.site-services') }}" @class(['active' => request()->routeIs('platform.tickets.site-services*')])>Layanan situs</a>
             <a href="{{ route('platform.tickets.abuse') }}" @class(['active' => request()->routeIs('platform.tickets.abuse*')])>Laporan abuse</a>@endif
             @if($can('community'))<a href="{{ route('platform.community') }}" @class(['active' => request()->routeIs('platform.community*')])>Komunitas</a>@endif
+            @if($can('privacy'))<a href="{{ route('platform.privacy') }}" @class(['active' => request()->routeIs('platform.privacy*')])>Data pribadi</a>@endif
             @if($can('spotlight'))<a href="{{ route('platform.spotlight') }}" @class(['active' => request()->routeIs('platform.spotlight*')])>Sorotan</a>@endif
             @if($can('logs'))<a href="{{ route('platform.logs') }}" @class(['active' => request()->routeIs('platform.logs')])>Log audit</a>
             <a href="{{ route('platform.activity') }}" @class(['active' => request()->routeIs('platform.activity')])>Aktivitas</a>@endif

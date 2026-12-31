@@ -29,6 +29,15 @@ class SyncPlatformAlerts extends Command
                 $active[] = $this->raise('queue', $failed >= 10 ? 'danger' : 'warning', null, 'queue:failed', $failed.' pekerjaan antrean gagal dalam 24 jam terakhir');
             }
         }
+        foreach (DB::table('data_breach_incidents')->where('status', 'open')->where('notify_deadline_at', '<=', now()->addHours(24))->get(['id', 'title', 'notify_deadline_at']) as $b) {
+            $active[] = $this->raise('breach', 'danger', null, 'breach:'.$b->id, 'Insiden "'.$b->title.'" belum diberitahukan; batas '.$b->notify_deadline_at);
+        }
+        foreach (DB::table('data_subject_requests')->whereIn('status', ['received', 'in_progress'])->where('due_at', '<=', now()->addDays(2))->get(['id', 'requester_name', 'due_at']) as $r) {
+            $active[] = $this->raise('pdp', 'warning', null, 'dsr:'.$r->id, 'Permintaan hak data dari '.$r->requester_name.' jatuh tempo '.substr((string) $r->due_at, 0, 10));
+        }
+        foreach (DB::table('tenants')->whereNotNull('deletion_scheduled_at')->where('deletion_scheduled_at', '<=', now()->addDays(3))->get(['id', 'name', 'deletion_scheduled_at']) as $t) {
+            $active[] = $this->raise('purge', 'warning', $t->id, 'purge:'.$t->id, 'Toko '.$t->name.' akan dihapus permanen '.substr((string) $t->deletion_scheduled_at, 0, 10));
+        }
         $aiFailed = DB::table('ai_requests')->where('created_at', '>=', now()->subHours(6))->where('status', '!=', 'ok')->count();
         if ($aiFailed >= 10) {
             $active[] = $this->raise('ai', 'warning', null, 'ai:failures', $aiFailed.' permintaan AI gagal dalam 6 jam terakhir');

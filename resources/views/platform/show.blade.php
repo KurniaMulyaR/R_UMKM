@@ -43,6 +43,13 @@
             <label>Tampil selama (hari)<input type="number" name="days" value="7" min="1" max="60" required></label>
             <div class="form-actions"><button class="btn btn-primary">Kirim</button></div></form></div>
 </div>
+<div class="card form-card" style="margin-bottom:24px"><h2>Data toko</h2>
+    <form method="post" action="{{ route('platform.tenants.export', $tenant->id) }}">@csrf<button class="btn btn-secondary">Unduh ekspor data (JSON)</button></form>
+    @if($tenant->deletion_scheduled_at)<p><b>Dijadwalkan dihapus permanen: {{ substr((string) $tenant->deletion_scheduled_at, 0, 16) }}</b> — {{ $tenant->deletion_reason }}</p>
+    <form method="post" action="{{ route('platform.tenants.deletion.cancel', $tenant->id) }}">@csrf<button class="btn btn-secondary">Batalkan penghapusan</button></form>
+    @else<form method="post" action="{{ route('platform.tenants.deletion', $tenant->id) }}">@csrf
+        <div class="form-grid"><label>Ketik nama toko untuk konfirmasi<input name="confirm_name" required></label><label>Alasan (wajib, tercatat)<input name="reason" required minlength="10" maxlength="300"></label></div>
+        <div class="form-actions"><button class="btn btn-secondary">Jadwalkan hapus permanen (tunggu {{ \App\Http\Controllers\PlatformPrivacyController::GRACE_DAYS }} hari)</button></div></form>@endif</div>
 <div class="card form-card" style="margin-bottom:24px"><h2>{{ $tenant->status === 'active' ? 'Tangguhkan usaha' : 'Aktifkan kembali' }}</h2>
     <form method="post" action="{{ $tenant->status === 'active' ? route('platform.tenants.suspend', $tenant->id) : route('platform.tenants.activate', $tenant->id) }}">@csrf
         <div class="form-grid"><label>Alasan (wajib, tercatat)<input name="reason" required maxlength="500"></label></div>

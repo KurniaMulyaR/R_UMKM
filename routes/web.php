@@ -104,6 +104,8 @@ Route::middleware('guest')->group(function () {
 });
 Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')->name('logout');
 
+Route::get('/hak-data', [\App\Http\Controllers\PrivacyRequestController::class, 'create'])->middleware('throttle:60,1')->name('privacy.request');
+Route::post('/hak-data', [\App\Http\Controllers\PrivacyRequestController::class, 'store'])->middleware('throttle:5,60')->name('privacy.request.store');
 Route::get('/toko-pilihan', [\App\Http\Controllers\SpotlightController::class, 'publicPage'])->middleware('throttle:60,1')->name('spotlight.public');
 
 Route::middleware(['auth', 'platform'])->prefix('platform/2fa')->name('platform.2fa.')->group(function () {
@@ -145,6 +147,15 @@ Route::middleware(['auth', 'platform', 'platform.2fa', 'platform.access'])->pref
     Route::post('/spotlight/campaigns/{id}/newsletter', [$spot, 'newsletter'])->middleware('throttle:5,1')->name('spotlight.campaigns.newsletter');
     Route::post('/spotlight/campaigns/{id}/distribute', [$spot, 'distribute'])->name('spotlight.campaigns.distribute');
     Route::post('/spotlight/campaigns/{id}/sponsor-ad', [$spot, 'sponsorAd'])->name('spotlight.campaigns.sponsor');
+    $privacy = \App\Http\Controllers\PlatformPrivacyController::class;
+    Route::get('/privacy', [$privacy, 'index'])->name('privacy');
+    Route::patch('/privacy/requests/{id}', [$privacy, 'updateRequest'])->name('privacy.requests.update');
+    Route::post('/privacy/breaches', [$privacy, 'storeBreach'])->name('privacy.breaches.store');
+    Route::post('/privacy/breaches/{id}/notify', [$privacy, 'notifyBreach'])->name('privacy.breaches.notify');
+    Route::post('/privacy/breaches/{id}/close', [$privacy, 'closeBreach'])->name('privacy.breaches.close');
+    Route::post('/tenants/{tenantId}/export', [$privacy, 'exportTenant'])->name('tenants.export');
+    Route::post('/tenants/{tenantId}/deletion', [$privacy, 'scheduleDeletion'])->name('tenants.deletion');
+    Route::post('/tenants/{tenantId}/deletion/cancel', [$privacy, 'cancelDeletion'])->name('tenants.deletion.cancel');
     Route::post('/spotlight/entries/{entryId}/rewards', [$spot, 'storeReward'])->name('spotlight.rewards.store');
     Route::post('/spotlight/rewards/{rewardId}', [$spot, 'updateReward'])->name('spotlight.rewards.update');
     Route::get('/spotlight/entries/{entryId}/poster', [$spot, 'poster'])->name('spotlight.poster');

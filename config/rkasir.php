@@ -30,6 +30,8 @@ return [
     'ai_price_per_million_input_idr' => (float) env('AI_PRICE_INPUT_IDR_PER_M', 0),
     'ai_price_per_million_output_idr' => (float) env('AI_PRICE_OUTPUT_IDR_PER_M', 0),
     'wa_price_per_message_idr' => (float) env('WA_PRICE_PER_MESSAGE_IDR', 0),
+    /** Batas hari menanggapi permintaan hak data; sesuaikan dengan ketentuan hukum yang berlaku. */
+    'pdp_request_days' => (int) env('PDP_REQUEST_DAYS', 14),
     'platform_ai_key' => env('PLATFORM_AI_KEY'),
 
     'platform_ai_model' => env('PLATFORM_AI_MODEL', 'claude-sonnet-5-5'),
