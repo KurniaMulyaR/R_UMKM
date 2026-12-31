@@ -16,12 +16,12 @@ class PlatformRoles
     public const AREAS = [
         'analytics' => 'Grafik agregat', 'health' => 'Kesehatan toko', 'tenants' => 'Daftar toko', 'plans' => 'Paket dan langganan', 'tenants_manage' => 'Tangguhkan toko',
         'flags' => 'Fitur dan pengumuman toko', 'logs' => 'Log audit dan aktivitas', 'security' => 'Log keamanan', 'tickets' => 'Tiket dukungan', 'community' => 'Moderasi komunitas',
-        'spotlight' => 'Sorotan UMKM', 'privacy' => 'Data pribadi (PDP)', 'staff' => 'Tim panel dan peran',
+        'spotlight' => 'Sorotan UMKM', 'privacy' => 'Data pribadi (PDP)', 'impersonate' => 'Masuk sebagai toko', 'staff' => 'Tim panel dan peran',
     ];
 
     /** @var array<string, array<string, string>> */
     private const MATRIX = [
-        'support' => ['tenants' => 'r', 'tickets' => 'rw', 'community' => 'rw', 'flags' => 'r', 'health' => 'r'],
+        'support' => ['tenants' => 'r', 'impersonate' => 'rw', 'tickets' => 'rw', 'community' => 'rw', 'flags' => 'r', 'health' => 'r'],
         'finance' => ['tenants' => 'r', 'plans' => 'rw', 'analytics' => 'r', 'health' => 'r'],
         'analyst' => ['analytics' => 'r'],
     ];
@@ -52,6 +52,7 @@ class PlatformRoles
             in_array($routeName, ['platform.tenants.plan', 'platform.tenants.quota'], true) => 'plans',
             in_array($routeName, ['platform.tenants.suspend', 'platform.tenants.activate', 'platform.tenants.export', 'platform.tenants.deletion', 'platform.tenants.deletion.cancel'], true) => 'tenants_manage',
             str_starts_with($routeName, 'platform.privacy') => 'privacy',
+            str_starts_with($routeName, 'platform.impersonate') => 'impersonate',
             str_starts_with($routeName, 'platform.payroll') => 'plans',
             str_starts_with($routeName, 'platform.flags') || str_starts_with($routeName, 'platform.notices') => 'flags',
             str_starts_with($routeName, 'platform.tenants') => 'tenants',

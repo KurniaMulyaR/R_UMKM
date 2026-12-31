@@ -176,6 +176,7 @@
         <main class="main-area">
             <div id="coop-topbar"></div>
             <section class="page-content">
+                @if(isset($impersonation))<div class="alert error"><div><b>Mode dukungan:</b> Anda masuk sebagai pemilik toko sampai {{ $impersonation->expires_at }}. Semua aksi tercatat.</div><form method="post" action="{{ route('impersonate.stop') }}">@csrf<button class="btn btn-secondary">Keluar dari mode dukungan</button></form></div>@endif
                 @php $__tenantForNotice = request()->attributes->get('tenant'); $__notices = $__tenantForNotice ? \Illuminate\Support\Facades\DB::table('tenant_notices')->where(fn ($q) => $q->whereNull('tenant_id')->orWhere('tenant_id', $__tenantForNotice->id))->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))->orderByDesc('created_at')->limit(2)->get() : collect(); @endphp
                 @foreach($__notices as $__notice)<div class="alert"><div><b>{{ $__notice->title }}</b><br>{{ $__notice->body }}</div></div>@endforeach
                 @if(session('success'))<div class="alert success">{{ session('success') }}<button onclick="this.parentElement.remove()">×</button></div>@endif

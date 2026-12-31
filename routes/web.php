@@ -102,6 +102,7 @@ Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:8,1')->name('login.store');
 });
+Route::post('/support-access/stop', [\App\Http\Controllers\PlatformImpersonationController::class, 'stop'])->middleware('auth')->name('impersonate.stop');
 Route::post('/logout', [LoginController::class, 'destroy'])->middleware('auth')->name('logout');
 
 Route::get('/hak-data', [\App\Http\Controllers\PrivacyRequestController::class, 'create'])->middleware('throttle:60,1')->name('privacy.request');
@@ -154,6 +155,7 @@ Route::middleware(['auth', 'platform', 'platform.2fa', 'platform.access'])->pref
     Route::post('/privacy/breaches/{id}/notify', [$privacy, 'notifyBreach'])->name('privacy.breaches.notify');
     Route::post('/privacy/breaches/{id}/close', [$privacy, 'closeBreach'])->name('privacy.breaches.close');
     Route::post('/tenants/{tenantId}/export', [$privacy, 'exportTenant'])->name('tenants.export');
+    Route::post('/tenants/{tenantId}/impersonate', [\App\Http\Controllers\PlatformImpersonationController::class, 'start'])->name('impersonate.start');
     Route::post('/tenants/{tenantId}/deletion', [$privacy, 'scheduleDeletion'])->name('tenants.deletion');
     Route::post('/tenants/{tenantId}/deletion/cancel', [$privacy, 'cancelDeletion'])->name('tenants.deletion.cancel');
     Route::post('/spotlight/entries/{entryId}/rewards', [$spot, 'storeReward'])->name('spotlight.rewards.store');
@@ -286,6 +288,9 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::post('/{id}/orders/import', [$c, 'importOrders'])->middleware('throttle:10,1')->name('orders.import');
         Route::post('/{id}/orders/{orderId}/settle', [$c, 'settle'])->name('orders.settle');
     });
+    Route::get('/settings/support-access', [\App\Http\Controllers\SupportAccessController::class, 'index'])->middleware('role:owner')->name('support-access.index');
+    Route::post('/settings/support-access', [\App\Http\Controllers\SupportAccessController::class, 'store'])->middleware('role:owner')->name('support-access.store');
+    Route::delete('/settings/support-access', [\App\Http\Controllers\SupportAccessController::class, 'revoke'])->middleware('role:owner')->name('support-access.revoke');
     Route::get('/settings/api-tokens', [\App\Http\Controllers\ApiTokenController::class, 'index'])->middleware('role:owner')->name('api-tokens.index');
     Route::post('/settings/api-tokens', [\App\Http\Controllers\ApiTokenController::class, 'store'])->middleware('role:owner')->name('api-tokens.store');
     Route::delete('/settings/api-tokens/{id}', [\App\Http\Controllers\ApiTokenController::class, 'revoke'])->middleware('role:owner')->name('api-tokens.revoke');

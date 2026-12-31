@@ -43,6 +43,11 @@
             <label>Tampil selama (hari)<input type="number" name="days" value="7" min="1" max="60" required></label>
             <div class="form-actions"><button class="btn btn-primary">Kirim</button></div></form></div>
 </div>
+@if(\App\Support\PlatformRoles::allows(\App\Support\PlatformRoles::currentRole(), 'impersonate', true))<div class="card form-card" style="margin-bottom:24px"><h2>Masuk sebagai toko</h2>
+    @if($errors->has('impersonate'))<div class="alert error">{{ $errors->first('impersonate') }}</div>@endif
+    <form method="post" action="{{ route('platform.impersonate.start', $tenant->id) }}">@csrf
+        <div class="form-grid"><label>ID tiket terbuka toko ini<input name="ticket_id" required></label><label>Alasan (wajib, tercatat, terlihat oleh pemilik)<input name="reason" required minlength="10" maxlength="300"></label></div>
+        <div class="form-actions"><button class="btn btn-secondary">Masuk (maks. 60 menit, butuh izin pemilik)</button></div></form></div>@endif
 <div class="card form-card" style="margin-bottom:24px"><h2>Data toko</h2>
     <form method="post" action="{{ route('platform.tenants.export', $tenant->id) }}">@csrf<button class="btn btn-secondary">Unduh ekspor data (JSON)</button></form>
     @if($tenant->deletion_scheduled_at)<p><b>Dijadwalkan dihapus permanen: {{ substr((string) $tenant->deletion_scheduled_at, 0, 16) }}</b> — {{ $tenant->deletion_reason }}</p>
