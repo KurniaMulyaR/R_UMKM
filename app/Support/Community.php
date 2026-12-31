@@ -66,6 +66,65 @@ class Community
             ->where('community_rooms.id', $roomId)->where('community_rooms.status', 'active')->where('community_room_members.user_id', $userId)->exists();
     }
 
+    /** 'staff' bagi admin panel dengan izin tulis komunitas, 'senior' bagi pengguna senior yang ditunjuk, selain itu null. */
+    public static function moderatorLevel(?string $userId): ?string
+    {
+        if ($userId === null) {
+            return null;
+        }
+        $user = DB::table('users')->where('id', $userId)->first(['is_platform_admin', 'platform_role']);
+        if ($user && $user->is_platform_admin && PlatformRoles::allows(PlatformRoles::roleOf($user), 'community', true)) {
+            return 'staff';
+        }
+
+        return DB::table('community_moderators')->where('user_id', $userId)->exists() ? 'senior' : null;
+    }
+
+    /** Moderator boleh menindak tulisan terbuka; ruang privat hanya bagi anggotanya, atau tim R Tech bila tulisannya dilaporkan. */
+    public static function canModerate(object $post, ?string $userId): bool
+    {
+        $level = self::moderatorLevel($userId);
+        if ($level === null) {
+            return false;
+        }
+        if ($post->room_id === null || self::canSee($post->room_id, $userId)) {
+            return true;
+        }
+        if ($level !== 'staff') {
+            return false;
+        }
+        $replyIds = DB::table('community_replies')->where('post_id', $post->id)->pluck('id');
+
+        return DB::table('community_reports')->where(fn ($q) => $q->where(fn ($w) => $w->where('subject_type', 'post')->where('subject_id', $post->id))
+            ->orWhere(fn ($w) => $w->where('subject_type', 'reply')->whereIn('subject_id', $replyIds)))->exists();
+    }
+
+    public static function notify(?string $userId, string $type, ?string $postId, string $text): void
+    {
+        if ($userId === null) {
+            return;
+        }
+        DB::table('community_notifications')->insert(['id' => (string) \Illuminate\Support\Str::uuid(), 'user_id' => $userId, 'type' => $type, 'post_id' => $postId, 'text' => \Illuminate\Support\Str::limit($text, 190, '…'), 'created_at' => now()]);
+    }
+
+    /** Balasan resmi tim: disimpan, penulis tulisan diberi notifikasi dan pemilik tokonya dikabari lewat WhatsApp. */
+    public static function postOfficialReply(object $post, string $body, ?string $userId): void
+    {
+        DB::transaction(function () use ($post, $body, $userId): void {
+            DB::table('community_replies')->insert([
+                'id' => (string) \Illuminate\Support\Str::uuid(), 'post_id' => $post->id, 'tenant_id' => $post->tenant_id, 'user_id' => $userId, 'author_name' => 'Tim R Kasir', 'business_name' => 'R Tech',
+                'body' => $body, 'is_official' => true, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            DB::table('community_posts')->where('id', $post->id)->update(['reply_count' => DB::raw('reply_count + 1'), 'last_activity_at' => now()]);
+        });
+        $text = 'Tim R Kasir membalas tulisanmu: '.$post->title;
+        self::notify($post->user_id, 'official', $post->id, $text);
+        $setting = DB::table('whatsapp_settings')->where('tenant_id', $post->tenant_id)->first();
+        if ($setting) {
+            InboxNotifier::communityActivity($setting, $text);
+        }
+    }
+
     /** Tautan video hanya https dari penyedia video umum; tidak menerima skema lain. */
     public static function videoUrlValid(string $url): bool
     {

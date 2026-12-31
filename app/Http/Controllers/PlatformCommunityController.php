@@ -31,6 +31,8 @@ class PlatformCommunityController extends Controller
             'pendingResources' => DB::table('community_resources')->where('status', 'pending')->orderBy('created_at')->limit(50)->get(),
             'events' => DB::table('community_events')->where('starts_at', '>=', now()->subDays(7))->orderBy('starts_at')->limit(30)->get(),
             'rooms' => DB::table('community_rooms')->where('status', '!=', 'closed')->orderByRaw("case when status = 'pending' then 0 else 1 end")->orderBy('created_at')->limit(50)->get(),
+            'moderators' => DB::table('community_moderators')->join('users', 'users.id', '=', 'community_moderators.user_id')->select('users.id', 'users.name')->orderBy('users.name')->get(),
+            'moderatorCandidates' => self::moderatorCandidates(),
             'resourceKinds' => Community::RESOURCE_KINDS, 'eventKinds' => Community::EVENT_KINDS,
             'kinds' => Community::ANNOUNCEMENT_KINDS, 'bugStates' => Community::BUG_STATES, 'featureStates' => Community::FEATURE_STATES,
         ]);
@@ -70,6 +72,13 @@ class PlatformCommunityController extends Controller
             $update['is_pinned'] = $request->boolean('is_pinned');
         }
         DB::table('community_posts')->where('id', $id)->update($update);
+        if (! empty($data['feature_status']) && $data['feature_status'] !== $post->feature_status) {
+            $text = 'Usulan "'.$post->title.'" kini berstatus '.(Community::FEATURE_STATES[$data['feature_status']] ?? $data['feature_status']).'.';
+            $watchers = DB::table('community_post_votes')->where('post_id', $id)->pluck('user_id')->push($post->user_id)->filter()->unique();
+            foreach ($watchers as $watcher) {
+                Community::notify((string) $watcher, 'feature', $id, $text);
+            }
+        }
 
         return back()->with('success', 'Tulisan diperbarui.');
     }
@@ -79,13 +88,7 @@ class PlatformCommunityController extends Controller
         $data = $request->validate(['body' => ['required', 'string', 'max:3000']]);
         $post = DB::table('community_posts')->where('id', $id)->first();
         abort_unless($post, 404);
-        DB::transaction(function () use ($post, $data): void {
-            DB::table('community_replies')->insert([
-                'id' => (string) Str::uuid(), 'post_id' => $post->id, 'tenant_id' => $post->tenant_id, 'user_id' => auth()->id(), 'author_name' => 'Tim R Kasir', 'business_name' => 'R Tech',
-                'body' => $data['body'], 'is_official' => true, 'created_at' => now(), 'updated_at' => now(),
-            ]);
-            DB::table('community_posts')->where('id', $post->id)->update(['reply_count' => DB::raw('reply_count + 1'), 'last_activity_at' => now()]);
-        });
+        Community::postOfficialReply($post, $data['body'], auth()->id());
 
         return back()->with('success', 'Balasan resmi terkirim.');
     }
@@ -175,5 +178,35 @@ class PlatformCommunityController extends Controller
         DB::table('community_rooms')->where('id', $id)->update(['status' => $data['action'] === 'approve' ? 'active' : 'closed', 'review_note' => $data['note'] ?? null, 'updated_at' => now()]);
 
         return back()->with('success', 'Ruang diperbarui.');
+    }
+
+    /** Pengguna dengan poin cukup untuk lencana Warga Senior dan belum menjadi moderator. */
+    private static function moderatorCandidates()
+    {
+        $already = DB::table('community_moderators')->pluck('user_id');
+
+        return DB::table('community_replies')->whereNotNull('user_id')->whereNotIn('user_id', $already)->groupBy('user_id')->orderByRaw('count(*) desc')->limit(60)->pluck('user_id')
+            ->filter(fn ($userId) => Community::points((string) $userId) >= 50)->take(20)
+            ->map(fn ($userId) => DB::table('users')->where('id', $userId)->first(['id', 'name']))->filter()->values();
+    }
+
+    public function grantModerator(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['user_id' => ['required', 'uuid']]);
+        abort_unless(DB::table('users')->where('id', $data['user_id'])->exists(), 404);
+        if (Community::points($data['user_id']) < 50) {
+            throw ValidationException::withMessages(['user_id' => 'Hanya pengguna dengan lencana Warga Senior (50 poin) yang bisa ditunjuk.']);
+        }
+        DB::table('community_moderators')->insertOrIgnore(['user_id' => $data['user_id'], 'granted_by_user_id' => auth()->id(), 'created_at' => now()]);
+        Community::notify($data['user_id'], 'moderator', null, 'Kamu ditunjuk sebagai moderator komunitas. Tombol moderasi muncul di halaman tulisan.');
+
+        return back()->with('success', 'Moderator ditunjuk.');
+    }
+
+    public function revokeModerator(string $userId): RedirectResponse
+    {
+        DB::table('community_moderators')->where('user_id', $userId)->delete();
+
+        return back()->with('success', 'Penunjukan moderator dicabut.');
     }
 }

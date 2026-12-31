@@ -23,6 +23,19 @@ class InboxNotifier
         }
     }
 
+    /** Kabar penting komunitas (balasan resmi tim) ke pemilik toko. Gagal tidak boleh menghentikan balasan. */
+    public static function communityActivity(object $setting, string $summary): void
+    {
+        if (! $setting->owner_notify_enabled || ! $setting->owner_notify_phone || ! $setting->owner_notify_template || ! InboxSettings::isReady($setting)) {
+            return;
+        }
+        try {
+            InboxSettings::client($setting)->sendTemplate(InboxPhone::international($setting->owner_notify_phone), $setting->owner_notify_template, $setting->owner_notify_language ?: 'id', [Str::limit(trim(preg_replace('/\s+/', ' ', $summary) ?? ''), 100, '…')]);
+        } catch (Throwable $exception) {
+            Log::warning('Notifikasi komunitas gagal: '.$exception->getMessage());
+        }
+    }
+
     /** Pengingat acara komunitas ke pemilik lewat templat notifikasi yang sama. Gagal tidak boleh menghentikan pengingat lain. */
     public static function communityEvent(object $setting, string $title, string $when): void
     {

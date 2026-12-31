@@ -26,6 +26,10 @@
     <form method="post" action="{{ route('platform.community.resources.review', $r->id) }}" style="display:flex;gap:6px;margin-top:6px">@csrf<input name="note" placeholder="Alasan (wajib bila ditolak)" maxlength="300" style="flex:1">
         <button class="btn btn-primary" name="action" value="approve">Setujui</button><button class="btn btn-secondary" name="action" value="reject">Tolak</button></form></div>
 @empty<p class="optional">Tidak ada antrean.</p>@endforelse</div>
+<div class="card form-card"><h2>Moderator pengguna senior</h2><p class="optional">Boleh menyembunyikan, memulihkan, dan mengunci tulisan. Tidak bisa menyematkan atau memberi balasan resmi.</p>
+@foreach($moderators as $m)<div>{{ $m->name }} <form method="post" action="{{ route('platform.community.moderators.destroy', $m->id) }}" style="display:inline">@csrf @method('DELETE')<button class="btn btn-secondary">Cabut</button></form></div>@endforeach
+@if($moderatorCandidates->isNotEmpty())<form method="post" action="{{ route('platform.community.moderators.store') }}" style="display:flex;gap:6px;margin-top:8px">@csrf
+    <select name="user_id">@foreach($moderatorCandidates as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select><button class="btn btn-primary">Tunjuk moderator</button></form>@else<p class="optional">Belum ada kandidat Warga Senior.</p>@endif</div>
 <div class="card form-card"><h2>Ruang privat</h2>
 @forelse($rooms as $r)<div style="border-top:1px solid #eee;padding:8px 0"><b>{{ $r->name }}</b> <small>{{ $r->label }} · {{ $r->status === 'pending' ? 'menunggu' : 'aktif' }}</small><div>{{ $r->description }}</div>
     <form method="post" action="{{ route('platform.community.rooms.review', $r->id) }}" style="display:flex;gap:6px;margin-top:6px">@csrf<input name="note" placeholder="Alasan (wajib bila ditolak)" maxlength="300" style="flex:1">

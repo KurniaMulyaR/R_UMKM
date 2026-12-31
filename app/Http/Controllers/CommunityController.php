@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Support\Community;
+use App\Support\SiteImages;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -42,16 +44,18 @@ class CommunityController extends Controller
 
     public function show(Request $request, string $id): View
     {
-        $post = DB::table('community_posts')->where('id', $id)->where('status', '!=', 'hidden')->first();
-        abort_unless($post && Community::canSee($post->room_id, auth()->id()), 404);
-        $replies = DB::table('community_replies')->where('post_id', $id)->where('status', 'visible')->orderBy('created_at')->get()->sortBy(fn ($r) => $r->id === $post->best_reply_id ? 0 : 1)->values();
+        $post = DB::table('community_posts')->where('id', $id)->first();
+        $mod = $post !== null && Community::canModerate($post, auth()->id());
+        abort_unless($post && ($mod || ($post->status !== 'hidden' && Community::canSee($post->room_id, auth()->id()))), 404);
+        $replies = DB::table('community_replies')->where('post_id', $id)->when(! $mod, fn ($q) => $q->where('status', 'visible'))->orderBy('created_at')->get()->sortBy(fn ($r) => $r->id === $post->best_reply_id ? 0 : 1)->values();
+        $images = DB::table('community_images')->where('post_id', $id)->pluck('id');
         $userIds = $replies->pluck('user_id')->push($post->user_id)->filter()->unique();
         $badges = $userIds->mapWithKeys(fn ($uid) => [$uid => Community::badges((string) $uid)])->all();
         $helpedByMe = DB::table('community_helpful')->where('user_id', auth()->id())->whereIn('reply_id', $replies->pluck('id'))->pluck('reply_id')->all();
         $votedByMe = DB::table('community_post_votes')->where('post_id', $id)->where('user_id', auth()->id())->exists();
 
         return view('community.show', [
-            'post' => $post, 'replies' => $replies, 'badges' => $badges, 'helpedByMe' => $helpedByMe, 'votedByMe' => $votedByMe,
+            'post' => $post, 'replies' => $replies, 'images' => $images, 'modLevel' => $mod ? Community::moderatorLevel(auth()->id()) : null, 'badges' => $badges, 'helpedByMe' => $helpedByMe, 'votedByMe' => $votedByMe,
             'categories' => Community::CATEGORIES, 'kinds' => Community::KINDS, 'featureStates' => Community::FEATURE_STATES,
         ]);
     }
@@ -69,7 +73,12 @@ class CommunityController extends Controller
         $data = $request->validate([
             'category' => ['required', 'in:'.implode(',', array_keys(Community::CATEGORIES))], 'kind' => ['required', 'in:'.implode(',', array_keys(Community::KINDS))],
             'title' => ['required', 'string', 'min:8', 'max:160'], 'body' => ['required', 'string', 'min:10', 'max:4000'], 'adult' => ['accepted'], 'room_id' => ['nullable', 'uuid'],
+            'images' => ['nullable', 'array', 'max:3'], 'images.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:3072'], 'redacted' => ['nullable', 'boolean'],
         ], ['adult.accepted' => 'Centang pernyataan aturan komunitas dan usia dewasa.']);
+        $files = array_values(array_filter((array) $request->file('images', [])));
+        if ($files !== [] && ! $request->boolean('redacted')) {
+            throw ValidationException::withMessages(['redacted' => 'Samarkan dulu data pelanggan, nomor telepon, dan angka penjualan pribadi di gambar, lalu centang pernyataannya.']);
+        }
         $roomId = $data['room_id'] ?? null;
         abort_unless(Community::canSee($roomId, auth()->id()), 403, 'Kamu bukan anggota ruang ini.');
         $this->guard($data['title']."\n".$data['body'], 'community_posts', 'body', $data['body']);
@@ -80,6 +89,10 @@ class CommunityController extends Controller
             'category' => $data['category'], 'kind' => $data['kind'], 'title' => $data['title'], 'body' => $data['body'], 'feature_status' => $data['kind'] === 'feature' ? 'reviewing' : null,
             'has_disclaimer' => Community::needsDisclaimer($data['title']."\n".$data['body']), 'last_activity_at' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
+
+        foreach ($files as $file) {
+            DB::table('community_images')->insert(['id' => (string) Str::uuid(), 'post_id' => $id, 'tenant_id' => $tenant->id, 'path' => SiteImages::store($tenant->id, $file, 'komunitas', 1200), 'created_at' => now()]);
+        }
 
         return redirect()->route('community.show', $id)->with('success', 'Tulisan terkirim.');
     }
@@ -99,6 +112,10 @@ class CommunityController extends Controller
             DB::table('community_posts')->where('id', $post->id)->update(['reply_count' => DB::raw('reply_count + 1'), 'last_activity_at' => now()]);
         });
 
+        if ($post->user_id !== auth()->id()) {
+            Community::notify($post->user_id, 'reply', $post->id, Str::limit((string) auth()->user()->name, 40, '').' membalas tulisanmu: '.$post->title);
+        }
+
         return back()->with('success', 'Balasan terkirim.');
     }
 
@@ -114,6 +131,9 @@ class CommunityController extends Controller
             throw ValidationException::withMessages(['reply' => 'Jawaban sendiri tidak bisa ditandai terbaik.']);
         }
         DB::table('community_posts')->where('id', $id)->update(['best_reply_id' => $post->best_reply_id === $replyId ? null : $replyId, 'updated_at' => now()]);
+        if ($post->best_reply_id !== $replyId) {
+            Community::notify($reply->user_id, 'best', $id, 'Jawabanmu dipilih sebagai jawaban terbaik: '.$post->title);
+        }
 
         return back()->with('success', $post->best_reply_id === $replyId ? 'Tanda jawaban terbaik dicabut.' : 'Jawaban ditandai terbaik.');
     }
@@ -180,6 +200,17 @@ class CommunityController extends Controller
         DB::table('community_posts')->where('id', $id)->update(['status' => 'hidden', 'updated_at' => now()]);
 
         return redirect()->route('community.index')->with('success', 'Tulisan dihapus.');
+    }
+
+    /** Gambar tulisan hanya tampil bila tulisannya terlihat bagi yang meminta (anggota ruang untuk ruang privat). */
+    public function image(string $id)
+    {
+        $image = DB::table('community_images')->where('id', $id)->first();
+        $post = $image ? DB::table('community_posts')->where('id', $image->post_id)->first() : null;
+        abort_unless($post && (Community::canModerate($post, auth()->id()) || ($post->status !== 'hidden' && Community::canSee($post->room_id, auth()->id()))), 404);
+        abort_unless(Storage::disk('local')->exists($image->path), 404);
+
+        return Storage::disk('local')->response($image->path, null, ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, max-age=3600']);
     }
 
     private function guard(string $text, string $table, string $column, string $body): void

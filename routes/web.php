@@ -145,6 +145,8 @@ Route::middleware(['auth', 'platform', 'platform.2fa', 'platform.access'])->pref
     Route::post('/community/posts/{id}/official-reply', [$community, 'officialReply'])->name('community.reply');
     Route::post('/community/resources/{id}', [$community, 'reviewResource'])->name('community.resources.review');
     Route::post('/community/rooms/{id}', [$community, 'reviewRoom'])->name('community.rooms.review');
+    Route::post('/community/moderators', [$community, 'grantModerator'])->name('community.moderators.store');
+    Route::delete('/community/moderators/{userId}', [$community, 'revokeModerator'])->name('community.moderators.destroy');
     Route::post('/community/events', [$community, 'storeEvent'])->name('community.events.store');
     Route::post('/community/events/{id}/cancel', [$community, 'cancelEvent'])->name('community.events.cancel');
     Route::post('/community/announcements', [$community, 'storeAnnouncement'])->name('community.announcements.store');
@@ -521,6 +523,12 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::get('/pustaka/{id}', [$lib, 'show'])->whereUuid('id')->name('library.show');
         Route::get('/pustaka/{id}/unduh', [$lib, 'download'])->middleware('throttle:60,1')->whereUuid('id')->name('library.download');
         Route::delete('/pustaka/{id}', [$lib, 'destroy'])->whereUuid('id')->name('library.destroy');
+        Route::get('/notifikasi', [\App\Http\Controllers\CommunityNotificationController::class, 'index'])->name('notifications');
+        Route::get('/gambar/{id}', [$c, 'image'])->middleware('throttle:120,1')->whereUuid('id')->name('image');
+        $mod = \App\Http\Controllers\CommunityModerationController::class;
+        Route::post('/{id}/moderasi', [$mod, 'post'])->middleware('throttle:60,1')->whereUuid('id')->name('mod.post');
+        Route::post('/{id}/balasan-resmi', [$mod, 'official'])->middleware('throttle:30,1')->whereUuid('id')->name('mod.official');
+        Route::post('/balasan/{replyId}/moderasi', [$mod, 'reply'])->middleware('throttle:60,1')->whereUuid('replyId')->name('mod.reply');
         $ai = \App\Http\Controllers\CommunityAiController::class;
         Route::get('/tanya-ai', [$ai, 'show'])->name('ask');
         Route::post('/tanya-ai', [$ai, 'ask'])->middleware('throttle:10,60')->name('ask.send');

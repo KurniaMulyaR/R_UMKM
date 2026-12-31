@@ -156,6 +156,7 @@ Perintah per file: `php artisan test --compact tests/Feature/<Nama>.php`. Ketera
 | [ ] | 88 | CommunityLibraryEventTest | 5 | BARU | PRD 4J v1.3: perpustakaan sumber daya (panduan/video/templat, izin pemakaian ulang, filter data pribadi, antrean moderasi di panel master, unduh teks nosniff, poin +5 setelah disetujui) dan acara komunitas (RSVP, kuota, tautan hanya setelah daftar, pengingat WhatsApp 24 jam lewat community:event-reminders); migrasi 2027_01_18_000001. Jalankan juga CommunityTest. |
 | [ ] | 89 | CommunityAiAnswerTest | 6 | BARU | PRD 4J v1.3: jawaban AI komunitas (/komunitas/tanya-ai) hanya dari pengumuman resmi, balasan resmi, jawaban terbaik, dan panduan disetujui, dengan tautan sumber; tanpa sumber tidak memanggil AI; soal pajak/hukum/syariah ditolak kecuali ada sumber resmi; ruang privat dan tulisan tersembunyi tidak pernah dipakai; fitur ai_requests community_answer masuk hitungan kuota. |
 | [ ] | 90 | CommunityRoomTest | 4 | BARU | PRD 4J: ruang privat per kota/niche (permintaan pengguna, persetujuan moderator di panel master, kode undangan 10 karakter, isi hanya terlihat anggota di forum/balas/suara/laporan, ganti kode, keluarkan anggota, tutup ruang, batas 3 ruang per pengguna); migrasi 2027_01_19_000001. Jalankan juga CommunityTest dan CommunityLibraryEventTest. |
+| [ ] | 91 | CommunityModerationNotifyTest | 6 | BARU | PRD 4J sisa: moderator pengguna senior (ditunjuk panel master, wajib 50 poin; hanya sembunyikan/pulihkan/kunci), tombol pin/kunci/balasan resmi di halaman tulisan untuk tim R Tech, notifikasi dalam aplikasi (balasan, jawaban terbaik, balasan resmi, status usulan fitur) + WhatsApp ke pemilik untuk balasan resmi, unggah tangkapan layar (maks 3, wajib centang samarkan data, mengikuti visibilitas tulisan/ruang privat), ruang privat hanya dimoderasi anggota atau tim R Tech bila dilaporkan; migrasi 2027_01_20_000001. Jalankan juga CommunityTest, CommunityRoomTest, CommunityLibraryEventTest. |
 | [x] | 74 | PurchaseScanTest | 16 | BARU | Lulus dalam batch OCR/PO 56 test yang mencakup seluruh regresi PO. |
 | [x] | 63 | tests/Unit/ExampleTest | 1 | lama | Termasuk full suite terbaru yang hijau: 401 lulus. |
 | [x] | 64 | tests/frontend/clientTransactionId.test.js | - | lama | 4/4 lolos dengan Node 22. |
@@ -204,7 +205,7 @@ Perubahan sejak putaran lalu: AnomalyDetector, PriceAdvisor, halaman Temuan & sa
 | [x] | H2 | `php artisan test --compact tests/Feature/AiAssistantTest.php tests/Feature/CashierRoleAccessTest.php tests/Feature/SalesDocumentsTest.php tests/Feature/SalesPpnTest.php tests/Feature/VoidCreditSaleTest.php tests/Feature/ShiftOtherCashMovementsTest.php` | 24/24 lolos, 217 assertions. |
 | [x] | H3 | `php artisan test --compact tests/Feature/ExpenseDraftTest.php tests/Feature/ExpenseTest.php` | 8/8 lolos, 70 assertions. |
 | [x] | H3b | `php artisan test --compact tests/Feature/PurchaseScanTest.php tests/Feature/PurchasingTest.php` + regresi tercantum | 56/56 lolos, 499 assertions. |
-| [x] | H4 | `php artisan test --compact` | 499/499 lulus, 8.363 assertions, 3 risky; durasi 226 detik. Target berikutnya 527 (+3 tes baru WebOrderTest, +5 WebOrderQrisTest). |
+| [x] | H4 | `php artisan test --compact` | 499/499 lulus, 8.363 assertions, 3 risky; durasi 226 detik. Target berikutnya 533 (+3 tes baru WebOrderTest, +5 WebOrderQrisTest). |
 
 ## Ringkasan hasil (diisi Codex)
 
