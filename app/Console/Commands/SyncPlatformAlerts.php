@@ -38,6 +38,12 @@ class SyncPlatformAlerts extends Command
         foreach (DB::table('tenants')->whereNotNull('deletion_scheduled_at')->where('deletion_scheduled_at', '<=', now()->addDays(3))->get(['id', 'name', 'deletion_scheduled_at']) as $t) {
             $active[] = $this->raise('purge', 'warning', $t->id, 'purge:'.$t->id, 'Toko '.$t->name.' akan dihapus permanen '.substr((string) $t->deletion_scheduled_at, 0, 10));
         }
+        foreach (DB::table('integration_logs')->where('created_at', '>=', now()->subHour())->groupBy('provider')->selectRaw('provider, count(*) as total, sum(case when ok then 0 else 1 end) as failed')->get() as $row) {
+            if ($row->total >= 10 && $row->failed / $row->total >= 0.5) {
+                $active[] = $this->raise('integration', 'danger', null, 'integration:'.$row->provider, 'Integrasi '.$row->provider.' gagal '.$row->failed.' dari '.$row->total.' panggilan dalam 1 jam terakhir');
+            }
+        }
+        DB::table('integration_logs')->where('created_at', '<', now()->subDays(30))->delete();
         $aiFailed = DB::table('ai_requests')->where('created_at', '>=', now()->subHours(6))->where('status', '!=', 'ok')->count();
         if ($aiFailed >= 10) {
             $active[] = $this->raise('ai', 'warning', null, 'ai:failures', $aiFailed.' permintaan AI gagal dalam 6 jam terakhir');

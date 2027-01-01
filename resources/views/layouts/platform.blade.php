@@ -14,8 +14,10 @@
             @php $can = fn (string $area) => \App\Support\PlatformRoles::allows($platformRole ?? 'super_admin', $area, false); @endphp
             @if($can('analytics'))<a href="{{ route('platform.dashboard') }}" @class(['active' => request()->routeIs('platform.dashboard')])>Ringkasan</a>
             <a href="{{ route('platform.analytics') }}" @class(['active' => request()->routeIs('platform.analytics')])>Analitik</a>
+            <a href="{{ route('platform.analytics.regions') }}" @class(['active' => request()->routeIs('platform.analytics.regions')])>Wilayah</a>
             <a href="{{ route('platform.analytics.usage') }}" @class(['active' => request()->routeIs('platform.analytics.usage')])>Pemakaian</a>@endif
             @if($can('health'))<a href="{{ route('platform.health') }}" @class(['active' => request()->routeIs('platform.health')])>Kesehatan</a>
+            <a href="{{ route('platform.health.integrations') }}" @class(['active' => request()->routeIs('platform.health.integrations')])>Integrasi</a>
             <a href="{{ route('platform.health.alerts') }}" @class(['active' => request()->routeIs('platform.health.alerts')])>Peringatan</a>@endif
             @if($can('tenants'))<a href="{{ route('platform.tenants') }}" @class(['active' => request()->routeIs('platform.tenants*')])>Usaha</a>@endif
             @if($can('tickets'))<a href="{{ route('platform.tickets.index') }}" @class(['active' => request()->routeIs('platform.tickets.*')])>Tiket</a>

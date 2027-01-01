@@ -12,6 +12,7 @@
         <label>Telepon<input name="phone" maxlength="32" value="{{ old('phone', $tenant->phone) }}"></label>
         <label>Email<input type="email" name="email" maxlength="190" value="{{ old('email', $tenant->email) }}"></label>
         <label>Zona waktu<select name="timezone">@foreach($timezones as $zone => $label)<option value="{{ $zone }}" @selected(old('timezone', $tenant->timezone) === $zone)>{{ $label }}</option>@endforeach</select></label>
+        <label>Provinsi <span class="optional">opsional, hanya untuk statistik sebaran</span><select name="province"><option value="">—</option>@foreach(\App\Support\Regions::PROVINCES as $__province)<option value="{{ $__province }}" @selected(old('province', $tenant->province ?? '') === $__province)>{{ $__province }}</option>@endforeach</select></label>
         <label>Catatan kaki dokumen <span class="optional">opsional</span><input name="document_footer" maxlength="300" placeholder="Contoh: Barang yang sudah dibeli tidak dapat ditukar." value="{{ old('document_footer', $settings['document_footer'] ?? '') }}"></label>
         <label>Lebar kertas struk<select name="receipt_width"><option value="80" @selected((int) old('receipt_width', $settings['receipt_width'] ?? 80) === 80)>80 mm</option><option value="58" @selected((int) old('receipt_width', $settings['receipt_width'] ?? 80) === 58)>58 mm</option></select></label>
     </div>

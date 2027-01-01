@@ -25,7 +25,7 @@ class TenantSettingsController extends Controller
         $tenant = $request->attributes->get('tenant');
         $data = $request->validate([
             'name' => ['required', 'string', 'max:160'], 'legal_name' => ['nullable', 'string', 'max:200'], 'phone' => ['nullable', 'string', 'max:32'],
-            'email' => ['nullable', 'email', 'max:190'], 'timezone' => ['required', 'in:'.implode(',', array_keys(self::TIMEZONES))], 'document_footer' => ['nullable', 'string', 'max:300'], 'receipt_width' => ['required', 'in:58,80'],
+            'email' => ['nullable', 'email', 'max:190'], 'timezone' => ['required', 'in:'.implode(',', array_keys(self::TIMEZONES))], 'province' => ['nullable', 'in:'.implode(',', \App\Support\Regions::PROVINCES)], 'document_footer' => ['nullable', 'string', 'max:300'], 'receipt_width' => ['required', 'in:58,80'],
             'ppn_enabled' => ['nullable', 'boolean'], 'ppn_rate' => ['nullable', 'numeric', 'gt:0', 'max:100'], 'ppn_mode' => ['nullable', 'in:exclusive,inclusive'],
         ]);
         $settings = json_decode((string) $tenant->settings, true) ?: [];
@@ -38,7 +38,7 @@ class TenantSettingsController extends Controller
         DB::transaction(function () use ($tenant, $data, $settings, $request, $now) {
             DB::table('tenants')->where('id', $tenant->id)->update([
                 'name' => $data['name'], 'legal_name' => $data['legal_name'] ?? null, 'phone' => $data['phone'] ?? null, 'email' => $data['email'] ?? null,
-                'timezone' => $data['timezone'], 'settings' => json_encode($settings), 'updated_at' => $now,
+                'timezone' => $data['timezone'], 'province' => $data['province'] ?? null, 'settings' => json_encode($settings), 'updated_at' => $now,
             ]);
             DB::table('audit_logs')->insert([
                 'id' => (string) Str::uuid(), 'tenant_id' => $tenant->id, 'outlet_id' => $request->attributes->get('outlet')->id ?? null, 'actor_user_id' => auth()->id(),

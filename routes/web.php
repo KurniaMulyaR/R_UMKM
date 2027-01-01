@@ -92,11 +92,11 @@ Route::middleware('throttle:60,1')->prefix('portal')->name('portal.')->group(fun
     Route::get('/{token}/qris/{chargeId}', [\App\Http\Controllers\PortalController::class, 'status'])->middleware('throttle:60,1')->name('charge.status');
 });
 
-Route::post('/webhooks/xendit/{tenantId}', XenditWebhookController::class)->middleware('throttle:120,1')->name('webhooks.xendit');
-Route::get('/webhooks/whatsapp/{tenantId}', [WhatsAppWebhookController::class, 'verify'])->middleware('throttle:60,1')->name('webhooks.whatsapp.verify');
-Route::post('/webhooks/whatsapp/{tenantId}', [WhatsAppWebhookController::class, 'receive'])->middleware('throttle:300,1')->name('webhooks.whatsapp');
-Route::get('/webhooks/meta/{tenantId}', [MetaWebhookController::class, 'verify'])->middleware('throttle:60,1')->name('webhooks.meta.verify');
-Route::post('/webhooks/meta/{tenantId}', [MetaWebhookController::class, 'receive'])->middleware('throttle:300,1')->name('webhooks.meta');
+Route::post('/webhooks/xendit/{tenantId}', XenditWebhookController::class)->middleware(['throttle:120,1', \App\Http\Middleware\LogWebhook::class])->name('webhooks.xendit');
+Route::get('/webhooks/whatsapp/{tenantId}', [WhatsAppWebhookController::class, 'verify'])->middleware(['throttle:60,1', \App\Http\Middleware\LogWebhook::class])->name('webhooks.whatsapp.verify');
+Route::post('/webhooks/whatsapp/{tenantId}', [WhatsAppWebhookController::class, 'receive'])->middleware(['throttle:300,1', \App\Http\Middleware\LogWebhook::class])->name('webhooks.whatsapp');
+Route::get('/webhooks/meta/{tenantId}', [MetaWebhookController::class, 'verify'])->middleware(['throttle:60,1', \App\Http\Middleware\LogWebhook::class])->name('webhooks.meta.verify');
+Route::post('/webhooks/meta/{tenantId}', [MetaWebhookController::class, 'receive'])->middleware(['throttle:300,1', \App\Http\Middleware\LogWebhook::class])->name('webhooks.meta');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
@@ -122,6 +122,8 @@ Route::middleware(['auth', 'platform', 'platform.2fa', 'platform.access'])->pref
     Route::get('/analytics', [$ctl, 'analytics'])->name('analytics');
     Route::get('/health', [$ctl, 'health'])->name('health');
     Route::get('/health/alerts', [$ctl, 'alerts'])->name('health.alerts');
+    Route::get('/health/integrations', [$ctl, 'integrations'])->name('health.integrations');
+    Route::get('/analytics/regions', [$ctl, 'regions'])->name('analytics.regions');
     Route::get('/analytics/usage', [$ctl, 'usage'])->name('analytics.usage');
     Route::get('/security/audit-chain', [$ctl, 'auditChain'])->name('security.audit');
     Route::get('/security', [$ctl, 'security'])->name('security');

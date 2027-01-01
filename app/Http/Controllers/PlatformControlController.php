@@ -157,4 +157,27 @@ class PlatformControlController extends Controller
         return view('platform.audit-chain', ['check' => \App\Support\PlatformAudit::verify(), 'rows' => DB::table('platform_audit_chain')->leftJoin('users', 'users.id', '=', 'platform_audit_chain.actor_user_id')->leftJoin('tenants', 'tenants.id', '=', 'platform_audit_chain.tenant_id')
             ->orderByDesc('platform_audit_chain.id')->limit(200)->get(['platform_audit_chain.*', 'users.name as actor', 'tenants.name as tenant'])]);
     }
+
+    /** Log integrasi 7 hari terakhir: ringkasan per penyedia dan daftar panggilan terbaru (hanya metadata). */
+    public function integrations(Request $request): View
+    {
+        $provider = (string) $request->query('provider', '');
+        $onlyFailed = $request->boolean('failed');
+        $since = now()->subDays(7);
+        $summary = DB::table('integration_logs')->where('created_at', '>=', now()->subDay())->groupBy('provider', 'direction')
+            ->selectRaw('provider, direction, count(*) as total, sum(case when ok then 0 else 1 end) as failed, avg(duration_ms) as avg_ms')->get();
+        $logs = DB::table('integration_logs')->leftJoin('tenants', 'tenants.id', '=', 'integration_logs.tenant_id')->where('integration_logs.created_at', '>=', $since)
+            ->when(isset(\App\Support\IntegrationLog::PROVIDERS[$provider]), fn ($q) => $q->where('integration_logs.provider', $provider))->when($onlyFailed, fn ($q) => $q->where('integration_logs.ok', false))
+            ->orderByDesc('integration_logs.created_at')->limit(200)->get(['integration_logs.*', 'tenants.name as tenant_name']);
+
+        return view('platform.integrations', ['summary' => $summary, 'logs' => $logs, 'provider' => $provider, 'onlyFailed' => $onlyFailed, 'providers' => \App\Support\IntegrationLog::PROVIDERS]);
+    }
+
+    /** Sebaran toko per provinsi (agregat). Toko tanpa provinsi dihitung terpisah; peta bergambar belum ada karena belum ada data geometri. */
+    public function regions(): View
+    {
+        $rows = DB::table('tenants')->whereNull('deleted_at')->whereNotNull('province')->groupBy('province')->selectRaw('province, count(*) as total, sum(case when plan != \'free\' then 1 else 0 end) as paid')->orderByDesc('total')->get();
+
+        return view('platform.regions', ['rows' => $rows, 'unset' => DB::table('tenants')->whereNull('deleted_at')->whereNull('province')->count(), 'max' => max(1, (int) $rows->max('total'))]);
+    }
 }
