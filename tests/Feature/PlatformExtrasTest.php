@@ -83,4 +83,16 @@ class PlatformExtrasTest extends TestCase
         config(['rkasir.ai_price_per_million_input_idr' => 1000, 'rkasir.ai_price_per_million_output_idr' => 5000]);
         $this->get(route('platform.analytics.usage'))->assertOk()->assertSee('PERKIRAAN BIAYA')->assertSee('Rp 7.000');
     }
+
+    public function test_limited_log_export_is_csv_bounded_and_audited(): void
+    {
+        $this->prepare();
+        \App\Support\IntegrationLog::record('claude', 'out', '/v1/messages', 200, null, 50);
+        $this->post(route('platform.security.export'), ['type' => 'integration', 'days' => 120])->assertSessionHasErrors('days');
+        $this->post(route('platform.security.export'), ['type' => 'rahasia', 'days' => 7])->assertSessionHasErrors('type');
+        $csv = $this->post(route('platform.security.export'), ['type' => 'integration', 'days' => 7])->assertOk()->streamedContent();
+        $this->assertStringContainsString('provider', $csv);
+        $this->assertStringContainsString('/v1/messages', $csv);
+        $this->assertSame(1, DB::table('platform_audit_chain')->where('action', 'platform.logs_exported')->count());
+    }
 }

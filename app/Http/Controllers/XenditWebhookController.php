@@ -24,6 +24,11 @@ class XenditWebhookController extends Controller
 
         $payload = $request->json()->all();
         $data = is_array($payload['data'] ?? null) ? $payload['data'] : $payload;
+        if (str_starts_with((string) ($payload['event'] ?? ''), 'refund')) {
+            $this->applyRefundCallback($tenantId, $data);
+
+            return response()->json(['message' => 'OK']);
+        }
         $reference = $data['reference_id'] ?? ($data['qr_code']['external_id'] ?? ($data['external_id'] ?? null));
         $status = strtoupper((string) ($data['status'] ?? ''));
         if (! $reference || ! in_array($status, self::PAID_STATUSES, true)) {
@@ -54,5 +59,22 @@ class XenditWebhookController extends Controller
         });
 
         return response()->json(['message' => 'OK']);
+    }
+
+    /** Hasil akhir refund dari Xendit: cocokkan lewat ID refund atau ID pembayaran. */
+    private function applyRefundCallback(string $tenantId, array $data): void
+    {
+        $status = strtoupper((string) ($data['status'] ?? ''));
+        if (! in_array($status, ['SUCCEEDED', 'FAILED', 'CANCELLED'], true)) {
+            return;
+        }
+        $charge = DB::table('payment_gateway_charges')->where('tenant_id', $tenantId)->whereNotNull('refund_status')
+            ->where(fn ($q) => $q->where('provider_refund_id', (string) ($data['id'] ?? '_'))->orWhere('provider_payment_id', (string) ($data['payment_id'] ?? '_')))->first();
+        if (! $charge) {
+            return;
+        }
+        DB::table('payment_gateway_charges')->where('id', $charge->id)->update($status === 'SUCCEEDED'
+            ? ['refund_status' => 'succeeded', 'refunded_at' => now(), 'refund_error' => null, 'updated_at' => now()]
+            : ['refund_status' => 'failed', 'refund_error' => \Illuminate\Support\Str::limit('Refund gagal: '.($data['failure_code'] ?? $status), 190, ''), 'updated_at' => now()]);
     }
 }

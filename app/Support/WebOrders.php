@@ -123,4 +123,52 @@ class WebOrders
 
         return $digits;
     }
+
+    public const REFUND_WINDOW_DAYS = 7;
+
+    /** Pesanan yang bisa dikembalikan dananya dari R Kasir: sudah lunas QRIS, belum jadi penjualan, belum pernah direfund, dalam batas waktu. */
+    public static function refundableCharge(object $order): ?object
+    {
+        if ($order->paid_at === null || $order->sale_id !== null || $order->status === 'cancelled' || $order->status === 'done') {
+            return null;
+        }
+        $charge = DB::table('payment_gateway_charges')->where('tenant_id', $order->tenant_id)->where('web_order_id', $order->id)->where('status', 'paid')->whereNull('refund_status')->whereNotNull('provider_payment_id')->first();
+
+        return $charge && \Illuminate\Support\Carbon::parse($charge->paid_at)->greaterThan(now()->subDays(self::REFUND_WINDOW_DAYS)) ? $charge : null;
+    }
+
+    /** @return array{ok: bool, message: string} */
+    public static function refund(object $order, string $userId, bool $manual): array
+    {
+        $charge = self::refundableCharge($order);
+        if (! $charge) {
+            return ['ok' => false, 'message' => 'Pesanan ini tidak bisa direfund dari sini (belum lunas QRIS, sudah jadi penjualan, sudah direfund, atau lewat '.self::REFUND_WINDOW_DAYS.' hari).'];
+        }
+        $refundStatus = 'manual';
+        $refundId = null;
+        if (! $manual) {
+            $setting = self::qrisSetting($order->tenant_id);
+            if (! $setting) {
+                return ['ok' => false, 'message' => 'QRIS toko belum aktif, jadi refund otomatis tidak tersedia. Pakai "sudah dikembalikan manual".'];
+            }
+            try {
+                $result = (new XenditClient(Crypt::decryptString($setting->secret_key)))->refundQrPayment($charge->provider_payment_id, (float) $charge->amount);
+            } catch (\Throwable $exception) {
+                DB::table('payment_gateway_charges')->where('id', $charge->id)->update(['refund_error' => Str::limit($exception->getMessage(), 190, ''), 'updated_at' => now()]);
+
+                return ['ok' => false, 'message' => $exception->getMessage().'. Bila issuer pembayar tidak mendukung refund, kembalikan lewat dashboard Xendit lalu pilih "sudah dikembalikan manual".'];
+            }
+            $refundStatus = $result['status'] === 'SUCCEEDED' ? 'succeeded' : 'pending';
+            $refundId = $result['id'];
+        }
+        DB::transaction(function () use ($order, $charge, $userId, $refundStatus, $refundId, $manual): void {
+            DB::table('payment_gateway_charges')->where('id', $charge->id)->update(['refund_status' => $refundStatus, 'provider_refund_id' => $refundId, 'refund_reason' => 'Pesanan web dibatalkan', 'refund_error' => null,
+                'refunded_at' => $refundStatus === 'pending' ? null : now(), 'refunded_by_user_id' => $userId, 'updated_at' => now()]);
+            DB::table('web_orders')->where('id', $order->id)->update(['status' => 'cancelled', 'completed_at' => now(), 'updated_at' => now(), 'owner_note' => \Illuminate\Support\Str::limit(trim(($order->owner_note ? $order->owner_note.' | ' : '').'Refund QRIS '.($manual ? 'manual' : 'diminta').' '.now()->format('d/m H:i')), 300, '')]);
+            DB::table('audit_logs')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $order->tenant_id, 'actor_user_id' => $userId, 'action' => 'web_order.refunded', 'subject_type' => 'web_order', 'subject_id' => $order->id,
+                'before' => json_encode(['status' => $order->status]), 'after' => json_encode(['refund_status' => $refundStatus, 'amount' => (float) $charge->amount]), 'ip_address' => request()->ip(), 'occurred_at' => now()]);
+        });
+
+        return ['ok' => true, 'message' => $manual ? 'Pesanan dibatalkan dan ditandai sudah dikembalikan manual.' : 'Permintaan refund dikirim ke Xendit ('.$refundStatus.'). Pesanan dibatalkan; status akhir menyusul lewat callback.'];
+    }
 }

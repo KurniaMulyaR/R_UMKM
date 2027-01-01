@@ -17,6 +17,11 @@
         <input type="number" name="cash_received" min="0" step="any" value="{{ $o->total }}" aria-label="Uang tunai diterima" title="Uang tunai diterima (hanya untuk tunai)">
         <button class="btn btn-primary" onclick="return confirm('Jadikan penjualan? Stok berkurang dan jurnal dibuat. Perlu shift kasir terbuka.')">Jadikan penjualan</button></form>
     @endif
+    @if(\App\Support\WebOrders::refundableCharge($o) && in_array($currentRole->key, ['owner', 'manager'], true))
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+        <form method="post" action="{{ route('weborders.refund', $o->id) }}">@csrf<button class="btn btn-secondary" onclick="return confirm('Kembalikan dana QRIS penuh ke pembeli dan batalkan pesanan?')">Refund QRIS</button></form>
+        <form method="post" action="{{ route('weborders.refund.manual', $o->id) }}">@csrf<button class="btn btn-secondary" onclick="return confirm('Yakin dana sudah dikembalikan lewat dashboard Xendit atau cara lain?')">Sudah dikembalikan manual</button></form>
+    </div>@endif
     @if($next[$o->status])
     <form method="post" action="{{ route('weborders.update', $o->id) }}" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">@csrf @method('PUT')
         <input name="owner_note" maxlength="300" placeholder="Catatan untuk internal" value="{{ $o->owner_note }}">

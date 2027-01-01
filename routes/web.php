@@ -126,6 +126,7 @@ Route::middleware(['auth', 'platform', 'platform.2fa', 'platform.access'])->pref
     Route::get('/analytics/regions', [$ctl, 'regions'])->name('analytics.regions');
     Route::get('/analytics/usage', [$ctl, 'usage'])->name('analytics.usage');
     Route::get('/security/audit-chain', [$ctl, 'auditChain'])->name('security.audit');
+    Route::post('/security/export', [$ctl, 'exportLogs'])->name('security.export');
     Route::get('/security', [$ctl, 'security'])->name('security');
     Route::get('/activity', [$ctl, 'activity'])->name('activity');
     Route::get('/staff', [$ctl, 'staff'])->name('staff');
@@ -532,6 +533,10 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::get('/', [\App\Http\Controllers\WebOrderController::class, 'index'])->name('index');
         Route::put('/{id}', [\App\Http\Controllers\WebOrderController::class, 'update'])->whereUuid('id')->name('update');
         Route::post('/{id}/penjualan', [\App\Http\Controllers\WebOrderController::class, 'convert'])->whereUuid('id')->name('convert');
+    });
+    Route::middleware('role:owner,manager')->prefix('pesanan-web')->name('weborders.')->group(function () {
+        Route::post('/{id}/refund', [\App\Http\Controllers\WebOrderController::class, 'refund'])->whereUuid('id')->name('refund');
+        Route::post('/{id}/refund-manual', [\App\Http\Controllers\WebOrderController::class, 'refundManual'])->whereUuid('id')->name('refund.manual');
     });
     Route::middleware('role:owner')->prefix('sorotan')->name('spotlight.')->group(function () {
         $c = \App\Http\Controllers\SpotlightController::class;

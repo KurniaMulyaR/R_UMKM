@@ -180,4 +180,31 @@ class PlatformControlController extends Controller
 
         return view('platform.regions', ['rows' => $rows, 'unset' => DB::table('tenants')->whereNull('deleted_at')->whereNull('province')->count(), 'max' => max(1, (int) $rows->max('total'))]);
     }
+
+    /** Ekspor log terbatas ke CSV: jenis tertentu, paling lama 90 hari, paling banyak 5.000 baris; tiap ekspor tercatat di rantai audit. */
+    public function exportLogs(Request $request): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $data = $request->validate(['type' => ['required', 'in:audit,integration,security'], 'days' => ['required', 'integer', 'min:1', 'max:90']]);
+        $since = now()->subDays((int) $data['days']);
+        [$table, $timeColumn, $columns] = match ($data['type']) {
+            'audit' => ['platform_audit_chain', 'occurred_at', ['id', 'occurred_at', 'action', 'tenant_id', 'actor_user_id', 'detail']],
+            'integration' => ['integration_logs', 'created_at', ['created_at', 'provider', 'direction', 'endpoint', 'status_code', 'ok', 'duration_ms', 'error', 'tenant_id']],
+            default => ['security_events', 'occurred_at', ['occurred_at', 'event', 'ip_address']],
+        };
+        \App\Support\PlatformAudit::record('platform.logs_exported', null, ['type' => $data['type'], 'days' => (int) $data['days']]);
+
+        return response()->streamDownload(function () use ($table, $timeColumn, $columns, $since): void {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, $columns);
+            foreach (DB::table($table)->where($timeColumn, '>=', $since)->orderBy($timeColumn)->limit(5000)->cursor() as $row) {
+                $line = [];
+                foreach ($columns as $column) {
+                    $value = (string) ($row->{$column} ?? '');
+                    $line[] = preg_match('/^[=+\-@\t\r]/', $value) ? "'".$value : $value;
+                }
+                fputcsv($out, $line);
+            }
+            fclose($out);
+        }, 'log-'.$data['type'].'-'.now()->format('Ymd').'.csv', ['Content-Type' => 'text/csv']);
+    }
 }

@@ -117,7 +117,7 @@ class WebOrderController extends Controller
             return back()->withErrors(['status' => 'Status tidak bisa diubah dari '.WebOrders::STATUSES[$order->status].' ke '.WebOrders::STATUSES[$data['status']].'.']);
         }
         if ($data['status'] === 'cancelled' && $order->paid_at !== null) {
-            return back()->withErrors(['status' => 'Pesanan ini sudah dibayar lewat QRIS. Kembalikan dana lewat dashboard Xendit dulu, lalu selesaikan pesanan secara manual.']);
+            return back()->withErrors(['status' => 'Pesanan ini sudah dibayar lewat QRIS. Pakai tombol Refund QRIS (atau tandai sudah dikembalikan manual) agar dana kembali ke pembeli.']);
         }
         $changed = $data['status'] !== $order->status;
         DB::table('web_orders')->where('id', $id)->update([
@@ -126,5 +126,25 @@ class WebOrderController extends Controller
         ]);
 
         return back()->with('success', 'Pesanan '.$order->number.' diperbarui.');
+    }
+
+    public function refund(Request $request, string $id): RedirectResponse
+    {
+        return $this->doRefund($request, $id, false);
+    }
+
+    public function refundManual(Request $request, string $id): RedirectResponse
+    {
+        return $this->doRefund($request, $id, true);
+    }
+
+    private function doRefund(Request $request, string $id, bool $manual): RedirectResponse
+    {
+        $tenant = $request->attributes->get('tenant');
+        $order = DB::table('web_orders')->where('tenant_id', $tenant->id)->where('id', $id)->first();
+        abort_unless($order !== null, 404);
+        $result = WebOrders::refund($order, (string) auth()->id(), $manual);
+
+        return $result['ok'] ? back()->with('success', $result['message']) : back()->withErrors(['status' => $result['message']]);
     }
 }
